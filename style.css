@@ -165,6 +165,79 @@ button { cursor: pointer; }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 .err { background: var(--badbg); border: 1px solid var(--bad); border-radius: 12px; padding: 16px; }
 
+
+/* ---------- Paso 2 (v2) ---------- */
+.sub { font-size: 14px; font-weight: 600; color: var(--txt2); margin-bottom: -4px; }
+.sub span, .sub label { font-weight: 500; color: var(--muted); }
+.sub label { color: var(--txt2); font-weight: 600; }
+.seg.teams { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 520px; }
+.seg.teams button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; font-size: 16px; }
+.seg.teams small { font-size: 12px; font-weight: 500; opacity: .75; }
+.players { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.pl { flex: none; width: 112px; scroll-snap-align: start; background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; padding: 12px 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.pl .pa { width: 44px; height: 44px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--brand2); }
+.pl .pn { font-weight: 600; font-size: 14px; line-height: 1.2; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl .pm { font-size: 12px; color: var(--muted); }
+.pl[aria-pressed="true"] { border: 2px solid var(--brand); background: var(--card2); }
+.pl[aria-pressed="true"] .pa { background: var(--brand); color: var(--bg); }
+.pl.off { opacity: .55; }
+.card > .who { background: var(--bg); border-radius: 14px; padding: 12px 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.st { background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 64px; }
+.st span { font-size: 13px; color: var(--txt2); font-weight: 600; }
+.st b { font-family: var(--display); font-size: 22px; line-height: 1.1; }
+.st[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--bg); }
+.st[aria-pressed="true"] span { color: var(--bg); }
+.stepper { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; max-width: 360px; }
+.stepper button { height: 56px; border-radius: 12px; border: 1px solid var(--line2); background: var(--card2); font-size: 26px; font-weight: 600; }
+.stepper input { height: 56px; width: 100%; text-align: center; background: var(--bg); border: 2px solid var(--brand); border-radius: 12px; font-family: var(--display); font-size: 26px; font-weight: 700; }
+.odds { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
+.odds summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; list-style: none; }
+.odds summary::-webkit-details-marker { display: none; }
+.odds summary::before { content: "+"; width: 22px; height: 22px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 15px; flex: none; }
+.odds[open] summary::before { content: "−"; }
+.odds summary span { font-weight: 500; color: var(--muted); font-size: 13px; }
+.odds .fields { padding: 0 0 14px; }
+.odds .field input { background: var(--card); }
+
+/* ---------- Últimos partidos (v2) ---------- */
+.gfil { display: flex; flex-wrap: wrap; gap: 8px; }
+.gsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gs { background: var(--bg); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.gs span { font-size: 13px; color: var(--muted); }
+.gs b { font-family: var(--display); font-size: 24px; line-height: 1.15; }
+.gs b.good { color: var(--good2); }
+.gs b.bad { color: var(--warntxt); }
+.gs small { font-size: 12px; color: var(--muted); }
+.glist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.gr { display: grid; grid-template-columns: 96px minmax(0, 1fr) 36px 28px; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.gr:last-child { border-bottom: none; }
+.gd { display: flex; flex-direction: column; min-width: 0; }
+.gd b { font-size: 15px; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+.gd span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tag { font-style: normal; font-size: 10px; font-weight: 700; background: var(--defbg); color: var(--deftxt); border-radius: 4px; padding: 1px 4px; }
+.gb { position: relative; height: 12px; background: var(--bg); border-radius: 999px; }
+.gb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--line2); }
+.gr.ok .gb i { background: var(--good); }
+.gb em { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--brand); border-radius: 2px; }
+.gv { font-family: var(--display); font-size: 19px; font-weight: 700; text-align: right; color: var(--muted); }
+.gr.ok .gv { color: var(--good2); }
+.gk { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--line); color: var(--muted); }
+.gr.ok .gk { background: var(--goodchip); color: var(--good2); }
+
+@media (max-width: 600px) {
+  .stats { gap: 6px; }
+  .st { padding: 8px 10px; min-height: 58px; }
+  .st span { font-size: 12px; }
+  .st b { font-size: 19px; }
+  .stepper { max-width: none; }
+  .odds .fields { grid-template-columns: 1fr 1fr; }
+  .gfil .seg { width: 100%; }
+  .gfil .seg button { flex: 1; }
+  .gs b { font-size: 20px; }
+  .gr { grid-template-columns: 84px minmax(0, 1fr) 30px 26px; gap: 8px; }
+}
+
 /* ---------- Celular ---------- */
 @media (max-width: 899px) {
   .layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }

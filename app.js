@@ -31,6 +31,7 @@
     lineAuto: true,
     oOver: "",
     oUnder: "",
+    oddsOpen: false,
     n: 10,
     filter: "all",     // all | h2h | others
   };
@@ -206,7 +207,16 @@
       </div>` : "";
 
     const ps = teamPlayers(st.team);
-    const playerOpts = ps.map((x) => `<option value="${x.id}"${x.id === st.pid ? " selected" : ""}>${esc(x.n)} · ${inactive(x) ? "sin jugar desde " + gDate(lastDate(x)) : Math.round(avg(x.g.slice(-10).map((g) => g[3]))) + " min"}</option>`).join("");
+    const minsL10 = (x) => Math.round(avg(x.g.slice(-10).map((g) => g[3])));
+    const shortName = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
+    const playerCards = ps.map((x) => {
+      const off = inactive(x);
+      return `<button class="pl${off ? " off" : ""}" data-pid="${x.id}" aria-pressed="${x.id === st.pid}">
+        <span class="pa" aria-hidden="true">${esc(initials(x.n))}</span>
+        <span class="pn">${esc(shortName(x.n))}</span>
+        <span class="pm">${off ? "sin jugar" : minsL10(x) + " min/partido"}</span></button>`;
+    }).join("");
+    const statAvg = (s) => (p ? r1(avg(p.g.slice(-10).map((g) => val(g, s)))) : "–");
 
     view.innerHTML = `
     <div class="layout">
@@ -222,29 +232,32 @@
       <main class="main">
         <section class="card" aria-labelledby="s2">
           <div class="step" id="s2"><b>2</b>Elige jugador y apuesta</div>
-          <div class="player-head">
-            <div class="who">
-              <div class="avatar" aria-hidden="true">${p ? esc(initials(p.n)) : "?"}</div>
-              <div><h3>${p ? esc(p.n) : "Sin jugador"}</h3>
-              <p>${esc(teamName(st.team))} · ${isHome() ? "local" : "visitante"} contra ${esc(teamName(opp()))}</p></div>
-            </div>
-            <div class="seg" role="group" aria-label="Equipo">
-              <button data-team="${st.game.away}" aria-pressed="${st.team === st.game.away}">${esc(teamName(st.game.away))}</button>
-              <button data-team="${st.game.home}" aria-pressed="${st.team === st.game.home}">${esc(teamName(st.game.home))}</button>
-            </div>
+          <div class="seg teams" role="group" aria-label="Equipo">
+            <button data-team="${st.game.away}" aria-pressed="${st.team === st.game.away}">${esc(teamName(st.game.away))}<small>visitante</small></button>
+            <button data-team="${st.game.home}" aria-pressed="${st.team === st.game.home}">${esc(teamName(st.game.home))}<small>local</small></button>
           </div>
-          <div class="fields">
-            <div class="field grow"><label for="pSel">Jugador</label><select id="pSel">${playerOpts}</select></div>
+          <div class="sub">Jugador <span>· minutos por partido (últimos 10)</span></div>
+          <div class="players" id="players" role="group" aria-label="Jugador">${playerCards || `<div class="empty">Sin jugadores con partidos esta temporada.</div>`}</div>
+          ${p ? `<div class="who"><div class="avatar" aria-hidden="true">${esc(initials(p.n))}</div>
+            <div><h3>${esc(p.n)}</h3><p>${esc(teamName(st.team))} · ${isHome() ? "local" : "visitante"} contra ${esc(teamName(opp()))}</p></div></div>` : ""}
+          <div class="sub">Tipo de apuesta <span>· su promedio en los últimos 10</span></div>
+          <div class="stats" role="group" aria-label="Tipo de apuesta">
+            ${STATS.map((s) => `<button class="st" data-stat="${s.k}" aria-pressed="${s.k === st.stat}"><span>${s.label}</span><b>${statAvg(s)}</b></button>`).join("")}
           </div>
-          <div class="chips" role="group" aria-label="Tipo de apuesta">
-            ${STATS.map((s) => `<button class="chip" data-stat="${s.k}" aria-pressed="${s.k === st.stat}">${s.label}</button>`).join("")}
-          </div>
-          <div class="fields">
-            <div class="field line"><label for="line">Línea de tu casa</label><input id="line" inputmode="decimal" value="${esc(st.line)}"></div>
-            <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="opcional" value="${esc(st.oOver)}"></div>
-            <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="opcional" value="${esc(st.oUnder)}"></div>
+          <div class="sub"><label for="line">Línea de tu casa de apuestas</label></div>
+          <div class="stepper">
+            <button id="lineDown" aria-label="Bajar la línea 1">−</button>
+            <input id="line" inputmode="decimal" value="${esc(st.line)}" aria-describedby="lineHint">
+            <button id="lineUp" aria-label="Subir la línea 1">+</button>
           </div>
           <div class="hint" id="lineHint"></div>
+          <details class="odds" id="odds"${st.oddsOpen || st.oOver || st.oUnder ? " open" : ""}>
+            <summary>Momios <span>(opcional)</span></summary>
+            <div class="fields">
+              <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="ej. 1.87" value="${esc(st.oOver)}"></div>
+              <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="ej. -115" value="${esc(st.oUnder)}"></div>
+            </div>
+          </details>
         </section>
         <div id="res" style="display:flex;flex-direction:column;gap:20px"></div>
       </main>
@@ -262,7 +275,13 @@
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
-    $("#pSel").addEventListener("change", (e) => { st.pid = +e.target.value; st.line = suggestLine(); st.lineAuto = true; renderAll(); });
+    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
+    const sel = view.querySelector('.pl[aria-pressed="true"]'), box = $("#players");
+    if (sel && box) box.scrollLeft = sel.offsetLeft - box.offsetLeft - 8;
+    const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; renderResult(); };
+    $("#lineDown").addEventListener("click", () => bump(-1));
+    $("#lineUp").addEventListener("click", () => bump(1));
+    $("#odds").addEventListener("toggle", (e) => { st.oddsOpen = e.target.open; });
     view.querySelectorAll("[data-stat]").forEach((b) => b.addEventListener("click", () => { st.stat = b.dataset.stat; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
     $("#line").addEventListener("input", (e) => { st.line = e.target.value; st.lineAuto = false; renderResult(); });
     $("#oOver").addEventListener("input", (e) => { st.oOver = e.target.value; renderResult(); });
@@ -277,7 +296,7 @@
     const p = player();
     const sd = statDef();
     const hint = $("#lineHint");
-    hint.textContent = (st.lineAuto ? "Línea sugerida según sus últimos 10 partidos; cámbiala por la de tu casa. " : "") + "Los momios son opcionales: decimal (1.87) o americano (-115).";
+    hint.textContent = st.lineAuto ? "Sugerida según sus últimos 10 partidos. Cámbiala por la de tu casa (con − y + o escribiéndola)." : "";
     if (!p) { res.innerHTML = `<div class="card">Este equipo no tiene jugadores con partidos esta temporada.</div>`; return; }
     const line = parseFloat(String(st.line).replace(",", "."));
     if (!isFinite(line)) { res.innerHTML = `<div class="card">Escribe la línea (por ejemplo 24.5) para ver el análisis.</div>`; return; }
@@ -424,7 +443,6 @@
   }
 
   function gamesHTML(p, sd, m, o, line) {
-    const oName = teamName(o);
     let list;
     if (st.filter === "h2h") list = m.h2h.slice(-st.n);
     else if (st.filter === "others") list = m.G.filter((g) => g[1] !== o).slice(-st.n);
@@ -432,29 +450,37 @@
     const cur = new Set(m.G);
     const vals = list.map((g) => val(g, sd));
     const h = vals.filter((v) => v > line).length;
-    const balls = list.map((g, i) => {
-      const v = vals[i], ok = v > line;
-      return `<div class="ball${ok ? " ok" : ""}"><div class="c" aria-label="${v} ${sd.unit}">${v}</div>
-        <span class="mk">${ok ? "✓ Pasó" : "✗ No"}</span>
-        <span class="op${g[1] === o ? " h2h" : ""}">${g[2] ? "vs" : "@"} ${esc(g[1])}</span>
-        <span class="op">${gDate(g[0])}${cur.has(g) ? "" : "/" + String(g[0]).slice(2, 4)}</span></div>`;
+    const top = Math.max(line * 1.25, ...vals, 1);
+    const linePct = (line / top) * 100;
+    const rows = list.map((g, i) => ({ g, v: vals[i] })).reverse().map(({ g, v }) => {
+      const ok = v > line;
+      const prev = !cur.has(g);
+      return `<li class="gr${ok ? " ok" : ""}">
+        <div class="gd"><b>${g[2] ? "vs" : "@"} ${esc(g[1])}${g[1] === o ? `<i class="tag">H2H</i>` : ""}</b><span>${gDate(g[0])}${prev ? "/" + String(g[0]).slice(2, 4) : ""} · ${Math.round(g[3])} min</span></div>
+        <div class="gb" aria-hidden="true"><i style="width:${Math.max(2, (v / top) * 100).toFixed(1)}%"></i><em style="left:${linePct.toFixed(1)}%"></em></div>
+        <div class="gv">${v}</div>
+        <div class="gk" aria-label="${ok ? "pasó la línea" : "no pasó"}">${ok ? "✓" : "✗"}</div>
+      </li>`;
     }).join("");
-    const hasPrev = list.some((g) => !cur.has(g));
-    const summary = list.length
-      ? `<div class="sum">Pasó la línea <b>${h} de ${list.length}</b> <span>(${Math.round((h / list.length) * 100)} %) · promedio ${r1(avg(vals))}</span></div>`
-      : `<div class="sum"><span>${st.filter === "h2h" ? `No hay partidos contra ${esc(oName)} en las últimas 2 temporadas.` : "Sin partidos."}</span></div>`;
+    const pct = list.length ? Math.round((h / list.length) * 100) : 0;
+    const summary = list.length ? `<div class="gsum">
+        <div class="gs"><span>Pasó la línea</span><b class="${pct >= 50 ? "good" : "bad"}">${h}/${list.length}</b><small>${pct} %</small></div>
+        <div class="gs"><span>Promedio</span><b>${r1(avg(vals))}</b><small>línea ${r1(line)}</small></div>
+        <div class="gs"><span>Rango</span><b>${Math.min(...vals)}–${Math.max(...vals)}</b><small>mín–máx</small></div>
+      </div>` : `<div class="empty">${st.filter === "h2h" ? `No ha jugado contra ${esc(teamName(o))} en las últimas 2 temporadas.` : "Sin partidos."}</div>`;
     return `<section class="card">
-      <div class="games-head"><h2>Sus últimos partidos</h2>
+      <h2>Sus últimos partidos</h2>
+      <div class="gfil">
         <div class="seg" role="group" aria-label="Cuántos partidos ver">${N_OPTIONS.map((k) => `<button data-n="${k}" aria-pressed="${k === st.n}">${k}</button>`).join("")}</div>
-      </div>
-      <div class="seg" role="group" aria-label="Contra quién">
-        <button data-f="all" aria-pressed="${st.filter === "all"}">Todos</button>
-        <button data-f="h2h" aria-pressed="${st.filter === "h2h"}">vs ${esc(oName)}</button>
-        <button data-f="others" aria-pressed="${st.filter === "others"}">vs otros</button>
+        <div class="seg" role="group" aria-label="Contra quién">
+          <button data-f="all" aria-pressed="${st.filter === "all"}">Todos</button>
+          <button data-f="h2h" aria-pressed="${st.filter === "h2h"}">vs ${esc(o)}</button>
+          <button data-f="others" aria-pressed="${st.filter === "others"}">Otros</button>
+        </div>
       </div>
       ${summary}
-      ${list.length ? `<div class="balls">${balls}</div>` : ""}
-      <div class="note">Del más viejo al más reciente. Verde = pasó la línea.${hasPrev ? " Las fechas con año son de la temporada pasada." : ""}</div>
+      ${list.length ? `<ul class="glist">${rows}</ul>
+      <div class="note">El más reciente arriba. La raya naranja es la línea (${r1(line)} ${sd.unit}).${list.some((g) => !cur.has(g)) ? " Fechas con año = temporada pasada." : ""}</div>` : ""}
     </section>`;
   }
 
