@@ -27,7 +27,7 @@ Necesitas Python 3 instalado (marca *Add Python to PATH* al instalarlo).
 El archivo `.github/workflows/actualizar-datos.yml` actualiza los datos solo, **2 veces al día**.
 Para probarlo ya: pestaña **Actions → Actualizar datos NBA → Run workflow**.
 
-**Plan B:** a veces NBA.com bloquea a los servidores de GitHub. Si en *Actions* sale error (rojo), actualiza desde tu PC con
+**Plan B:** si NBA.com llegara a bloquear a los servidores de GitHub, Si en *Actions* sale error (rojo), actualiza desde tu PC con
 `actualizar_datos.bat` y contesta **S** cuando pregunte si subir a GitHub (necesitas Git instalado y el repositorio clonado).
 
 ---
@@ -59,6 +59,7 @@ con datos reales hay que comprobarlo con el tiempo. Ningún modelo acierta 80–
 |---|---|
 | `index.html`, `style.css`, `app.js` | La app |
 | `data/nba.json` | Las estadísticas (las genera el script) |
-| `scripts/update_data.py` | Descarga datos de NBA.com con `nba_api` (`--demo` = datos de prueba) |
+| `scripts/update_data.py` | Descarga los box scores del CDN público de NBA.com (`--demo` = datos de prueba) |
+| `data/cache/` | Box scores ya descargados (para no bajarlos otra vez) |
 | `abrir_app.bat`, `actualizar_datos.bat` | Atajos para Windows |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Para instalarla en el celular y que funcione sin internet |

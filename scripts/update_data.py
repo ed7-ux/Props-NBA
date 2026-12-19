@@ -1,8 +1,8 @@
 """
 Props NBA - actualizador de datos
 =================================
-Descarga las estadísticas de la NBA (gratis, sin API key) con la librería
-nba_api y las guarda en data/nba.json, que es el archivo que lee la app.
+Descarga las estadísticas de la NBA (gratis, sin API key) del CDN público de
+NBA.com y las guarda en data/nba.json, que es el archivo que lee la app.
 
 Uso:
     python scripts/update_data.py          -> datos reales de NBA.com
@@ -11,7 +11,7 @@ Uso:
 Qué descarga:
   * Todos los partidos de cada jugador de la temporada actual.
   * Los de la temporada pasada (solo se usan para los enfrentamientos H2H).
-  * Rating defensivo, ofensivo y ritmo de cada equipo.
+  * Rating defensivo, ofensivo y ritmo de cada equipo (calculados de los box scores).
   * Cuánto permite cada equipo a bases (G), aleros (F) y pivots (C).
   * Los partidos de hoy.
 """
@@ -79,70 +79,269 @@ def ymd(s):
 
 
 # --------------------------------------------------------------------------
-# Fuente REAL (nba_api)
+# Fuente REAL: CDN público de NBA.com (marcadores y box scores de nba.com)
+# stats.nba.com bloquea a servidores como GitHub; el CDN normalmente no.
+# Los box scores se guardan en data/cache/ para no descargarlos dos veces.
 # --------------------------------------------------------------------------
-class RealSource:
-    TIMEOUT = 60
+CDN = "https://cdn.nba.com/static/json"
+CACHE_DIR = os.path.join(ROOT, "data", "cache")
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Referer": "https://www.nba.com/",
+    "Origin": "https://www.nba.com",
+}
+POS_MAP = {"PG": "G", "SG": "G", "G": "G", "SF": "F", "PF": "F", "F": "F", "C": "C"}
+
+
+def et_today():
+    """Fecha de hoy en hora del Este (EE. UU.), aproximada sin depender de tzdata."""
+    return (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+
+
+def parse_min(m):
+    """'PT34M12.00S' -> 34.2"""
+    m = str(m or "")
+    if not m.startswith("PT"):
+        try:
+            return round(float(m), 1)
+        except ValueError:
+            return 0.0
+    mins = secs = 0.0
+    body = m[2:]
+    if "M" in body:
+        a, body = body.split("M", 1)
+        mins = float(a or 0)
+    if "S" in body:
+        secs = float(body.replace("S", "") or 0)
+    return round(mins + secs / 60, 1)
+
+
+class CdnSource:
+    WORKERS = 8
 
     def __init__(self):
         try:
-            from nba_api.stats.static import teams  # noqa: F401
+            import requests
         except ImportError:
-            log("Falta nba_api. Instálala con:  pip install nba_api")
+            log("Falta la librería requests. Instálala con:  pip install requests")
             sys.exit(1)
+        self.http = requests.Session()
+        self.http.headers.update(HEADERS)
+        self.schedule = self._get(f"{CDN}/staticData/scheduleLeagueV2.json")["leagueSchedule"]
+        self.season_now = self.schedule.get("seasonYear") or season_string(et_today())
+        self._games = []          # partidos de temporada regular de la temporada actual
+        self._teams = {}
+        for d in self.schedule.get("gameDates", []):
+            for g in d.get("games", []):
+                gid = str(g.get("gameId", ""))
+                if not gid.startswith("002"):
+                    continue  # solo temporada regular
+                self._games.append(g)
+                for side in ("homeTeam", "awayTeam"):
+                    t = g.get(side) or {}
+                    tri = t.get("teamTricode")
+                    if tri and t.get("teamId"):
+                        self._teams[tri] = {"id": t["teamId"], "abbr": tri,
+                                            "name": f"{t.get('teamCity', '')} {t.get('teamName', '')}".strip(),
+                                            "short": t.get("teamName") or tri}
+        self._box = {}
 
+    # ---------- HTTP ----------
+    def _get(self, url, tries=3):
+        last = None
+        for i in range(tries):
+            try:
+                r = self.http.get(url, timeout=25)
+                if r.status_code in (403, 404):
+                    return None
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:  # noqa: BLE001
+                last = e
+                time.sleep(2 + i * 3)
+        raise last
+
+    # ---------- caché ----------
+    def _cache_path(self, season):
+        return os.path.join(CACHE_DIR, f"box_{season}.json")
+
+    def _load_cache(self, season):
+        try:
+            with open(self._cache_path(season), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"games": {}, "missing": []}
+
+    def _save_cache(self, season, cache):
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(self._cache_path(season), "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+
+    # ---------- box score ----------
+    def _fetch_box(self, gid):
+        data = self._get(f"{CDN}/liveData/boxscore/boxscore_{gid}.json")
+        if data is None:
+            return gid, None
+        g = data.get("game") or {}
+        if g.get("gameStatus") not in (3, "3"):
+            return gid, "notfinal"
+        date_s = str(g.get("gameEt") or g.get("gameTimeUTC") or "")[:10]
+        out = {"date": date_s, "home": g["homeTeam"]["teamTricode"], "away": g["awayTeam"]["teamTricode"],
+               "teams": {}, "players": []}
+        for side in ("homeTeam", "awayTeam"):
+            t = g[side]
+            ts = t.get("statistics") or {}
+            out["teams"][t["teamTricode"]] = {
+                "pts": ts.get("points", t.get("score", 0)) or 0,
+                "fga": ts.get("fieldGoalsAttempted", 0) or 0,
+                "oreb": ts.get("reboundsOffensive", 0) or 0,
+                "tov": ts.get("turnoversTotal", ts.get("turnovers", 0)) or 0,
+                "fta": ts.get("freeThrowsAttempted", 0) or 0,
+            }
+            for p in t.get("players", []):
+                st = p.get("statistics") or {}
+                mins = parse_min(st.get("minutes") or st.get("minutesCalculated"))
+                if str(p.get("played", "1")) != "1" or mins <= 0:
+                    continue
+                name = p.get("name") or f"{p.get('firstName', '')} {p.get('familyName', '')}".strip()
+                out["players"].append([
+                    p.get("personId"), name, t["teamTricode"], POS_MAP.get(str(p.get("position") or "").upper(), ""),
+                    mins, st.get("points", 0) or 0, st.get("reboundsTotal", 0) or 0, st.get("assists", 0) or 0,
+                    st.get("threePointersMade", 0) or 0, st.get("steals", 0) or 0, st.get("blocks", 0) or 0,
+                ])
+        return gid, out
+
+    def _download(self, season, ids, cache, label):
+        from concurrent.futures import ThreadPoolExecutor
+        todo = [i for i in ids if i not in cache["games"] and i not in cache["missing"]]
+        log(f"   {label}: {len(cache['games'])} en caché, {len(todo)} por descargar")
+        done = 0
+        with ThreadPoolExecutor(self.WORKERS) as ex:
+            for gid, box in ex.map(self._safe_fetch, todo):
+                if box is None:
+                    cache["missing"].append(gid)
+                elif box not in ("notfinal", "error"):
+                    cache["games"][gid] = box
+                done += 1
+                if done % 200 == 0:
+                    log(f"   …{done}/{len(todo)}")
+                    self._save_cache(season, cache)
+        self._save_cache(season, cache)
+
+    def _safe_fetch(self, gid):
+        try:
+            return self._fetch_box(gid)
+        except Exception as e:  # noqa: BLE001
+            log(f"   no se pudo {gid}: {e.__class__.__name__}")
+            return gid, "error"
+
+    def _season_box(self, season):
+        if season in self._box:
+            return self._box[season]
+        cache = self._load_cache(season)
+        if season == self.season_now:
+            ids = [str(g["gameId"]) for g in self._games if g.get("gameStatus") in (3, "3")]
+            self._download(season, ids, cache, f"temporada {season}")
+        else:
+            # Temporada pasada: los ids siguen el patrón 002YY00001 … 002YY01230
+            yy = season[2:4]
+            ids = [f"002{yy}{n:05d}" for n in range(1, 1231)]
+            if not cache["games"] and not cache.get("checked"):
+                probe = [self._safe_fetch(i) for i in ids[:3]]
+                if all(b in (None, "error") for _, b in probe):
+                    log("   la temporada pasada no está disponible en el CDN; el H2H usará solo esta temporada")
+                    cache["checked"] = et_today().isoformat()
+                    self._save_cache(season, cache)
+                    self._box[season] = cache
+                    return cache
+            if not cache.get("checked"):
+                self._download(season, ids, cache, f"temporada {season}")
+        self._box[season] = cache
+        return cache
+
+    # ---------- interfaz usada por build() ----------
     def teams(self):
-        from nba_api.stats.static import teams
-        return [
-            {"id": t["id"], "abbr": t["abbreviation"], "name": t["full_name"], "short": t["nickname"]}
-            for t in teams.get_teams()
-        ]
+        return list(self._teams.values())
 
     def game_logs(self, season):
-        from nba_api.stats.endpoints import leaguegamelog
-        ep = retry(lambda: leaguegamelog.LeagueGameLog(
-            season=season,
-            season_type_all_star="Regular Season",
-            player_or_team_abbreviation="P",
-            timeout=self.TIMEOUT,
-        ))
-        return rows_from(ep)
+        cache = self._season_box(season)
+        rows = []
+        for gid, g in cache["games"].items():
+            for pid, name, team, pos, mins, pts, reb, ast, fg3, stl, blk in g["players"]:
+                opp = g["away"] if team == g["home"] else g["home"]
+                rows.append({
+                    "PLAYER_ID": pid, "PLAYER_NAME": name, "TEAM_ABBREVIATION": team,
+                    "GAME_ID": gid, "GAME_DATE": g["date"],
+                    "MATCHUP": f"{team} vs. {opp}" if team == g["home"] else f"{team} @ {opp}",
+                    "MIN": mins, "PTS": pts, "REB": reb, "AST": ast, "FG3M": fg3, "STL": stl, "BLK": blk,
+                })
+        return rows
 
     def positions(self, season):
-        try:
-            from nba_api.stats.endpoints import playerindex
-            ep = retry(lambda: playerindex.PlayerIndex(season=season, timeout=self.TIMEOUT))
-            return {r["PERSON_ID"]: r.get("POSITION") for r in rows_from(ep)}
-        except Exception as e:  # noqa: BLE001
-            log(f"   no se pudieron leer las posiciones ({e}); se usará 'F' para todos")
-            return {}
+        """Posición: la que más usó de titular; si nunca fue titular, se deduce por sus números."""
+        votes, prof = {}, {}
+        for s in (season,):
+            for g in self._season_box(s)["games"].values():
+                for pid, _, _, pos, mins, pts, reb, ast, *_ in g["players"]:
+                    if pos:
+                        votes.setdefault(pid, {}).setdefault(pos, 0)
+                        votes[pid][pos] += 1
+                    a = prof.setdefault(pid, [0.0, 0, 0])
+                    a[0] += mins
+                    a[1] += reb
+                    a[2] += ast
+        out = {}
+        for pid, (mins, reb, ast) in prof.items():
+            if pid in votes:
+                out[pid] = max(votes[pid], key=votes[pid].get)
+            elif mins > 0:
+                rpm, apm = reb / mins, ast / mins
+                out[pid] = "C" if rpm >= 0.27 and apm < 0.12 else "G" if apm >= 0.15 and rpm < 0.2 else "F"
+        return out
 
     def team_ratings(self, season):
-        from nba_api.stats.endpoints import leaguedashteamstats
-        ep = retry(lambda: leaguedashteamstats.LeagueDashTeamStats(
-            season=season,
-            measure_type_detailed_defense="Advanced",
-            per_mode_detailed="PerGame",
-            timeout=self.TIMEOUT,
-        ))
-        return rows_from(ep)
+        acc = {}
+        for g in self._season_box(season)["games"].values():
+            if len(g["teams"]) != 2:
+                continue
+            (a, ta), (b, tb) = g["teams"].items()
+            pa = ta["fga"] - ta["oreb"] + ta["tov"] + 0.44 * ta["fta"]
+            pb = tb["fga"] - tb["oreb"] + tb["tov"] + 0.44 * tb["fta"]
+            poss = (pa + pb) / 2
+            if poss <= 0:
+                continue
+            for me, t, o in ((a, ta, tb), (b, tb, ta)):
+                x = acc.setdefault(me, [0.0, 0.0, 0.0, 0])
+                x[0] += t["pts"]
+                x[1] += o["pts"]
+                x[2] += poss
+                x[3] += 1
+        rows = []
+        for abbr, (pf, pa_, poss, n) in acc.items():
+            if poss <= 0:
+                continue
+            rows.append({"TEAM_ABBREVIATION": abbr,
+                         "OFF_RATING": round(100 * pf / poss, 1),
+                         "DEF_RATING": round(100 * pa_ / poss, 1),
+                         "PACE": round(poss / n, 1)})
+        return rows
 
     def today_games(self):
-        try:
-            from nba_api.live.nba.endpoints import scoreboard
-            games = scoreboard.ScoreBoard().get_dict()["scoreboard"]["games"]
-            return [
-                {
-                    "home": g["homeTeam"]["teamTricode"],
-                    "away": g["awayTeam"]["teamTricode"],
-                    "utc": g.get("gameTimeUTC"),
-                    "status": g.get("gameStatusText", ""),
-                }
-                for g in games
-            ]
-        except Exception as e:  # noqa: BLE001
-            log(f"   no se pudieron leer los partidos de hoy ({e})")
-            return []
+        """Los partidos de la próxima jornada que aún no termina."""
+        today = et_today().isoformat()
+        by_day = {}
+        for g in self._games:
+            day = str(g.get("gameDateEst") or g.get("gameDateTimeUTC") or "")[:10]
+            if day >= today:
+                by_day.setdefault(day, []).append(g)
+        for day in sorted(by_day):
+            games = by_day[day]
+            if any(g.get("gameStatus") not in (3, "3") for g in games):
+                return [{"home": g["homeTeam"]["teamTricode"], "away": g["awayTeam"]["teamTricode"],
+                         "utc": g.get("gameDateTimeUTC"), "status": g.get("gameStatusText", "")}
+                        for g in games if g.get("gameStatus") not in (3, "3")]
+        return []
 
 
 # --------------------------------------------------------------------------
@@ -297,8 +496,7 @@ def rank(values, reverse):
 
 
 def build(src):
-    today = date.today()
-    season = season_string(today)
+    season = getattr(src, "season_now", None) or season_string(date.today())
     y = int(season[:4])
     prev = f"{y - 1}-{str(y)[2:]}"
 
@@ -306,6 +504,7 @@ def build(src):
     teams = src.teams()
     by_id = {t["id"]: t for t in teams}
     by_name = {t["name"]: t for t in teams}
+    by_abbr = {t["abbr"]: t for t in teams}
 
     log("1/5 Partidos de la temporada actual…")
     cur_rows = src.game_logs(season)
@@ -371,7 +570,7 @@ def build(src):
     # ---- Ratings de equipo ----
     rated = []
     for r in ratings:
-        t = by_id.get(r.get("TEAM_ID")) or by_name.get(r.get("TEAM_NAME"))
+        t = by_id.get(r.get("TEAM_ID")) or by_name.get(r.get("TEAM_NAME")) or by_abbr.get(r.get("TEAM_ABBREVIATION"))
         if not t:
             continue
         rated.append((t["abbr"], float(r["DEF_RATING"]), float(r["OFF_RATING"]), float(r["PACE"])))
@@ -406,7 +605,7 @@ def build(src):
 
 def main():
     demo = "--demo" in sys.argv
-    src = DemoSource() if demo else RealSource()
+    src = DemoSource() if demo else CdnSource()
     data = build(src)
     if demo:
         data["demo"] = True
