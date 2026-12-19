@@ -461,13 +461,24 @@
       const ok = v > line;
       const prev = !cur.has(g);
       return `<li class="gr${ok ? " ok" : ""}">
-        <div class="gd"><b>${g[2] ? "vs" : "@"} ${esc(g[1])}${g[1] === o ? `<i class="tag">H2H</i>` : ""}</b><span>${gDate(g[0])}${prev ? "/" + String(g[0]).slice(2, 4) : ""} · ${Math.round(g[3])} min</span></div>
+        <div class="gd"><b>${g[2] ? "vs" : "@"} ${esc(g[1])}</b><span>${g[1] === o ? `<i class="tag">H2H</i> ` : ""}${gDate(g[0])}${prev ? "/" + String(g[0]).slice(2, 4) : ""} · ${Math.round(g[3])} min</span></div>
         <div class="gb" aria-hidden="true"><i style="width:${Math.max(2, (v / top) * 100).toFixed(1)}%"></i><em style="left:${linePct.toFixed(1)}%"></em></div>
         <div class="gv">${v}</div>
         <div class="gk" aria-label="${ok ? "pasó la línea" : "no pasó"}">${ok ? "✓" : "✗"}</div>
       </li>`;
     }).join("");
     const pct = list.length ? Math.round((h / list.length) * 100) : 0;
+    const oName = teamName(o);
+    const others = m.G.filter((g) => g[1] !== o);
+    const hitTxt = (l) => { const x = l.slice(-st.n); return x.length ? `${x.filter((g) => val(g, sd) > line).length}/${x.length}` : "—"; };
+    const filters = [
+      ["all", "Todos sus partidos", `esta temporada · ${m.G.length} partidos`, hitTxt(m.G)],
+      ["h2h", `Contra ${oName}`, `H2H · 2 temporadas · ${m.h2h.length} partidos`, hitTxt(m.h2h)],
+      ["others", "Contra los demás equipos", `sin contar a ${oName} · ${others.length} partidos`, hitTxt(others)],
+    ].map(([k, t, s, hr]) => `<button class="fo" data-f="${k}" aria-pressed="${st.filter === k}">
+        <span class="pc" aria-hidden="true">${st.filter === k ? "✓" : ""}</span>
+        <span class="fi"><b>${esc(t)}</b><small>${esc(s)}</small></span>
+        <span class="fh"><b>${hr}</b><small>pasó</small></span></button>`).join("");
     const summary = list.length ? `<div class="gsum">
         <div class="gs"><span>Pasó la línea</span><b class="${pct >= 50 ? "good" : "bad"}">${h}/${list.length}</b><small>${pct} %</small></div>
         <div class="gs"><span>Promedio</span><b>${r1(avg(vals))}</b><small>línea ${r1(line)}</small></div>
@@ -477,12 +488,8 @@
       <h2>Sus últimos partidos</h2>
       <div class="gfil">
         <div class="seg" role="group" aria-label="Cuántos partidos ver">${N_OPTIONS.map((k) => `<button data-n="${k}" aria-pressed="${k === st.n}">${k}</button>`).join("")}</div>
-        <div class="seg" role="group" aria-label="Contra quién">
-          <button data-f="all" aria-pressed="${st.filter === "all"}">Todos</button>
-          <button data-f="h2h" aria-pressed="${st.filter === "h2h"}">vs ${esc(o)}</button>
-          <button data-f="others" aria-pressed="${st.filter === "others"}">Otros</button>
-        </div>
       </div>
+      <div class="flist" role="group" aria-label="Contra quién">${filters}</div>
       ${summary}
       ${list.length ? `<ul class="glist">${rows}</ul>
       <div class="note">El más reciente arriba. La raya naranja es la línea (${r1(line)} ${sd.unit}).${list.some((g) => !cur.has(g)) ? " Fechas con año = temporada pasada." : ""}</div>` : ""}
