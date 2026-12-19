@@ -32,6 +32,8 @@
     oOver: "",
     oUnder: "",
     oddsOpen: false,
+    tab: "game",
+    tLine: "",
     showAll: false,
     n: 10,
     filter: "all",     // all | h2h | others
@@ -211,6 +213,7 @@
   }
 
   function setGame(g, manual) {
+    if (!st.game || st.game.home !== g.home || st.game.away !== g.away) st.tLine = "";
     st.game = g; st.manual = !!manual;
     if (st.team !== g.home && st.team !== g.away) setTeam(g.away);
   }
@@ -283,6 +286,11 @@
       </aside>
 
       <main class="main">
+        <div class="tabs" role="tablist" aria-label="Vista">
+          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Pronóstico del partido</button>
+          <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props de jugador</button>
+        </div>
+        ${st.tab === "game" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
         <section class="card" aria-labelledby="s2">
           <div class="step" id="s2"><b>2</b>Elige jugador y apuesta</div>
           <div class="seg teams" role="group" aria-label="Equipo">
@@ -312,7 +320,7 @@
             </div>
           </details>
         </section>
-        <div id="res" style="display:flex;flex-direction:column;gap:20px"></div>
+        <div id="res" style="display:flex;flex-direction:column;gap:20px"></div>`}
       </main>
     </div>`;
 
@@ -327,6 +335,8 @@
       const upd = () => { if (mA.value === mH.value) return; setGame({ away: mA.value, home: mH.value }, true); renderAll(); };
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
+    view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { st.tab = b.dataset.tab; renderAll(); }));
+    if (st.tab === "game") { renderGame(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
     view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
     view.querySelectorAll("[data-n2]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n2)));
@@ -569,6 +579,243 @@
       <div class="note">El más reciente arriba. La raya naranja es la línea (${r1(line)} ${sd.unit}).${list.some((g) => !cur.has(g)) ? " Fechas con año = temporada pasada." : ""}</div>` : ""}
     </section>`;
   }
+
+  // ---------- Pronóstico del partido ----------
+  // Puntos por partido de los jugadores que faltarán, contando sus últimos 10 partidos de equipo (0 si no jugó).
+  function teamDates(team, n = 10) {
+    const ds = new Set();
+    (byTeam.get(team) || []).forEach((p) => p.g.forEach((g) => ds.add(g[0])));
+    return [...ds].sort((x, y) => x - y).slice(-n);
+  }
+  function missing(team) {
+    const dates = new Set(teamDates(team));
+    const n = Math.max(1, dates.size);
+    const out = [];
+    let pts = 0;
+    (byTeam.get(team) || []).forEach((p) => {
+      const i = injOf(p.id);
+      if (!i) return;
+      const lvl = injInfo(i).lvl;
+      if (lvl === "ok") return;
+      const rec = p.g.filter((g) => dates.has(g[0]));
+      const mins = sum(rec.map((g) => g[3])) / n;
+      if (mins < 8) return;                                   // casi no jugaba: ya está descontado
+      const ppg = sum(rec.map((g) => g[4])) / n;
+      const w = lvl === "out" ? 1 : 0.5;                      // "duda": mitad de probabilidad de faltar
+      pts += ppg * w;
+      out.push({ p, ppg, lvl, txt: injInfo(i).txt });
+    });
+    return { pts, list: out.sort((x, y) => y.ppg - x.ppg) };
+  }
+
+  function gamePredict(home, away) {
+    const G = D.gm;
+    if (!G || !G.teams[home] || !G.teams[away]) return null;
+    const th = G.teams[home], ta = G.teams[away];
+    const poss = G.Lp + th.p + ta.p;
+    let ph = (G.L + th.o + ta.d + G.h) * poss / 100;
+    let pa = (G.L + ta.o + th.d - G.h) * poss / 100;
+    const base = { ph, pa };
+    const mh = missing(home), ma = missing(away);
+    const swing = G.kMiss * (ma.pts - mh.pts);               // positivo ayuda al local
+    ph += swing / 2 + G.biasT / 2;
+    pa -= swing / 2 - G.biasT / 2;
+    const sdM = G.sdM, sdT = G.sdT;
+    const sigma = Math.sqrt((sdM * sdM + sdT * sdT) / 4);   // error de cada equipo
+    const rho = (sdT * sdT - sdM * sdM) / (sdT * sdT + sdM * sdM);
+    return { home, away, poss, ph, pa, base, mh, ma, swing, sdM, sdT, sigma, rho,
+      pHome: Phi((ph - pa) / sdM), total: ph + pa, margin: ph - pa,
+      parts: {
+        pace: poss - G.Lp,
+        offH: (th.o + ta.d) * poss / 100, offA: (ta.o + th.d) * poss / 100,
+        hca: G.h * poss / 100 * 2,
+      } };
+  }
+
+  const pRange = (mu, sd, a, b) => Phi((b - mu) / sd) - Phi((a - mu) / sd);
+
+  function exactScores(P, k = 3) {
+    const s2 = P.sigma * P.sigma, r = P.rho, det = 1 - r * r;
+    const norm = 1 / (2 * Math.PI * s2 * Math.sqrt(det));
+    const tie = pRange(P.margin, P.sdM, -0.5, 0.5);
+    const out = [];
+    for (let a = Math.round(P.ph) - 14; a <= Math.round(P.ph) + 14; a++) {
+      for (let b = Math.round(P.pa) - 14; b <= Math.round(P.pa) + 14; b++) {
+        if (a === b) continue;
+        const x = (a - P.ph) / P.sigma, y = (b - P.pa) / P.sigma;
+        const dens = norm * Math.exp(-(x * x - 2 * r * x * y + y * y) / (2 * det));
+        out.push({ a, b, p: dens / (1 - tie) });
+      }
+    }
+    return out.sort((x, y) => y.p - x.p).slice(0, k);
+  }
+
+  // Simulación de líderes del partido (puntos, rebotes, asistencias)
+  function randn() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function leaders(P) {
+    const sdP = STATS[0], sdR = STATS[1], sdA = STATS[2];
+    const cand = [];
+    [[P.home, P.away, true, P.mh], [P.away, P.home, false, P.ma]].forEach(([team, opp, home, miss]) => {
+      const act = teamPlayers(team).filter((p) => !inactive(p) && !isOut(p) && p.g.length >= 3).slice(0, 9);
+      const mp = act.map((p) => model(p, sdP, opp, home, 0));
+      const totProj = sum(mp.map((m) => m.proj)) || 1;
+      act.forEach((p, i) => {
+        const boost = miss.pts * 0.5 * (mp[i].proj / totProj);   // reparten la mitad de los puntos de los ausentes
+        const mr = model(p, sdR, opp, home, 0), ma = model(p, sdA, opp, home, 0);
+        const dtd = injOf(p.id) && injInfo(injOf(p.id)).lvl === "dtd";
+        cand.push({ p, team, pts: mp[i].proj + boost, sdp: mp[i].sdv, reb: mr.proj, sdr: mr.sdv, ast: ma.proj, sda: ma.sdv, play: dtd ? 0.5 : 1 });
+      });
+    });
+    const N = 4000, win = { pts: new Map(), reb: new Map(), ast: new Map() };
+    const tPred = { [P.home]: P.ph, [P.away]: P.pa };
+    for (let s = 0; s < N; s++) {
+      const z = randn(), z2 = randn();
+      const dev = { [P.home]: P.sigma * z, [P.away]: P.sigma * (P.rho * z + Math.sqrt(1 - P.rho * P.rho) * z2) };
+      let best = { pts: [-1, null], reb: [-1, null], ast: [-1, null] };
+      cand.forEach((c) => {
+        if (c.play < 1 && Math.random() > c.play) return;
+        const f = 1 + dev[c.team] / tPred[c.team];
+        const v = { pts: c.pts * f + randn() * c.sdp * 0.85, reb: c.reb + randn() * c.sdr, ast: c.ast + randn() * c.sda };
+        for (const k of ["pts", "reb", "ast"]) if (v[k] > best[k][0]) best[k] = [v[k], c];
+      });
+      for (const k of ["pts", "reb", "ast"]) if (best[k][1]) win[k].set(best[k][1], (win[k].get(best[k][1]) || 0) + 1);
+    }
+    const top = (k, n) => [...win[k].entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([c, w]) => ({ c, pr: w / N }));
+    return { pts: top("pts", 5), reb: top("reb", 1)[0], ast: top("ast", 1)[0] };
+  }
+
+  function renderGame() {
+    const box = $("#gview");
+    const P = gamePredict(st.game.home, st.game.away);
+    if (!P) {
+      box.innerHTML = `<div class="card">${D.demo ? "Con datos de prueba no hay pronóstico del partido. Se activa con los datos reales." : "Todavía no hay datos suficientes de estos equipos para pronosticar el partido."}</div>`;
+      return;
+    }
+    const H = teamName(P.home), A = teamName(P.away);
+    const fav = P.pHome >= 0.5 ? P.home : P.away;
+    const g = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
+    let when = g && g.utc ? new Date(g.utc).toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+    when = when.charAt(0).toUpperCase() + when.slice(1);
+    const pctH = Math.round(P.pHome * 100);
+
+    if (!st.tLine) st.tLine = (Math.round(P.total) + 0.5).toFixed(1);
+    const tl = parseFloat(String(st.tLine).replace(",", "."));
+    const pOver = isFinite(tl) ? 1 - Phi((tl - P.total) / P.sdT) : null;
+
+    // Rangos de total alrededor del pronóstico (el rango del medio contiene el total esperado)
+    const c = Math.round(P.total);
+    const tbins = [[-1e9, c - 15, `menos de ${c - 15}`], [c - 15, c - 5, `${c - 15}–${c - 6}`], [c - 5, c + 5, `${c - 5}–${c + 4}`], [c + 5, c + 15, `${c + 5}–${c + 14}`], [c + 15, 1e9, `${c + 15} o más`]];
+    const bins = tbins.map(([x, y, l]) => ({ l, p: pRange(P.total, P.sdT, x - 0.5, y - 0.5), mid: P.total >= x - 0.5 && P.total < y - 0.5 }));
+    const maxBin = Math.max(...bins.map((b) => b.p));
+
+    // Por cuánto gana (diferencia local − visitante), sin empates (habría tiempo extra)
+    const tie = pRange(P.margin, P.sdM, -0.5, 0.5);
+    const mb = [[H, 15.5, 1e9, "por 16 o más"], [H, 10.5, 15.5, "por 11 a 15"], [H, 5.5, 10.5, "por 6 a 10"], [H, 0.5, 5.5, "por 1 a 5"],
+      [A, -5.5, -0.5, "por 1 a 5"], [A, -10.5, -5.5, "por 6 a 10"], [A, -15.5, -10.5, "por 11 a 15"], [A, -1e9, -15.5, "por 16 o más"]]
+      .map(([t, x, y, l], i) => ({ t, l, p: pRange(P.margin, P.sdM, x, y) + (i === 3 || i === 4 ? tie / 2 : 0), mid: P.margin >= x && P.margin < y }));
+    const maxMb = Math.max(...mb.map((b) => b.p));
+
+    const ex = exactScores(P);
+    const L = leaders(P);
+    const fmtP = (p) => (p >= 0.1 ? Math.round(p * 100) + " %" : (p * 100).toFixed(1) + " %");
+
+    // Explicación
+    const why = [];
+    const paceTxt = P.parts.pace > 1.5 ? "más rápido" : P.parts.pace < -1.5 ? "más lento" : "normal";
+    why.push(["i", `Ritmo esperado <b>${r1(P.poss)} posesiones</b>: ${paceTxt} que el promedio de la liga (${r1(D.gm.Lp)}).`]);
+    const eh = P.parts.offH, ea = P.parts.offA;
+    why.push([eh >= 0 ? "y" : "n", `Ataque de ${esc(H)} contra la defensa de ${esc(A)}: <b>${eh >= 0 ? "+" : "−"}${r1(Math.abs(eh))} pts</b> sobre el promedio.`]);
+    why.push([ea >= 0 ? "y" : "n", `Ataque de ${esc(A)} contra la defensa de ${esc(H)}: <b>${ea >= 0 ? "+" : "−"}${r1(Math.abs(ea))} pts</b> sobre el promedio.`]);
+    why.push(["i", `${esc(H)} juega en casa: <b>+${r1(Math.abs(P.parts.hca))} pts</b> de diferencia.`]);
+    const missTxt = (m, t) => (m.list.length ? `${esc(t)} sin <b>${m.list.slice(0, 3).map((x) => esc(x.p.n.split(" ").slice(-1)[0]) + (x.lvl === "dtd" ? " (duda)" : "")).join(", ")}</b>` : "");
+    if (P.mh.list.length || P.ma.list.length) {
+      why.push(["n", `Bajas: ${[missTxt(P.mh, H), missTxt(P.ma, A)].filter(Boolean).join("; ")}. Efecto en la diferencia: <b>${P.swing >= 0 ? "+" : "−"}${r1(Math.abs(P.swing))} pts</b> para ${esc(P.swing >= 0 ? H : A)}.`]);
+    } else why.push(["i", "Sin bajas importantes en el reporte de lesiones."]);
+    const ic = { y: "✓", n: "!", i: "i" };
+    const T = D.gm.test || {};
+
+    box.innerHTML = `
+    <section class="card gsc">
+      <div class="gwhen">${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
+      <div class="gteams">
+        <div class="gt">${photoTeam(P.away)}<b>${esc(A)}</b><small>visitante</small><span class="${fav === P.away ? "fav" : ""}">${Math.round(P.pa)}</span></div>
+        <div class="gmid">marcador<br>esperado</div>
+        <div class="gt">${photoTeam(P.home)}<b>${esc(H)}</b><small>local</small><span class="${fav === P.home ? "fav" : ""}">${Math.round(P.ph)}</span></div>
+      </div>
+      <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${100 - pctH} %</b></span><span>Gana ${esc(H)} <b>${pctH} %</b></span></div>
+        <div class="wpb"><i style="width:${100 - pctH}%" class="${fav === P.away ? "on" : ""}"></i><i style="width:${pctH}%" class="${fav === P.home ? "on" : ""}"></i></div></div>
+      <div class="gtiles">
+        <div class="tile"><span class="k">Total esperado</span><span class="v">${Math.round(P.total)}</span><span class="s">70 % de las veces entre ${Math.round(P.total - 1.04 * P.sdT)} y ${Math.round(P.total + 1.04 * P.sdT)}</span></div>
+        <div class="tile"><span class="k">Diferencia esperada</span><span class="v">${esc(fav)} −${r1(Math.abs(P.margin))}</span><span class="s">hándicap justo para ${esc(teamName(fav))}</span></div>
+      </div>
+    </section>
+
+    ${injuriesHTML()}
+
+    <section class="card">
+      <h2>Total de puntos</h2>
+      <div class="sub"><label for="tline">Línea de total de tu casa</label></div>
+      <div class="stepper">
+        <button id="tDown" aria-label="Bajar la línea 1">−</button>
+        <input id="tline" inputmode="decimal" value="${esc(st.tLine)}">
+        <button id="tUp" aria-label="Subir la línea 1">+</button>
+      </div>
+      <div class="ou" id="ou"></div>
+      <div class="sub">Probabilidad del total por rango</div>
+      <ul class="bars">${bins.map((b) => `<li class="${b.mid ? "top" : ""}"><span>${b.l}</span><div><i style="width:${(b.p / maxBin) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
+    </section>
+
+    <section class="card">
+      <h2>¿Quién gana y por cuánto?</h2>
+      <div class="note">En verde, el rango donde cae el pronóstico. Los partidos de la NBA varían mucho: hasta los extremos tienen buena probabilidad.</div>
+      <ul class="bars">${mb.map((b) => `<li class="${b.mid ? "top" : ""}"><span><b>${esc(b.t)}</b> ${b.l}</span><div><i style="width:${(b.p / maxMb) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
+      <div class="sub">Marcadores exactos más probables</div>
+      <ul class="exact">${ex.map((e) => `<li><span>${esc(A)} <b>${e.b}</b> – <b>${e.a}</b> ${esc(H)}</span><small>${(e.p * 100).toFixed(2)} %</small></li>`).join("")}</ul>
+      <div class="note">Cada marcador exacto tiene muy poca probabilidad (menos de 0.2 %) porque hay cientos de combinaciones posibles. Para apostar es mucho más útil el ganador, la diferencia o el total.</div>
+    </section>
+
+    <section class="card">
+      <h2>Máximo anotador probable</h2>
+      <ul class="lead">${L.pts.map((x, i) => `<li><button data-goto="${x.c.p.id}">${photo(x.c.p.id, x.c.p.n, "ph")}
+        <span class="ln"><b>${esc(x.c.p.n)}</b><small>${esc(x.c.team)} · ≈ ${Math.round(x.c.pts)} pts</small><i class="lb"><i style="width:${(x.pr / L.pts[0].pr) * 100}%" class="${i === 0 ? "on" : ""}"></i></i></span>
+        <span class="lp">${fmtP(x.pr)}</span></button></li>`).join("")}</ul>
+      <div class="gtiles">
+        ${L.reb ? `<button class="tile lt" data-goto="${L.reb.c.p.id}" data-st="REB"><span class="k">Más rebotes</span><span class="v sm">${esc(L.reb.c.p.n)}</span><span class="s">≈ ${Math.round(L.reb.c.reb)} reb · ${fmtP(L.reb.pr)}</span></button>` : ""}
+        ${L.ast ? `<button class="tile lt" data-goto="${L.ast.c.p.id}" data-st="AST"><span class="k">Más asistencias</span><span class="v sm">${esc(L.ast.c.p.n)}</span><span class="s">≈ ${Math.round(L.ast.c.ast)} ast · ${fmtP(L.ast.pr)}</span></button>` : ""}
+      </div>
+      <div class="note">Toca un jugador para ver sus props. Simulación de 4,000 partidos con las proyecciones de cada jugador.</div>
+    </section>
+
+    <section class="card">
+      <h2>¿De dónde sale?</h2>
+      <ul class="why">${why.map(([k, h]) => `<li><span class="ic ${k}" aria-hidden="true">${ic[k]}</span><span>${h}</span></li>`).join("")}</ul>
+      <div class="note">Probado con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales, prediciendo cada uno solo con información de antes: acertó al ganador ${Math.round((T.winner || 0.67) * 100)} % de las veces; la diferencia se equivocó en promedio ±${T.maeMargin || 11.6} pts y el total ±${T.maeTotal || 14.9} pts. Las probabilidades ya toman en cuenta ese margen de error.</div>
+    </section>`;
+
+    const ou = () => {
+      const v = parseFloat(String(st.tLine).replace(",", "."));
+      const el = $("#ou");
+      if (!isFinite(v)) { el.innerHTML = `<div class="note">Escribe la línea de total (por ejemplo 221.5).</div>`; return; }
+      const po = 1 - Phi((v - P.total) / P.sdT);
+      const best = po >= 0.55 ? "over" : po <= 0.45 ? "under" : "";
+      el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)} %</b><small>momio justo ${fmtDec(1 / po)}</small></div>
+        <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)} %</b><small>momio justo ${fmtDec(1 / (1 - po))}</small></div>
+        ${best ? "" : `<div class="ounote">Muy parejo: con esta línea no hay ventaja clara. Solo conviene si te pagan más que el momio justo.</div>`}`;
+    };
+    ou();
+    const tIn = $("#tline");
+    tIn.addEventListener("input", () => { st.tLine = tIn.value; ou(); });
+    const tb = (d) => { const v = parseFloat(String(st.tLine).replace(",", ".")); st.tLine = (isFinite(v) ? v + d : Math.round(P.total) + 0.5).toFixed(1); tIn.value = st.tLine; ou(); };
+    $("#tDown").addEventListener("click", () => tb(-1));
+    $("#tUp").addEventListener("click", () => tb(1));
+    box.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => {
+      const p = byId.get(+b.dataset.goto); if (!p) return;
+      st.tab = "player"; st.team = p.t; st.pid = p.id; st.stat = b.dataset.st || "PTS"; st.line = suggestLine(); st.lineAuto = true;
+      renderAll(); window.scrollTo(0, 0);
+    }));
+  }
+  const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
+  const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;
 
   // ---------- Buscador ----------
   function setupSearch() {

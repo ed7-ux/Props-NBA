@@ -59,6 +59,7 @@ con datos reales hay que comprobarlo con el tiempo. Ningún modelo acierta 80–
 |---|---|
 | `index.html`, `style.css`, `app.js` | La app |
 | `data/nba.json` | Las estadísticas (las genera el script) |
+| `scripts/game_model.py` | Modelo del partido (ritmo, ataque, defensa, local) y su prueba histórica |
 | `scripts/update_data.py` | Descarga los box scores del CDN público de NBA.com (`--demo` = datos de prueba) |
 | `data/cache/` | Box scores ya descargados (para no bajarlos otra vez) |
 | `abrir_app.bat`, `actualizar_datos.bat` | Atajos para Windows |

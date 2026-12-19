@@ -798,6 +798,17 @@ def build(src):
         "injuries": injuries,
         "injUpdated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if injuries else None,
     }
+    # Modelo de partido (ritmo, ataque, defensa, local) ajustado con los box scores guardados
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import game_model
+        files = [os.path.join(ROOT, "data", "cache", f"box_{s}.json") for s in (prev, season)]
+        gm = game_model.export(files, date.today() + timedelta(days=1))
+        if gm:
+            out["gm"] = gm
+            log("   modelo de partido listo")
+    except Exception as e:  # noqa: BLE001
+        log(f"   no se pudo calcular el modelo de partido ({e.__class__.__name__}: {e})")
     # El equipo del jugador según nuestros datos (más fiable que la agrupación del reporte)
     team_of = {p["id"]: p["t"] for p in plist}
     for i in injuries:
