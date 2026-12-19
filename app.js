@@ -208,7 +208,7 @@
   function starterTag(p) {
     const s = starterOf(p);
     if (s === "yes") return `<i class="inj ok">Titular ✓</i> `;
-    if (s === "no" && usualStarter(p)) return `<i class="inj dtd">Sale de banca</i> `;
+    if (s === "no" && usualStarter(p)) return `<i class="inj dtd">Titular ❌</i> `;
     return "";
   }
   const inactive = (p) => daysBetween(lastDate(p), D.latest) > 10;
@@ -499,7 +499,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const conf = s && s[away] && s[home];
     return `<section class="card injcard"><div class="injhead"><h2>Titulares</h2><span>${conf ? `Confirmados · ${agoTxt(D.liveUpdated)}` : "Se confirman ~30 min antes del partido"}</span></div>
       <div class="injgrid">${col(away)}${col(home)}</div>
-      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✓" o "Sale de banca".</div>`}</section>`;
+      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✓" o "Titular ❌".</div>`}</section>`;
   }
 
   function injuriesHTML() {
