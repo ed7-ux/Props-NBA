@@ -32,7 +32,7 @@
     oOver: "",
     oUnder: "",
     oddsOpen: false,
-    tab: "game",
+    tab: "player",
     tLine: "",
     showAll: false,
     n: 10,
@@ -287,8 +287,8 @@
 
       <main class="main">
         <div class="tabs" role="tablist" aria-label="Vista">
-          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Pronóstico del partido</button>
           <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props de jugador</button>
+          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Pronóstico del partido</button>
         </div>
         ${st.tab === "game" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
         <section class="card" aria-labelledby="s2">
