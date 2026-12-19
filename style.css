@@ -491,3 +491,22 @@ button { cursor: pointer; }
 .tpass .hi { color: #22c55e; } .tpass .md { color: #f5b301; } .tpass .lo { color: #ef4444; }
 .texp { display: block; font-size: 14px; color: var(--muted); margin: 2px 0 4px; }
 .texp b { color: var(--text); font-family: var(--display); font-size: 16px; }
+
+/* Con las líneas del casino */
+.lmk { margin-top: 14px; }
+.lmt { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+.lrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lopt { background: var(--bg); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lopt .lt { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; font-size: 14px; }
+.lopt .lt span { min-width: 0; }
+.lopt .lt b { align-self: flex-start; flex: none; font-family: var(--display); color: var(--txt); background: var(--card2); border-radius: 6px; padding: 1px 6px; }
+.lopt .lp { display: flex; align-items: baseline; gap: 6px; }
+.lopt .lp b { font-family: var(--display); font-size: 26px; color: var(--good); }
+.lopt .lp b small { font-size: 13px; color: var(--muted); }
+.lopt .lp span { font-size: 12px; color: var(--muted); }
+.lbar { height: 6px; background: var(--card2); border-radius: 9px; overflow: hidden; }
+.lbar i { display: block; height: 100%; border-radius: 9px; }
+.lbar i.cs, .lkey i.cs { background: var(--good); } .lbar i.bk, .lkey i.bk { background: var(--def); }
+.lopt small { font-size: 12px; color: var(--muted); } .lopt small b { color: var(--deftxt); }
+.lkey { display: flex; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.lkey i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
