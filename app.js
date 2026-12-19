@@ -1178,7 +1178,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
     let ticket = "";
     if (man && !best) {
-      ticket = `<section class="card" id="iaEmpty"><h2>Mi PropsIA ✨</h2>
+      ticket = `<section class="card" id="iaEmpty"><div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button><button class="linkbtn danger" id="manCancel">Cancelar todo</button></span></div><h2>Mi PropsIA ✨</h2>
         <p class="iaintro">Arma tu boleto con los jugadores que tú quieras. La app calcula la probabilidad de cada selección, la del boleto completo y el momio total.</p>
         ${swapPanel("__add", "Escribe el jugador de tu primera selección")}</section>`;
     } else if (!st.ia.made && !vt && !man) {
@@ -1214,6 +1214,7 @@ ${tabs.replace(/^        /gm, "    ")}
       ticket = `
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
+        ${man ? `<div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button><button class="linkbtn danger" id="manCancel">Cancelar todo</button></span></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
         <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi PropsIA ✨" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
@@ -1288,7 +1289,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="sub">Partidos</div>
       <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
       <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
-      <button class="iabtn alt" id="iaMan">Armar mi PropsIA ✨</button>
+      <button class="iabtn alt" id="iaMan">${!st.ia.manual && st.ia.mlegs.length ? `Seguir armando mi PropsIA (${st.ia.mlegs.length})` : "Armar mi PropsIA ✨"}</button>
       <p class="iaor">Generar: la app elige las selecciones · Armar: tú eliges a los jugadores</p>
       ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) cambiada(s)</button>` : ""}
     </section>
@@ -1317,10 +1318,14 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
     $("#iaMan").addEventListener("click", () => {
-      st.ia.manual = true; st.ia.view = null; st.ia.made = false; st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
-      st.ia.total = ""; st.ia.savedSig = null; st.ia.swapOpen = "__add"; st.ia.swapK = "PTS";
+      const resume = !st.ia.manual && st.ia.mlegs.length > 0;
+      st.ia.manual = true; st.ia.view = null; st.ia.made = false;
+      if (!resume) {
+        st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
+        st.ia.total = ""; st.ia.savedSig = null; st.ia.swapOpen = "__add"; st.ia.swapK = "PTS";
+      }
       re();
-      const t = box.querySelector("#iaEmpty"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      const t = box.querySelector("#iaEmpty, .ticket"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
       const inp = $("#swpIn"); if (inp) inp.focus({ preventScroll: true });
     });
     // Sugerir jugador: la selección más sólida de hoy con un momio parecido, que no esté ya en el boleto
@@ -1345,6 +1350,14 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.sugSeen[i].push(s.c.pl.id + s.c.sd.k);
       re();
     }));
+    const mb = $("#manBack");
+    if (mb) mb.addEventListener("click", () => { st.ia.manual = false; st.ia.swapOpen = null; re(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    const mc = $("#manCancel");
+    if (mc) mc.addEventListener("click", () => {
+      if (st.ia.mlegs.length && !confirm("¿Cancelar todo? Se borran las selecciones que llevas.")) return;
+      st.ia.manual = false; st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
+      st.ia.total = ""; st.ia.swapOpen = null; re(); window.scrollTo({ top: 0, behavior: "smooth" });
+    });
     box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
       st.ia.mlegs = st.ia.mlegs.filter((m) => m.pid + m.k !== b.dataset.rm); re();
     }));

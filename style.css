@@ -526,3 +526,7 @@ button { cursor: pointer; }
 .tadd { margin: 10px 14px 4px; }
 .addbtn { display: block; width: calc(100% - 28px); min-height: 48px; border-radius: 12px; border: 2px dashed var(--line2); background: transparent; color: var(--txt); font-weight: 700; font-size: 15px; cursor: pointer; }
 .tx.sug { color: var(--warntxt); }
+.tview.man { background: var(--warnchip); color: var(--warntxt); flex-wrap: wrap; }
+.tvb { display: flex; gap: 8px; }
+.tview .linkbtn.danger { color: var(--bad); }
+#iaEmpty .tview { margin: -20px -20px 0; }
