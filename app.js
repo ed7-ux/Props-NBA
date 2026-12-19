@@ -128,8 +128,8 @@
     const pN = 1 - Phi((line - proj) / sdv);
     const hits = recent.filter((x) => x > line).length;
     const pE = (hits + 1) / (recent.length + 2);
-    // 0.92: pequeño ajuste para no exagerar la confianza (calibrado con pruebas)
-    const pOver = clamp(0.5 + 0.92 * (0.75 * pN + 0.25 * pE - 0.5), 0.03, 0.97);
+    // 0.88: pequeño ajuste para no exagerar la confianza (calibrado con pruebas)
+    const pOver = clamp(0.5 + 0.88 * (0.75 * pN + 0.25 * pE - 0.5), 0.03, 0.97);
 
     return { G, proj, base, expMin, rawDef, fDef, fHA, fH2H, dDef, dHA, dH2H, pOver, h2h, all, sdv, nGames: G.length };
   }
@@ -139,8 +139,13 @@
   const isHome = () => st.team === st.game.home;
   const player = () => byId.get(st.pid);
 
+  // Jugadores sin jugar en los últimos 10 días (lesionados, etc.) van al final de la lista
+  const lastDate = (p) => (p.g.length ? p.g[p.g.length - 1][0] : 0);
+  const daysBetween = (a, b) => (Date.UTC(+String(b).slice(0, 4), +String(b).slice(4, 6) - 1, +String(b).slice(6, 8)) - Date.UTC(+String(a).slice(0, 4), +String(a).slice(4, 6) - 1, +String(a).slice(6, 8))) / 864e5;
+  const inactive = (p) => daysBetween(lastDate(p), D.latest) > 10;
   function teamPlayers(team) {
-    return (byTeam.get(team) || []).slice().sort((a, b) => avg(b.g.slice(-10).map((g) => g[3])) - avg(a.g.slice(-10).map((g) => g[3])));
+    const mins = (p) => avg(p.g.slice(-10).map((g) => g[3]));
+    return (byTeam.get(team) || []).slice().sort((a, b) => (inactive(a) - inactive(b)) || (mins(b) - mins(a)));
   }
 
   function suggestLine() {
@@ -201,7 +206,7 @@
       </div>` : "";
 
     const ps = teamPlayers(st.team);
-    const playerOpts = ps.map((x) => `<option value="${x.id}"${x.id === st.pid ? " selected" : ""}>${esc(x.n)} · ${Math.round(avg(x.g.slice(-10).map((g) => g[3])))} min</option>`).join("");
+    const playerOpts = ps.map((x) => `<option value="${x.id}"${x.id === st.pid ? " selected" : ""}>${esc(x.n)} · ${inactive(x) ? "sin jugar desde " + gDate(lastDate(x)) : Math.round(avg(x.g.slice(-10).map((g) => g[3]))) + " min"}</option>`).join("");
 
     view.innerHTML = `
     <div class="layout">
@@ -321,6 +326,7 @@
         <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
         ${oddsTile}
       </div>
+      ${inactive(p) ? `<div class="note" style="color:var(--warntxt)">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : ""}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
     </section>`;
 
@@ -387,7 +393,14 @@
     if (t.defRank) {
       const dS = (n - t.defRank) / (n - 1), oS = (n - t.offRank) / (n - 1);
       const bal = dS - oS;
-      label = bal > 0.4 ? "muy defensivo" : bal > 0.15 ? "defensivo" : bal < -0.4 ? "muy ofensivo" : bal < -0.15 ? "ofensivo" : "equilibrado";
+      const d = t.offRank - t.defRank; // positivo: defiende mejor de lo que ataca
+      if (t.defRank <= 10 && t.offRank <= 10) label = "fuerte en todo";
+      else if (t.defRank >= 21 && t.offRank >= 21) label = "débil en todo";
+      else if (d >= 15 && t.defRank <= 8) label = "muy defensivo";
+      else if (d >= 6) label = "defensivo";
+      else if (d <= -15 && t.offRank <= 8) label = "muy ofensivo";
+      else if (d <= -6) label = "ofensivo";
+      else label = "equilibrado";
       pos = Math.round(clamp((bal + 1) / 2, 0.04, 0.96) * 100);
       const pace = t.paceRank <= 8 ? "rápido" : t.paceRank >= 23 ? "lento" : "normal";
       facts = `<div class="facts">
@@ -481,6 +494,7 @@
       $("#updated").textContent = "Sin datos";
       return;
     }
+    D.latest = Math.max(0, ...D.players.map((p) => (p.g.length ? p.g[p.g.length - 1][0] : 0)));
     D.players.forEach((p) => { byId.set(p.id, p); if (!byTeam.has(p.t)) byTeam.set(p.t, []); byTeam.get(p.t).push(p); });
     showUpdated();
     const today = (D.today || []).filter((g) => D.teams[g.home] && D.teams[g.away]);
