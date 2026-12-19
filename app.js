@@ -315,9 +315,15 @@
     }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
     const statAvg = (s) => (p ? r1(avg(p.g.slice(-st.n).map((g) => val(g, s)))) : "–");
 
+    const tabs = `<div class="tabs" role="tablist" aria-label="Vista">
+          <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
+          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Partido</button>
+          <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">PropsIA ✨</button>
+        </div>`;
     view.innerHTML = `
+${tabs.replace(/^        /gm, "    ")}
     <div class="layout">
-      <aside class="side">
+      <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
         <div class="step"><b>1</b>Elige el partido</div>
         <div class="games">
           ${gameBtns || `<div class="empty">No hay partidos hoy. Elige los equipos a mano.</div>`}
@@ -327,11 +333,6 @@
       </aside>
 
       <main class="main">
-        <div class="tabs" role="tablist" aria-label="Vista">
-          <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
-          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Partido</button>
-          <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">PropsIA ✨</button>
-        </div>
         ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
         <section class="card" aria-labelledby="s2">
           <div class="step" id="s2"><b>2</b>Elige jugador y apuesta</div>
