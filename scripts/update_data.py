@@ -558,11 +558,21 @@ class EspnSource(CdnSource):
                     if len(prices) != 2:
                         continue
                     over, under = prices
-                    # ESPN pone primero el MÁS; si hay línea alternativa cercana lo confirmamos con ella
-                    lad = alts.get((ath, k), {})
-                    near = [o for ln, o in lad.items() if abs(ln - line) < 1.01]
-                    if near and abs(under - near[0]) < abs(over - near[0]) and abs(line - min(lad, key=lambda x: abs(x - line))) < 0.01:
-                        over, under = under, over
+                    # ESPN no siempre pone primero el MÁS: lo confirmamos con las líneas alternativas
+                    # (son todas de MÁS), interpolando el momio esperado en esa línea.
+                    lad = sorted(alts.get((ath, k), {}).items())
+                    ref = None
+                    for (l0, o0), (l1, o1) in zip(lad, lad[1:]):
+                        if l0 <= line <= l1:
+                            ref = o0 + (o1 - o0) * (line - l0) / (l1 - l0) if l1 > l0 else o0
+                            break
+                    if ref is None and lad:
+                        ref = None if not (lad[0][0] <= line <= lad[-1][0]) else lad[0][1]
+                    if ref is not None:
+                        if abs(under - ref) < abs(over - ref):
+                            over, under = under, over
+                    elif over < under and line > 0:
+                        pass  # sin referencia: se deja el orden de ESPN
                     out.setdefault(ath, {}).setdefault(k, {})["main"] = [line, over, under]
         return out, book
 

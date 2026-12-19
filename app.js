@@ -32,6 +32,7 @@
     oOver: "",
     oUnder: "",
     oddsOpen: false,
+    oddsAuto: true,
     tab: "player",
     ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false },
     tLine: "",
@@ -202,6 +203,33 @@
     return (byTeam.get(team) || []).slice().sort((a, b) => ((inactive(a) || isOut(a)) - (inactive(b) || isOut(b))) || (mins(b) - mins(a)));
   }
 
+  // Momios de la casa (DraftKings, publicados por ESPN): main = [línea, MÁS, MENOS], alt = [[línea, MÁS], ...]
+  const bookOf = (pid, k) => (D.odds && D.odds[String(pid)] && D.odds[String(pid)][k]) || null;
+  function bookAt(pid, k, line) {
+    const b = bookOf(pid, k);
+    if (!b) return null;
+    if (b.main && Math.abs(b.main[0] - line) < 0.01) return { over: b.main[1], under: b.main[2] };
+    const al = (b.alt || []).find((x) => Math.abs(x[0] - line) < 0.01);
+    return al ? { over: al[1], under: null } : null;
+  }
+  function syncOdds() {
+    if (!st.oddsAuto) return;
+    const v = parseFloat(String(st.line).replace(",", "."));
+    const o = isFinite(v) ? bookAt(st.pid, st.stat, v) : null;
+    st.oOver = o && o.over ? o.over.toFixed(2) : "";
+    st.oUnder = o && o.under ? o.under.toFixed(2) : "";
+    const a1 = $("#oOver"), a2 = $("#oUnder");
+    if (a1) a1.value = st.oOver;
+    if (a2) a2.value = st.oUnder;
+  }
+  function autoLine() {
+    const b = bookOf(st.pid, st.stat);
+    st.lineAuto = true;
+    st.oddsAuto = true;
+    st.line = b && b.main ? b.main[0].toFixed(1) : suggestLine();
+    syncOdds();
+  }
+
   function suggestLine() {
     const p = player();
     if (!p) return "";
@@ -212,7 +240,7 @@
 
   function setN(n) {
     st.n = n;
-    if (st.lineAuto) st.line = suggestLine();
+    if (st.lineAuto) autoLine();
     const y = window.scrollY;
     renderAll();
     window.scrollTo(0, y);
@@ -222,7 +250,7 @@
     st.team = team; st.showAll = false;
     const ps = teamPlayers(team);
     st.pid = ps.length ? ps[0].id : null;
-    st.line = suggestLine(); st.lineAuto = true;
+    autoLine();
   }
 
   function setGame(g, manual) {
@@ -243,7 +271,7 @@
         setGame({ home: t, away: other }, true);
       }
     }
-    st.team = t; st.pid = pid; st.line = suggestLine(); st.lineAuto = true;
+    st.team = t; st.pid = pid; autoLine();
     renderAll();
   }
 
@@ -327,7 +355,7 @@
           </div>
           <div class="hint" id="lineHint"></div>
           <details class="odds" id="odds"${st.oddsOpen || st.oOver || st.oUnder ? " open" : ""}>
-            <summary>Momios <span>(opcional)</span></summary>
+            <summary>Momios <span>${st.oddsAuto && (st.oOver || st.oUnder) ? `(automáticos de ${esc(D.oddsBook || "la casa")})` : "(opcional)"}</span></summary>
             <div class="fields">
               <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="ej. 1.87" value="${esc(st.oOver)}"></div>
               <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="ej. -115" value="${esc(st.oUnder)}"></div>
@@ -354,18 +382,18 @@
     if (st.tab === "game") { renderGame(); return; }
     if (st.tab === "ia") { renderIA(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
-    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
+    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; autoLine(); renderAll(); }));
     view.querySelectorAll("[data-n2]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n2)));
     const more = $("#plMore");
     if (more) more.addEventListener("click", () => { st.showAll = !st.showAll; renderAll(); });
-    const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; renderResult(); };
+    const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; syncOdds(); renderResult(); };
     $("#lineDown").addEventListener("click", () => bump(-1));
     $("#lineUp").addEventListener("click", () => bump(1));
-    view.querySelectorAll("[data-stat]").forEach((b) => b.addEventListener("click", () => { st.stat = b.dataset.stat; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
-    $("#line").addEventListener("input", (e) => { st.line = e.target.value; st.lineAuto = false; renderResult(); });
+    view.querySelectorAll("[data-stat]").forEach((b) => b.addEventListener("click", () => { st.stat = b.dataset.stat; autoLine(); renderAll(); }));
+    $("#line").addEventListener("input", (e) => { st.line = e.target.value; st.lineAuto = false; syncOdds(); renderResult(); });
     $("#odds").addEventListener("toggle", (e) => { st.oddsOpen = e.target.open; });
-    $("#oOver").addEventListener("input", (e) => { st.oOver = e.target.value; renderResult(); });
-    $("#oUnder").addEventListener("input", (e) => { st.oUnder = e.target.value; renderResult(); });
+    $("#oOver").addEventListener("input", (e) => { st.oOver = e.target.value; st.oddsAuto = false; renderResult(); });
+    $("#oUnder").addEventListener("input", (e) => { st.oUnder = e.target.value; st.oddsAuto = false; renderResult(); });
 
     renderResult();
   }
@@ -376,7 +404,10 @@
     const p = player();
     const sd = statDef();
     const hint = $("#lineHint");
-    hint.textContent = st.lineAuto ? `Sugerida según sus últimos ${st.n} partidos. Cámbiala por la de tu casa (con − y + o escribiéndola).` : "";
+    const bk = bookOf(st.pid, st.stat);
+    hint.textContent = bk && st.oddsAuto
+      ? `Línea y momios de ${D.oddsBook || "la casa"} (actualizado ${agoTxt(D.oddsUpdated)}). Si tu casa tiene otra línea, cámbiala con − y +.`
+      : st.lineAuto ? `Sugerida según sus últimos ${st.n} partidos. Cámbiala por la de tu casa (con − y + o escribiéndola).` : "";
     if (!p) { res.innerHTML = `<div class="card">Este equipo no tiene jugadores con partidos esta temporada.</div>`; return; }
     const line = parseFloat(String(st.line).replace(",", "."));
     if (!isFinite(line)) { res.innerHTML = `<div class="card">Escribe la línea (por ejemplo 24.5) para ver el análisis.</div>`; return; }
@@ -831,7 +862,7 @@
     $("#tUp").addEventListener("click", () => tb(1));
     box.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => {
       const p = byId.get(+b.dataset.goto); if (!p) return;
-      st.tab = "player"; st.team = p.t; st.pid = p.id; st.stat = b.dataset.st || "PTS"; st.line = suggestLine(); st.lineAuto = true;
+      st.tab = "player"; st.team = p.t; st.pid = p.id; st.stat = b.dataset.st || "PTS"; autoLine();
       renderAll(); window.scrollTo(0, 0);
     }));
   }
@@ -859,9 +890,10 @@
 
   function iaCandidates() {
     const games = (D.today || []).filter((g, i) => !st.ia.games || st.ia.games.includes(i));
-    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated]);
+    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated]);
     if (iaCache.key === key) return iaCache.cand;
     const cand = [];
+    const hasBook = D.odds && Object.keys(D.odds).length > 0;
     games.forEach((gm) => {
       [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
         teamPlayers(team).forEach((p) => {
@@ -874,6 +906,22 @@
             const avg10 = avg(p.g.slice(-10).map((g) => val(g, sd)));
             const minLine = Math.max(MIN_LINE[sd.k] || 1.5, Math.floor(avg10 * 0.6) + 0.5);
             const ladder = [];
+            const bk = bookOf(p.id, sd.k);
+            if (hasBook) {
+              // solo las líneas que la casa ofrece de verdad, con su momio real
+              if (!bk) return;
+              const offered = (bk.alt || []).map((x) => [x[0], x[1]]);
+              if (bk.main && !offered.some((x) => Math.abs(x[0] - bk.main[0]) < 0.01)) offered.push([bk.main[0], bk.main[1]]);
+              offered.sort((x, y) => y[0] - x[0]).forEach(([line, o]) => {
+                if (line < (MIN_LINE[sd.k] || 0.5)) return;
+                const m = model(p, sd, opp, home, line);
+                if (m.pOver < 0.55 || o < 1.02) return;
+                const l10 = p.g.slice(-10).filter((g) => val(g, sd) > line).length;
+                ladder.push({ line, p: m.pOver, odds: o, real: true, l10, proj: m.proj });
+              });
+              if (ladder.length) cand.push({ pl: p, team, opp, home, gm, sd, ladder });
+              return;
+            }
             for (let line = Math.floor(base.proj) + 0.5; line >= minLine; line -= 1) {
               const m = model(p, sd, opp, home, line);
               if (m.pOver < 0.55) continue;
@@ -966,7 +1014,8 @@
         const v = parseFloat(String(st.ia.lines[l.pl.id + l.sd.k] || "").replace(",", "."));
         if (!isFinite(v) || v <= 0 || v === l.line) return l;
         const m = model(l.pl, l.sd, l.opp, l.home, v);
-        return { ...l, line: v, p: m.pOver, odds: estOdds(m.pOver), l10: l.pl.g.slice(-10).filter((g) => val(g, l.sd) > v).length, changed: true };
+        const bo = bookAt(l.pl.id, l.sd.k, v);
+        return { ...l, line: v, p: m.pOver, odds: bo && bo.over ? bo.over : estOdds(m.pOver), real: !!(bo && bo.over), l10: l.pl.g.slice(-10).filter((g) => val(g, l.sd) > v).length, changed: true };
       });
       best.prob = best.pick.reduce((t, l) => t * l.p, 1);
       // agrupar por partido, como en el boleto
@@ -1018,7 +1067,7 @@
             <p>Para ganar el parlay tienen que cumplirse todas a la vez; por eso este número es menor que el de cada selección.</p>
           </div>
           <div class="tfoot two">
-            <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
+            <div><span>Momio total ${typed ? "" : best.pick.every((l) => l.real) ? `(${esc(D.oddsBook || "casa")})` : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
             <div><span>Selecciones</span><b>${best.pick.length}</b></div>
           </div>
           <ul class="tips">
