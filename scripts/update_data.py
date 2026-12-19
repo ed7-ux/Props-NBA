@@ -1,8 +1,9 @@
 """
 Props NBA - actualizador de datos
 =================================
-Descarga las estadísticas de la NBA (gratis, sin API key) del CDN público de
-NBA.com y las guarda en data/nba.json, que es el archivo que lee la app.
+Descarga las estadísticas de la NBA (gratis, sin API key) de la API pública
+de ESPN y las guarda en data/nba.json, que es el archivo que lee la app.
+(Con --nba usa el CDN de NBA.com, que funciona desde casa pero no desde GitHub.)
 
 Uso:
     python scripts/update_data.py          -> datos reales de NBA.com
@@ -306,8 +307,8 @@ class CdnSource:
             if len(g["teams"]) != 2:
                 continue
             (a, ta), (b, tb) = g["teams"].items()
-            pa = ta["fga"] - ta["oreb"] + ta["tov"] + 0.44 * ta["fta"]
-            pb = tb["fga"] - tb["oreb"] + tb["tov"] + 0.44 * tb["fta"]
+            pa = ta.get("fga", 0) - ta.get("oreb", 0) + ta.get("tov", 0) + 0.44 * ta.get("fta", 0)
+            pb = tb.get("fga", 0) - tb.get("oreb", 0) + tb.get("tov", 0) + 0.44 * tb.get("fta", 0)
             poss = (pa + pb) / 2
             if poss <= 0:
                 continue
@@ -341,6 +342,154 @@ class CdnSource:
                 return [{"home": g["homeTeam"]["teamTricode"], "away": g["awayTeam"]["teamTricode"],
                          "utc": g.get("gameDateTimeUTC"), "status": g.get("gameStatusText", "")}
                         for g in games if g.get("gameStatus") not in (3, "3")]
+        return []
+
+
+# --------------------------------------------------------------------------
+# Fuente REAL por defecto: API pública de ESPN (responde desde GitHub;
+# NBA.com bloquea a los servidores en la nube).
+# --------------------------------------------------------------------------
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+ESPN_ABBR = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS", "PHO": "PHX", "BRK": "BKN"}
+
+
+def abbr(a):
+    a = (a or "").upper()
+    return ESPN_ABBR.get(a, a)
+
+
+def months(start, end):
+    """Rangos mensuales YYYYMMDD-YYYYMMDD entre dos fechas."""
+    cur = date(start.year, start.month, 1)
+    while cur <= end:
+        nxt = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+        a, b = max(cur, start), min(nxt - timedelta(days=1), end)
+        yield f"{a:%Y%m%d}-{b:%Y%m%d}"
+        cur = nxt
+
+
+class EspnSource(CdnSource):
+    def __init__(self):
+        try:
+            import requests
+        except ImportError:
+            log("Falta la librería requests. Instálala con:  pip install requests")
+            sys.exit(1)
+        self.http = requests.Session()
+        self.http.headers.update({"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"})
+        self.season_now = season_string(et_today())
+        self._box = {}
+        self._teams = {}
+        self._events = {}
+
+    def _list_events(self, season):
+        """Partidos de temporada regular de una temporada: {id: evento}."""
+        if season in self._events:
+            return self._events[season]
+        y = int(season[:4])
+        start, end = date(y, 10, 1), min(date(y + 1, 6, 30), et_today() + timedelta(days=3))
+        out = {}
+        for rng in months(start, end):
+            data = self._get(f"{ESPN}/scoreboard?dates={rng}&limit=1000") or {}
+            for e in data.get("events", []):
+                if (e.get("season") or {}).get("type") not in (2, "2"):
+                    continue  # solo temporada regular
+                out[str(e["id"])] = e
+                for c in e["competitions"][0]["competitors"]:
+                    t = c.get("team") or {}
+                    a = abbr(t.get("abbreviation"))
+                    if a and a not in self._teams:
+                        self._teams[a] = {"id": t.get("id"), "abbr": a,
+                                          "name": t.get("displayName") or a,
+                                          "short": t.get("name") or t.get("shortDisplayName") or a}
+        self._events[season] = out
+        return out
+
+    @staticmethod
+    def _done(e):
+        return bool(((e.get("status") or {}).get("type") or {}).get("completed"))
+
+    def _fetch_box(self, gid):
+        data = self._get(f"{ESPN}/summary?event={gid}")
+        if data is None:
+            return gid, None
+        comp = (data.get("header") or {}).get("competitions", [{}])[0]
+        if not ((comp.get("status") or {}).get("type") or {}).get("completed"):
+            return gid, "notfinal"
+        when = datetime.strptime(comp["date"][:16], "%Y-%m-%dT%H:%M") - timedelta(hours=5)
+        out = {"date": when.date().isoformat(), "teams": {}, "players": []}
+        for c in comp.get("competitors", []):
+            a = abbr(c["team"]["abbreviation"])
+            out["home" if c.get("homeAway") == "home" else "away"] = a
+            out["teams"][a] = {"pts": int(float(c.get("score") or 0))}
+        for t in (data.get("boxscore") or {}).get("teams", []):
+            a = abbr(t["team"]["abbreviation"])
+            st = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
+            fg = (st.get("fieldGoalsMade-fieldGoalsAttempted") or "0-0").split("-")
+            ft = (st.get("freeThrowsMade-freeThrowsAttempted") or "0-0").split("-")
+            num = lambda v: float(v) if v not in (None, "", "--") else 0.0  # noqa: E731
+            out["teams"].setdefault(a, {"pts": 0}).update({
+                "fga": num(fg[-1]), "fta": num(ft[-1]), "oreb": num(st.get("offensiveRebounds")),
+                "tov": num(st.get("totalTurnovers") or st.get("turnovers")),
+            })
+        for side in (data.get("boxscore") or {}).get("players", []):
+            a = abbr(side["team"]["abbreviation"])
+            block = (side.get("statistics") or [{}])[0]
+            labels = block.get("labels") or []
+            idx = {k: i for i, k in enumerate(labels)}
+            for ath in block.get("athletes", []):
+                vals = ath.get("stats") or []
+                if ath.get("didNotPlay") or not vals or "MIN" not in idx:
+                    continue
+
+                def g(k):
+                    try:
+                        return float(str(vals[idx[k]]).split("-")[0]) if k in idx else 0.0
+                    except (ValueError, IndexError):
+                        return 0.0
+                mins = g("MIN")
+                if mins <= 0:
+                    continue
+                three = str(vals[idx["3PT"]]).split("-")[0] if "3PT" in idx else "0"
+                p = ath.get("athlete") or {}
+                pos = POS_MAP.get(str((p.get("position") or {}).get("abbreviation") or "").upper()[:2].rstrip("-"), "")
+                out["players"].append([int(p.get("id") or 0), p.get("displayName") or p.get("shortName") or "?", a, pos,
+                                       round(mins, 1), int(g("PTS")), int(g("REB")), int(g("AST")),
+                                       int(float(three or 0)), int(g("STL")), int(g("BLK"))])
+        if "home" not in out or "away" not in out:
+            return gid, "error"
+        return gid, out
+
+    def _season_box(self, season):
+        if season in self._box:
+            return self._box[season]
+        cache = self._load_cache(season)
+        events = self._list_events(season)
+        ids = [i for i, e in events.items() if self._done(e)]
+        self._download(season, ids, cache, f"temporada {season}")
+        self._box[season] = cache
+        return cache
+
+    def teams(self):
+        self._list_events(self.season_now)
+        return list(self._teams.values())
+
+    def today_games(self):
+        """La próxima jornada que aún no termina (hoy o mañana)."""
+        for k in range(3):
+            day = et_today() + timedelta(days=k)
+            data = self._get(f"{ESPN}/scoreboard?dates={day:%Y%m%d}") or {}
+            games = []
+            for e in data.get("events", []):
+                if (e.get("season") or {}).get("type") not in (2, "2") or self._done(e):
+                    continue
+                cs = {c.get("homeAway"): abbr(c["team"]["abbreviation"]) for c in e["competitions"][0]["competitors"]}
+                d = e.get("date", "")
+                games.append({"home": cs.get("home"), "away": cs.get("away"),
+                              "utc": d[:16] + ":00Z" if len(d) >= 16 else d,
+                              "status": ((e.get("status") or {}).get("type") or {}).get("shortDetail", "")})
+            if games:
+                return games
         return []
 
 
@@ -605,7 +754,7 @@ def build(src):
 
 def main():
     demo = "--demo" in sys.argv
-    src = DemoSource() if demo else CdnSource()
+    src = DemoSource() if demo else (CdnSource() if "--nba" in sys.argv else EspnSource())
     data = build(src)
     if demo:
         data["demo"] = True
