@@ -244,10 +244,11 @@ button { cursor: pointer; }
   .side { flex: none; width: 100%; }
   .main { flex: none; width: 100%; }
   .side { max-width: none; flex-basis: 100%; }
-  .games { flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-  .game { flex: none; min-height: 52px; padding: 9px 12px; }
+  .games { gap: 8px; }
+  .game { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 10px 14px; }
   .game .m { font-size: 15px; }
-  .linkbtn { flex: none; }
+  .game .t { flex: none; font-weight: 600; color: var(--txt2); }
+  .game.on .t { color: var(--brand2); }
 }
 @media (max-width: 600px) {
   .app { padding: 16px 12px 32px; gap: 14px; }
