@@ -190,9 +190,17 @@
   function suggestLine() {
     const p = player();
     if (!p) return "";
-    const v = p.g.slice(-10).map((g) => val(g));
+    const v = p.g.slice(-st.n).map((g) => val(g));
     if (!v.length) return "0.5";
     return (Math.floor(avg(v)) + 0.5).toFixed(1);
+  }
+
+  function setN(n) {
+    st.n = n;
+    if (st.lineAuto) st.line = suggestLine();
+    const y = window.scrollY;
+    renderAll();
+    window.scrollTo(0, y);
   }
 
   function setTeam(team) {
@@ -245,7 +253,7 @@
       </div>` : "";
 
     const ps = teamPlayers(st.team);
-    const minsL10 = (x) => Math.round(avg(x.g.slice(-10).map((g) => g[3])));
+    const minsL10 = (x) => Math.round(avg(x.g.slice(-st.n).map((g) => g[3])));
     const shortName = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
     const POS_LABEL = { G: "Base", F: "Alero", C: "Pivot" };
     const LIMIT = 6;
@@ -261,7 +269,7 @@
         <span class="pm">${off ? "—" : `<b>${minsL10(x)}</b><small>min</small>`}</span>
         <span class="pc" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
     }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
-    const statAvg = (s) => (p ? r1(avg(p.g.slice(-10).map((g) => val(g, s)))) : "–");
+    const statAvg = (s) => (p ? r1(avg(p.g.slice(-st.n).map((g) => val(g, s)))) : "–");
 
     view.innerHTML = `
     <div class="layout">
@@ -281,9 +289,11 @@
             <button data-team="${st.game.away}" aria-pressed="${st.team === st.game.away}">${esc(teamName(st.game.away))}<small>visitante</small></button>
             <button data-team="${st.game.home}" aria-pressed="${st.team === st.game.home}">${esc(teamName(st.game.home))}<small>local</small></button>
           </div>
-          <div class="sub">Jugador <span>· min = minutos por partido (últimos 10)</span></div>
+          <div class="nrow"><span>Promedios con sus últimos … partidos</span>
+            <div class="seg" role="group" aria-label="Cuántos partidos usar">${N_OPTIONS.map((k) => `<button data-n2="${k}" aria-pressed="${k === st.n}">${k}</button>`).join("")}</div></div>
+          <div class="sub">Jugador <span>· min = minutos por partido (últimos ${st.n})</span></div>
           <div class="players" id="players" role="group" aria-label="Jugador">${playerCards || `<div class="empty">Sin jugadores con partidos esta temporada.</div>`}</div>
-          <div class="sub">Tipo de apuesta <span>· su promedio en los últimos 10</span></div>
+          <div class="sub">Tipo de apuesta <span>· su promedio en los últimos ${st.n} partidos</span></div>
           <div class="stats" role="group" aria-label="Tipo de apuesta">
             ${STATS.map((s) => `<button class="st" data-stat="${s.k}" aria-pressed="${s.k === st.stat}"><span>${s.label}</span><b>${statAvg(s)}</b></button>`).join("")}
           </div>
@@ -319,6 +329,7 @@
     }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
     view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
+    view.querySelectorAll("[data-n2]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n2)));
     const more = $("#plMore");
     if (more) more.addEventListener("click", () => { st.showAll = !st.showAll; renderAll(); });
     const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; renderResult(); };
@@ -339,7 +350,7 @@
     const p = player();
     const sd = statDef();
     const hint = $("#lineHint");
-    hint.textContent = st.lineAuto ? "Sugerida según sus últimos 10 partidos. Cámbiala por la de tu casa (con − y + o escribiéndola)." : "";
+    hint.textContent = st.lineAuto ? `Sugerida según sus últimos ${st.n} partidos. Cámbiala por la de tu casa (con − y + o escribiéndola).` : "";
     if (!p) { res.innerHTML = `<div class="card">Este equipo no tiene jugadores con partidos esta temporada.</div>`; return; }
     const line = parseFloat(String(st.line).replace(",", "."));
     if (!isFinite(line)) { res.innerHTML = `<div class="card">Escribe la línea (por ejemplo 24.5) para ver el análisis.</div>`; return; }
@@ -395,7 +406,7 @@
 
     res.innerHTML = verdictHTML + injuriesHTML() + `<div class="row2">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line);
 
-    res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => { st.n = +b.dataset.n; renderResult(); }));
+    res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n)));
     res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
   }
 
