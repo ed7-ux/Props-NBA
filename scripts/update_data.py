@@ -476,6 +476,33 @@ class EspnSource(CdnSource):
         self._list_events(self.season_now)
         return list(self._teams.values())
 
+    def injuries(self):
+        """Reporte de lesiones/suspensiones de ESPN (se actualiza varias veces al día)."""
+        import re
+        data = self._get(f"{ESPN}/injuries") or {}
+        by_name = {t["name"]: a for a, t in self._teams.items()}
+        out = []
+        for team in data.get("injuries", []):
+            team_abbr = by_name.get(team.get("displayName"))
+            for i in team.get("injuries", []):
+                ath = i.get("athlete") or {}
+                pid = 0
+                for l in ath.get("links", []):
+                    m = re.search(r"/id/(\d+)", l.get("href", ""))
+                    if m:
+                        pid = int(m.group(1))
+                        break
+                short = i.get("shortComment") or ""
+                part = re.search(r"\(([^)]+)\)", short)
+                out.append({
+                    "id": pid, "n": ath.get("displayName") or "", "t": team_abbr,
+                    "s": i.get("status") or "", "d": i.get("date") or "",
+                    "part": part.group(1) if part else "",
+                    "susp": "suspen" in (short + (i.get("longComment") or "")).lower(),
+                    "c": short,
+                })
+        return out
+
     def today_games(self):
         """La próxima jornada que aún no termina (hoy o mañana)."""
         for k in range(3):
@@ -608,6 +635,16 @@ class DemoSource:
                         "PACE": round(self.pace[a], 1)})
         return out
 
+    def injuries(self):
+        r = random.Random(5)
+        out = []
+        for p in r.sample(self.players, 40):
+            st = r.choice(["Out", "Out", "Day-To-Day"])
+            part = r.choice(["Knee", "Ankle", "Hamstring", "Back", "Illness", "Rest", "Foot"])
+            out.append({"id": p["id"], "n": p["name"], "t": p["team"], "s": st, "d": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+                        "part": part, "susp": False, "c": f"{p['name']} ({part}) status: {st}."})
+        return out
+
     def today_games(self):
         r = random.Random(3)
         abbrs = [t["abbr"] for t in self.t]
@@ -679,8 +716,15 @@ def build(src):
     ratings = src.team_ratings(season)
     time.sleep(1)
 
-    log("5/5 Partidos de hoy…")
+    log("5/5 Partidos de hoy y lesiones…")
     today_games = src.today_games()
+    injuries = []
+    if hasattr(src, "injuries"):
+        try:
+            injuries = src.injuries()
+            log(f"   {len(injuries)} jugadores en el reporte de lesiones")
+        except Exception as e:  # noqa: BLE001
+            log(f"   no se pudo leer el reporte de lesiones ({e.__class__.__name__})")
 
     # ---- Jugadores ----
     players = {}
@@ -750,7 +794,13 @@ def build(src):
         "league": {"pace": league_pace, "allow": league_allow},
         "players": plist,
         "today": today_games,
+        "injuries": injuries,
+        "injUpdated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if injuries else None,
     }
+    # El equipo del jugador según nuestros datos (más fiable que la agrupación del reporte)
+    team_of = {p["id"]: p["t"] for p in plist}
+    for i in injuries:
+        i["t"] = team_of.get(i["id"]) or i["t"]
     return out
 
 

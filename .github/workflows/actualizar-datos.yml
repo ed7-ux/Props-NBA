@@ -1,14 +1,17 @@
-# Descarga las estadísticas de la NBA dos veces al día y las guarda en data/nba.json
+# Descarga las estadísticas y lesiones de la NBA cada 2 horas y las guarda en data/nba.json
 name: Actualizar datos NBA
 
 on:
   schedule:
-    - cron: "0 15 * * *"   # 7-8 am hora de Tijuana
-    - cron: "0 21 * * *"   # 1-2 pm hora de Tijuana
+    - cron: "15 */2 * * *"   # cada 2 horas (lesiones al día)
   workflow_dispatch:        # botón "Run workflow" para actualizar a mano
 
 permissions:
   contents: write
+
+concurrency:
+  group: actualizar-datos
+  cancel-in-progress: false
 
 jobs:
   actualizar:
@@ -27,4 +30,5 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git add data/
           git diff --staged --quiet || git commit -m "Datos NBA $(date -u +%F)"
+          git pull --rebase -q || true
           git push

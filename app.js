@@ -77,6 +77,36 @@
     return m > 0 ? sum(games.map((g) => val(g, sd))) / m : 0;
   }
 
+  // ---------- Lesiones ----------
+  const PART_ES = { knee: "rodilla", ankle: "tobillo", hamstring: "isquiotibial", back: "espalda", foot: "pie", hip: "cadera",
+    calf: "pantorrilla", achilles: "Aquiles", shoulder: "hombro", wrist: "muñeca", groin: "ingle", illness: "enfermedad",
+    rest: "descanso", concussion: "conmoción", hand: "mano", finger: "dedo", thumb: "pulgar", toe: "dedo del pie",
+    elbow: "codo", quad: "cuádriceps", quadriceps: "cuádriceps", neck: "cuello", personal: "motivo personal", suspension: "suspensión",
+    oblique: "oblicuo", abdomen: "abdomen", chest: "pecho", leg: "pierna", shin: "espinilla", heel: "talón", face: "cara",
+    nose: "nariz", eye: "ojo", head: "cabeza", rib: "costilla", ribs: "costillas", pelvis: "pelvis", lower: "baja", "lower leg": "pierna",
+    "not injury related": "sin lesión", "g league": "Liga G", "g league two-way": "Liga G", "two-way": "Liga G", conditioning: "acondicionamiento" };
+  const partEs = (p) => (p ? (PART_ES[p.toLowerCase()] || p) : "");
+  function injInfo(i) {
+    const s = (i.s || "").toLowerCase();
+    if (i.susp) return { txt: "Suspendido", lvl: "out" };
+    if (s === "out") return { txt: "Fuera", lvl: "out" };
+    if (s.includes("doubt")) return { txt: "Poco probable", lvl: "out" };
+    if (s.includes("question") || s.includes("day")) return { txt: "Duda", lvl: "dtd" };
+    if (s.includes("probable")) return { txt: "Probable", lvl: "ok" };
+    return { txt: i.s || "Reporte", lvl: "dtd" };
+  }
+  const injOf = (pid) => (D.injById && D.injById.get(pid)) || null;
+  const isOut = (p) => { const i = injOf(p.id); return !!i && injInfo(i).lvl === "out"; };
+  function photo(id, name, cls) {
+    const img = id ? `<img src="https://a.espncdn.com/i/headshots/nba/players/full/${id}.png" alt="" loading="lazy" onload="this.style.background='#e9edf2'" onerror="this.remove()">` : "";
+    return `<span class="${cls}" aria-hidden="true">${esc(initials(name))}${img}</span>`;
+  }
+  function agoTxt(iso) {
+    const t = new Date(iso); if (isNaN(t)) return "";
+    const h = (Date.now() - t) / 36e5;
+    return h < 1 ? "hace menos de 1 h" : h < 24 ? `hace ${Math.round(h)} h` : t.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  }
+
   // ---------- Modelo de proyección ----------
   function model(p, sd, opp, isHome, line) {
     const G = p.g.filter((g) => g[3] > 0);
@@ -147,7 +177,7 @@
   const inactive = (p) => daysBetween(lastDate(p), D.latest) > 10;
   function teamPlayers(team) {
     const mins = (p) => avg(p.g.slice(-10).map((g) => g[3]));
-    return (byTeam.get(team) || []).slice().sort((a, b) => (inactive(a) - inactive(b)) || (mins(b) - mins(a)));
+    return (byTeam.get(team) || []).slice().sort((a, b) => ((inactive(a) || isOut(a)) - (inactive(b) || isOut(b))) || (mins(b) - mins(a)));
   }
 
   function suggestLine() {
@@ -217,9 +247,10 @@
     const playerCards = shown.map((x) => {
       const off = inactive(x);
       const on = x.id === st.pid;
-      return `<button class="pl${off ? " off" : ""}" data-pid="${x.id}" aria-pressed="${on}">
-        <span class="pa" aria-hidden="true">${esc(initials(x.n))}</span>
-        <span class="pi"><span class="pn">${esc(x.n)}</span><span class="pp">${POS_LABEL[x.pos] || "Jugador"}${off ? ` · sin jugar desde ${gDate(lastDate(x))}` : ` · ${x.g.length} partidos`}</span></span>
+      const inj = injOf(x.id), ii = inj && injInfo(inj);
+      return `<button class="pl${off || (ii && ii.lvl === "out") ? " off" : ""}" data-pid="${x.id}" aria-pressed="${on}">
+        ${photo(x.id, x.n, "pa")}
+        <span class="pi"><span class="pn">${esc(x.n)}</span><span class="pp">${ii ? `<i class="inj ${ii.lvl}">${ii.txt}</i> ` : ""}${POS_LABEL[x.pos] || "Jugador"}${off ? ` · sin jugar desde ${gDate(lastDate(x))}` : ` · ${x.g.length} partidos`}</span></span>
         <span class="pm">${off ? "—" : `<b>${minsL10(x)}</b><small>min</small>`}</span>
         <span class="pc" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
     }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
@@ -350,14 +381,32 @@
         <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
         ${oddsTile}
       </div>
-      ${inactive(p) ? `<div class="note" style="color:var(--warntxt)">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : ""}
+      ${(() => { const i = injOf(p.id); if (!i) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
+        const ii = injInfo(i); return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${i.part ? ` (${esc(partEs(i.part))})` : ""} en el reporte de lesiones.</div>`; })()}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
     </section>`;
 
-    res.innerHTML = verdictHTML + `<div class="row2">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line);
+    res.innerHTML = verdictHTML + injuriesHTML() + `<div class="row2">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line);
 
     res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => { st.n = +b.dataset.n; renderResult(); }));
     res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
+  }
+
+  function injuriesHTML() {
+    const side = (team) => {
+      const list = D.injuries.filter((i) => i.t === team && injInfo(i).lvl !== "ok")
+        .sort((x, y) => (injInfo(x).lvl === "out" ? 0 : 1) - (injInfo(y).lvl === "out" ? 0 : 1));
+      const rows = list.map((i) => {
+        const ii = injInfo(i);
+        const shortN = i.n.split(" ").length > 1 ? i.n.split(" ")[0][0] + ". " + i.n.split(" ").slice(1).join(" ") : i.n;
+        return `<li>${photo(i.id, i.n, "ph")}<span class="ij"><b>${esc(shortN)}</b><span class="inj ${ii.lvl}">✚ ${ii.txt}</span>${i.part ? `<small>${esc(partEs(i.part))}</small>` : ""}</span></li>`;
+      }).join("");
+      return `<div class="injcol"><div class="injteam">${esc(teamName(team))}</div>${rows ? `<ul>${rows}</ul>` : `<div class="injnone">Sin lesionados reportados</div>`}</div>`;
+    };
+    const when = D.injUpdated ? `Reporte de ESPN · actualizado ${agoTxt(D.injUpdated)}` : "Sin reporte de lesiones todavía";
+    return `<section class="card injcard"><div class="injhead"><h2>Lesiones y suspensiones</h2><span>${when}</span></div>
+      <div class="injgrid">${side(st.game.away)}${side(st.game.home)}</div>
+      <div class="note">"Duda" se confirma normalmente 30–60 min antes del partido. Revisa justo antes de apostar.</div></section>`;
   }
 
   function whyHTML(p, sd, m, o, home, line, over) {
@@ -406,6 +455,10 @@
       const more = m5 > mS;
       items.push([(more === over) ? "y" : "n", `Viene jugando <b>${more ? "más" : "menos"} minutos</b>: ${Math.round(m5)} en sus últimos 5 (temporada ${Math.round(mS)}).`]);
     }
+    const keyOut = (team) => teamPlayers(team).filter((x) => x.id !== p.id && !inactive(x) && isOut(x)).slice(0, 3).map((x) => esc(x.n.split(" ").slice(-1)[0]));
+    const mates = keyOut(p.t), rivals = keyOut(o);
+    if (mates.length) items.push(["i", `Su equipo no tendrá a <b>${mates.join(", ")}</b>: puede recibir más balones y minutos.`]);
+    if (rivals.length) items.push(["i", `${oName} no tendrá a <b>${rivals.join(", ")}</b>.`]);
     const ic = { y: "✓", n: "!", i: "i" };
     return `<section class="card"><h2>¿Por qué?</h2><ul class="why">${items.map(([k, h]) => `<li><span class="ic ${k}" aria-hidden="true">${ic[k]}</span><span>${h}</span></li>`).join("")}</ul></section>`;
   }
@@ -448,6 +501,7 @@
   }
 
   function gamesHTML(p, sd, m, o, line) {
+    if (st.filter === "others" && !m.G.some((g) => g[1] === o)) st.filter = "all";
     let list;
     if (st.filter === "h2h") list = m.h2h.slice(-st.n);
     else if (st.filter === "others") list = m.G.filter((g) => g[1] !== o).slice(-st.n);
@@ -471,11 +525,12 @@
     const oName = teamName(o);
     const others = m.G.filter((g) => g[1] !== o);
     const hitTxt = (l) => { const x = l.slice(-st.n); return x.length ? `${x.filter((g) => val(g, sd) > line).length}/${x.length}` : "—"; };
+    const sameAsAll = others.length === m.G.length;
     const filters = [
       ["all", "Todos sus partidos", `esta temporada · ${m.G.length} partidos`, hitTxt(m.G)],
       ["h2h", `Contra ${oName}`, `H2H · 2 temporadas · ${m.h2h.length} partidos`, hitTxt(m.h2h)],
       ["others", "Contra los demás equipos", `sin contar a ${oName} · ${others.length} partidos`, hitTxt(others)],
-    ].map(([k, t, s, hr]) => `<button class="fo" data-f="${k}" aria-pressed="${st.filter === k}">
+    ].filter(([k]) => !(k === "others" && sameAsAll)).map(([k, t, s, hr]) => `<button class="fo" data-f="${k}" aria-pressed="${st.filter === k}">
         <span class="pc" aria-hidden="true">${st.filter === k ? "✓" : ""}</span>
         <span class="fi"><b>${esc(t)}</b><small>${esc(s)}</small></span>
         <span class="fh"><b>${hr}</b><small>pasó</small></span></button>`).join("");
@@ -490,6 +545,7 @@
         <div class="seg" role="group" aria-label="Cuántos partidos ver">${N_OPTIONS.map((k) => `<button data-n="${k}" aria-pressed="${k === st.n}">${k}</button>`).join("")}</div>
       </div>
       <div class="flist" role="group" aria-label="Contra quién">${filters}</div>
+      ${sameAsAll ? `<div class="note">No ha jugado contra ${esc(oName)} esta temporada, así que "contra los demás" sería igual a "todos".</div>` : ""}
       ${summary}
       ${list.length ? `<ul class="glist">${rows}</ul>
       <div class="note">El más reciente arriba. La raya naranja es la línea (${r1(line)} ${sd.unit}).${list.some((g) => !cur.has(g)) ? " Fechas con año = temporada pasada." : ""}</div>` : ""}
@@ -532,6 +588,8 @@
       $("#updated").textContent = "Sin datos";
       return;
     }
+    D.injuries = D.injuries || [];
+    D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
     D.latest = Math.max(0, ...D.players.map((p) => (p.g.length ? p.g[p.g.length - 1][0] : 0)));
     D.players.forEach((p) => { byId.set(p.id, p); if (!byTeam.has(p.t)) byTeam.set(p.t, []); byTeam.get(p.t).push(p); });
     showUpdated();
