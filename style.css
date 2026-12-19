@@ -483,3 +483,11 @@ button { cursor: pointer; }
 .bol li span { flex: 1; min-width: 0; }
 .bol li em { font-style: normal; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .bdel { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 6px 0 0; text-decoration: underline; cursor: pointer; }
+
+/* pasó la línea en 5/10/15/20 */
+.tpass { display: flex; gap: 5px; margin: 4px 0 2px; }
+.tpass span { display: inline-flex; align-items: baseline; gap: 4px; background: var(--bg); border-radius: 8px; padding: 3px 6px; font-family: var(--display); font-weight: 700; font-size: 14px; }
+.tpass em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); }
+.tpass .hi { color: #22c55e; } .tpass .md { color: #f5b301; } .tpass .lo { color: #ef4444; }
+.texp { display: block; font-size: 14px; color: var(--muted); margin: 2px 0 4px; }
+.texp b { color: var(--text); font-family: var(--display); font-size: 16px; }

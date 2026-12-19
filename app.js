@@ -1089,7 +1089,9 @@ ${tabs.replace(/^        /gm, "    ")}
                 <button data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
                 <button data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
-              <small>${l.sd.label} · pasó ${l.l10}/10 · esperamos ≈ ${r1(l.proj)}</small>
+              <small>${l.sd.label} · pasó la línea en sus últimos partidos:</small>
+              <span class="tpass">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}">${h}/${gs.length}</span>`; }).join("")}</span>
+              <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
