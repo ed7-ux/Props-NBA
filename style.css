@@ -1,0 +1,207 @@
+/* Props NBA — estilos (PC y celular) */
+:root {
+  --bg: #0E1116;
+  --card: #161B22;
+  --card2: #1F2630;
+  --line: #262D38;
+  --line2: #3A4250;
+  --txt: #E8ECF1;
+  --txt2: #C7CED8;
+  --muted: #9AA4B2;
+  --faint: #6B7684;
+  --brand: #FF7A1A;
+  --brand2: #FF8A3D;
+  --good: #2DD4BF;
+  --good2: #5EEAD4;
+  --goodbg: #10231F;
+  --goodchip: #123B36;
+  --warn: #FBBF24;
+  --warnbg: #2A2110;
+  --warnchip: #3A2614;
+  --warntxt: #FDBA74;
+  --bad: #F87171;
+  --badbg: #2A1416;
+  --def: #3B82F6;
+  --deftxt: #7CC4FF;
+  --defbg: #13324A;
+  --radius: 16px;
+  --display: "Space Grotesk", Inter, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--txt); }
+body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--brand2); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Estructura ---------- */
+.app { max-width: 1232px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 18px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo { width: 40px; height: 40px; border-radius: 10px; background: var(--brand); display: grid; place-items: center; flex: none; }
+.brand h1 { margin: 0; font-family: var(--display); font-size: 22px; }
+.updated { font-size: 13px; color: var(--muted); }
+.demo-tag { display: inline-block; margin-left: 6px; background: var(--warnchip); color: var(--warntxt); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.search { position: relative; flex: 1 1 260px; max-width: 360px; }
+.search input { width: 100%; height: 46px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px 0 40px; font-size: 15px; }
+.search svg { position: absolute; left: 13px; top: 14px; }
+.results { position: absolute; z-index: 5; left: 0; right: 0; top: 50px; background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; }
+.results button { display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: none; padding: 12px 14px; font-size: 15px; border-bottom: 1px solid var(--line); }
+.results button:last-child { border-bottom: none; }
+.results button:hover, .results button:focus { background: var(--line); }
+.results small { color: var(--muted); }
+
+.layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.side { flex: 1 1 240px; max-width: 290px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.main { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.card h2 { margin: 0; font-size: 20px; }
+.row2 { display: flex; flex-wrap: wrap; gap: 20px; }
+.row2 > .card { flex: 1 1 340px; }
+
+.step { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+.step b { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--bg); display: grid; place-items: center; font-size: 14px; flex: none; }
+
+/* ---------- Paso 1: partidos ---------- */
+.games { display: flex; flex-direction: column; gap: 10px; }
+.game { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-height: 60px; }
+.game.on { background: var(--card2); border: 2px solid var(--brand); }
+.game .m { font-weight: 600; font-size: 16px; }
+.game .t { font-size: 14px; color: var(--muted); }
+.linkbtn { background: none; border: 1px dashed var(--line2); border-radius: 12px; padding: 12px; color: var(--txt2); font-size: 15px; min-height: 48px; }
+.manual { display: grid; grid-template-columns: 1fr; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.manual label { font-size: 13px; color: var(--txt2); }
+.empty { font-size: 14px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+
+/* ---------- Paso 2 ---------- */
+.player-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+.who { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 20px; color: var(--brand2); flex: none; }
+.who h3 { margin: 0; font-family: var(--display); font-size: 26px; line-height: 1.15; }
+.who p { margin: 0; font-size: 15px; color: var(--muted); }
+.seg { display: inline-flex; gap: 4px; background: var(--bg); border-radius: 999px; padding: 4px; }
+.seg button { border: none; background: transparent; color: var(--txt2); border-radius: 999px; min-height: 38px; padding: 0 14px; font-weight: 700; font-size: 15px; }
+.seg button[aria-pressed="true"] { background: var(--brand); color: var(--bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 600; font-size: 15px; }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--bg); }
+.fields { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 14px; color: var(--txt2); }
+.field label span { color: var(--muted); }
+.field input, .field select, .manual select { height: 50px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; padding: 0 14px; font-size: 18px; font-weight: 700; }
+.field input { width: 140px; }
+.field input::placeholder { color: var(--faint); font-weight: 500; font-size: 15px; }
+.card > .seg { align-self: flex-start; }
+.seg button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field select, .manual select { font-size: 16px; font-weight: 600; width: 100%; }
+.field.grow { flex: 1 1 260px; }
+.hint { font-size: 14px; color: var(--muted); }
+
+/* ---------- Paso 3: resultado ---------- */
+.verdict { border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 16px; border: 2px solid var(--good); background: var(--goodbg); }
+.verdict.mid { border-color: var(--warn); background: var(--warnbg); }
+.verdict.bad { border-color: var(--bad); background: var(--badbg); }
+.verdict .step b { background: var(--good); }
+.verdict.mid .step b { background: var(--warn); }
+.verdict.bad .step b { background: var(--bad); }
+.vtop { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.vtitle { font-family: var(--display); font-size: 40px; font-weight: 700; line-height: 1.05; color: var(--good2); }
+.verdict.mid .vtitle { color: var(--warn); }
+.verdict.bad .vtitle { color: var(--bad); }
+.vpick { font-size: 20px; margin-top: 6px; }
+.light { display: flex; gap: 4px; background: var(--bg); border-radius: 999px; padding: 5px; }
+.light span { padding: 8px 16px; border-radius: 999px; color: var(--faint); font-weight: 600; font-size: 14px; text-align: center; }
+.light .on.g { background: var(--good); color: var(--bg); }
+.light .on.m { background: var(--warn); color: var(--bg); }
+.light .on.b { background: var(--bad); color: var(--bg); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tile { background: var(--bg); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile .k { font-size: 14px; color: var(--txt2); }
+.tile .v { font-family: var(--display); font-size: 28px; font-weight: 700; line-height: 1.15; }
+.tile .s { font-size: 14px; color: var(--muted); }
+.tile .v.good { color: var(--good2); }
+.tile .v.bad { color: var(--bad); }
+.note { font-size: 13px; color: var(--muted); }
+
+/* ---------- ¿Por qué? ---------- */
+.why { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.why li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; line-height: 1.45; }
+.ic { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.ic.y { background: var(--goodchip); color: var(--good2); }
+.ic.n { background: var(--warnchip); color: var(--warntxt); }
+.ic.i { background: var(--line); color: var(--txt2); }
+
+/* ---------- Rival ---------- */
+.rival-head { display: flex; align-items: center; gap: 14px; }
+.shield { width: 52px; height: 52px; border-radius: 12px; background: var(--defbg); display: grid; place-items: center; flex: none; }
+.rival-head .r1 { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--deftxt); line-height: 1.2; }
+.rival-head .r2 { font-size: 15px; color: var(--txt2); }
+.scale-l { display: flex; justify-content: space-between; font-size: 14px; color: var(--txt2); }
+.scale { position: relative; height: 14px; border-radius: 999px; background: linear-gradient(90deg, var(--brand), var(--line2) 50%, var(--def)); }
+.scale i { position: absolute; top: -5px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--txt); border: 4px solid var(--def); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fact { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.fact .k { font-size: 13px; color: var(--muted); }
+.fact .v { font-weight: 700; font-size: 16px; }
+
+/* ---------- Últimos partidos ---------- */
+.games-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+.sum { font-size: 17px; }
+.sum b { color: var(--good2); }
+.sum span { color: var(--muted); }
+.balls { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 14px 8px; }
+.ball { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.ball .c { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-size: 20px; font-weight: 700; background: #1A1F27; border: 2px solid var(--line2); color: var(--muted); }
+.ball.ok .c { background: var(--goodchip); border-color: var(--good); color: var(--good2); }
+.ball .mk { font-size: 13px; font-weight: 600; color: var(--muted); }
+.ball.ok .mk { color: var(--good2); }
+.ball .op { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ball .op.h2h { color: var(--deftxt); font-weight: 600; }
+
+.foot { font-size: 13px; color: var(--faint); text-align: center; padding-top: 8px; }
+.loading { padding: 60px 20px; text-align: center; color: var(--muted); }
+.err { background: var(--badbg); border: 1px solid var(--bad); border-radius: 12px; padding: 16px; }
+
+/* ---------- Celular ---------- */
+@media (max-width: 899px) {
+  .layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .side { flex: none; width: 100%; }
+  .main { flex: none; width: 100%; }
+  .side { max-width: none; flex-basis: 100%; }
+  .games { flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .game { flex: none; min-height: 52px; padding: 9px 12px; }
+  .game .m { font-size: 15px; }
+  .linkbtn { flex: none; }
+}
+@media (max-width: 600px) {
+  .app { padding: 16px 12px 32px; gap: 14px; }
+  .search { max-width: none; flex-basis: 100%; }
+  .card { padding: 16px; gap: 12px; }
+  .verdict { padding: 16px; gap: 12px; }
+  .vtitle { font-size: 30px; }
+  .vpick { font-size: 17px; }
+  .light { width: 100%; }
+  .light span { flex: 1; padding: 7px 0; font-size: 13px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tiles .tile:last-child { grid-column: 1 / -1; }
+  .tile .v { font-size: 24px; }
+  .who h3 { font-size: 22px; }
+  .avatar { width: 48px; height: 48px; font-size: 17px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field input { width: 100%; }
+  .field.grow, .field.line { grid-column: 1 / -1; }
+  .card > .seg { align-self: stretch; }
+  .chips { gap: 6px; }
+  .chip { height: 40px; padding: 0 12px; font-size: 14px; }
+  .seg { width: 100%; }
+  .seg button { flex: 1; }
+  .why li { font-size: 15px; }
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fact .v { font-size: 15px; }
+  .balls { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 6px; }
+  .ball .c { width: 50px; height: 50px; font-size: 18px; }
+  .card h2 { font-size: 18px; }
+}

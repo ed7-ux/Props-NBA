@@ -1,0 +1,29 @@
+# Descarga las estadísticas de la NBA dos veces al día y las guarda en data/nba.json
+name: Actualizar datos NBA
+
+on:
+  schedule:
+    - cron: "0 15 * * *"   # 7-8 am hora de Tijuana
+    - cron: "0 21 * * *"   # 1-2 pm hora de Tijuana
+  workflow_dispatch:        # botón "Run workflow" para actualizar a mano
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python scripts/update_data.py
+      - name: Guardar datos
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/nba.json
+          git diff --staged --quiet || git commit -m "Datos NBA $(date -u +%F)"
+          git push
