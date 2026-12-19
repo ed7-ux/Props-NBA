@@ -33,7 +33,7 @@
     oUnder: "",
     oddsOpen: false,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [] },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {} },
     tLine: "",
     showAll: false,
     n: 10,
@@ -953,6 +953,14 @@
 
     let ticket = "";
     if (best) {
+      // líneas que cambiaste por la de tu casa: se recalcula la probabilidad de esa selección
+      best.pick = best.pick.map((l) => {
+        const v = parseFloat(String(st.ia.lines[l.pl.id + l.sd.k] || "").replace(",", "."));
+        if (!isFinite(v) || v <= 0 || v === l.line) return l;
+        const m = model(l.pl, l.sd, l.opp, l.home, v);
+        return { ...l, line: v, p: m.pOver, odds: estOdds(m.pOver), l10: l.pl.g.slice(-10).filter((g) => val(g, l.sd) > v).length, changed: true };
+      });
+      best.prob = best.pick.reduce((t, l) => t * l.p, 1);
       // agrupar por partido, como en el boleto
       const groups = [];
       best.pick.forEach((l) => {
@@ -972,7 +980,11 @@
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
             ${photo(l.pl.id, l.pl.n, "ph")}
-            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)}) Más de ${r1(l.line)}</b>
+            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>
+              <span class="tline"><span>Más de</span>
+                <button data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
+                <input data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
+                <button data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
               <small>${l.sd.label} · pasó ${l.l10}/10 · esperamos ≈ ${r1(l.proj)}</small>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
             <div class="tlo"><span>${Math.round(l.p * 100)} %</span>
@@ -985,7 +997,7 @@
           <div><span>Probabilidad de ganar</span><b class="${best.prob >= 0.5 ? "good" : ""}">${Math.round(best.prob * 100)} %</b></div>
           <div><span>Gana unas</span><b>${Math.round(best.prob * 10)} de 10</b></div>
         </div>
-        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Momios <b>estimados a la baja</b>: en líneas seguras y en SGP las casas pagan menos. Escribe el momio real de tu casa en cada cuadrito; si una selección no aparece, toca "No está en mi casa".</div>`}
+        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Si tu casa tiene otra línea, cámbiala con − / + o escríbela: la probabilidad se recalcula. Momios <b>estimados a la baja</b>: en líneas seguras y en SGP las casas pagan menos. Escribe el momio real de tu casa en cada cuadrito; si una selección no aparece, toca "No está en mi casa".</div>`}
       </section>`;
     } else {
       ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
@@ -1030,6 +1042,10 @@
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; re();
     }));
     $("#iaGen").addEventListener("click", () => { st.ia.seed += 1; re(); });
+    box.querySelectorAll("[data-line]").forEach((inp) => inp.addEventListener("change", () => { st.ia.lines[inp.dataset.line] = inp.value; re(); }));
+    box.querySelectorAll("[data-lstep]").forEach((b) => b.addEventListener("click", () => {
+      st.ia.lines[b.dataset.lstep] = String(Math.max(0.5, parseFloat(b.dataset.cur) + +b.dataset.d)); re();
+    }));
     box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));
     const rs = $("#iaReset"); if (rs) rs.addEventListener("click", () => { st.ia.excl = []; re(); });
     box.querySelectorAll("[data-odd]").forEach((inp) => inp.addEventListener("change", () => { st.ia.odds[inp.dataset.odd] = inp.value; re(); }));
