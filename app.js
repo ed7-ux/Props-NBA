@@ -34,7 +34,7 @@
     oddsOpen: false,
     oddsAuto: true,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "" },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS" },
     tLine: "",
     showAll: false,
     n: 10,
@@ -1105,6 +1105,39 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>`;
   }
 
+  // Cambiar jugador de una selección: arma la selección nueva con el jugador y el tipo elegidos
+  function legFor(pl, k, line) {
+    const sd = STATS.find((s) => s.k === k), g = gameOf(pl.t);
+    if (!sd || !g) return null;
+    const home = g.home === pl.t, opp = home ? g.away : g.home;
+    if (line == null) {
+      const b = bookOf(pl.id, k);
+      line = b && b.main ? b.main[0] : Math.max(0.5, Math.floor(avg(pl.g.slice(-10).map((x) => val(x, sd)))) - 0.5);
+    }
+    const m = model(pl, sd, opp, home, line), bo = bookAt(pl.id, k, line);
+    return { pl, sd, line, p: m.pOver, proj: m.proj, odds: bo && bo.over ? bo.over : estOdds(m.pOver), real: !!(bo && bo.over),
+      team: pl.t, gm: { home: g.home, away: g.away, utc: g.utc }, opp, home, swapped: true };
+  }
+  function applySwaps(pick) {
+    return pick.map((l) => {
+      for (let i = 0; i < 6; i++) {
+        const s = st.ia.swap[l.pl.id + l.sd.k];
+        if (!s) break;
+        const pl = byId.get(s.pid), nl = pl && legFor(pl, s.k);
+        if (!nl) break;
+        l = nl;
+      }
+      return l;
+    });
+  }
+  const swapMatches = (q, skip) => {
+    const n = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const qq = n(q.trim());
+    if (qq.length < 2) return [];
+    const teams = new Set((D.today || []).flatMap((g) => [g.home, g.away]));
+    return D.players.filter((p) => teams.has(p.t) && !skip.has(p.id) && !inactive(p) && !isOut(p) && n(p.n).includes(qq)).slice(0, 6);
+  };
+
   // Abrir un boleto guardado para revisarlo con los datos de ahora
   function savedBest(t) {
     const pick = t.legs.map((l) => {
@@ -1134,6 +1167,7 @@ ${tabs.replace(/^        /gm, "    ")}
     if (!st.ia.made && !vt) {
       ticket = "";
     } else if (best) {
+      best.pick = applySwaps(best.pick);
       // líneas que cambiaste por la de tu casa: se recalcula la probabilidad de esa selección
       best.pick = best.pick.map((l) => {
         const v = parseFloat(String(st.ia.lines[l.pl.id + l.sd.k] || "").replace(",", "."));
@@ -1178,7 +1212,14 @@ ${tabs.replace(/^        /gm, "    ")}
               ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            ${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+            <div class="tacts">${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+              <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>
+            ${st.ia.swapOpen === l.pl.id + l.sd.k ? `<div class="swp">
+              <label for="swpIn">Escribe el jugador que quieres poner</label>
+              <input id="swpIn" data-for="${l.pl.id + l.sd.k}" autocomplete="off" placeholder="Ej. Jokic, Doncic, Brunson…">
+              <div class="chips">${STATS.filter((s) => s.k !== "SB").map((s) => `<button class="chip" data-swk="${s.k}" aria-pressed="${st.ia.swapK === s.k}">${s.label}</button>`).join("")}</div>
+              <div class="swr" id="swpRes"><div class="note">Solo jugadores de los partidos de hoy.</div></div>
+            </div>` : ""}
           </div>`).join("")}
         </div>`).join("")}
         ${(() => {
@@ -1258,7 +1299,7 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
     $("#iaGen").addEventListener("click", () => {
-      st.ia.view = null; st.ia.lines = {}; st.ia.odds = {};
+      st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.swapOpen = null;
       if (st.ia.made) st.ia.seed += 1; else st.ia.made = true;
       st.ia.total = "";
       re();
@@ -1281,20 +1322,49 @@ ${tabs.replace(/^        /gm, "    ")}
     });
     box.querySelectorAll("[data-bopen]").forEach((b) => b.addEventListener("click", () => {
       const t = loadB().find((x) => x.id === b.dataset.bopen); if (!t) return;
-      st.ia.view = t.id; st.ia.lines = {}; st.ia.odds = {}; st.ia.savedSig = "open";
+      st.ia.view = t.id; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.swapOpen = null; st.ia.savedSig = "open";
       const prod = t.legs.reduce((x, l) => x * (l.odds || 1), 1);
       st.ia.total = Math.abs(prod - t.total) > 0.005 ? fmtDec(t.total) : "";
       re();
       const tk = box.querySelector(".ticket"); if (tk) tk.scrollIntoView({ behavior: "smooth", block: "start" });
     }));
     const cl = $("#iaClose");
-    if (cl) cl.addEventListener("click", () => { st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.total = ""; re(); });
+    if (cl) cl.addEventListener("click", () => { st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.swapOpen = null; st.ia.total = ""; re(); });
     box.querySelectorAll("[data-bdel]").forEach((b) => b.addEventListener("click", () => {
       if (!confirm("¿Borrar este boleto?")) return;
       saveB(loadB().filter((t) => t.id !== b.dataset.bdel)); re();
     }));
     const tt = $("#iaTotal"); if (tt) tt.addEventListener("change", () => { st.ia.total = tt.value; re(); });
     box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));
+    box.querySelectorAll("[data-swap]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.swap;
+      st.ia.swapOpen = st.ia.swapOpen === k ? null : k;
+      if (st.ia.swapOpen) st.ia.swapK = STATS.find((s) => k.endsWith(s.k) && s.k !== "SB") ? STATS.filter((s) => k.endsWith(s.k)).pop().k : "PTS";
+      re();
+      const inp = $("#swpIn"); if (inp) inp.focus();
+    }));
+    const swIn = $("#swpIn");
+    if (swIn) {
+      const used = new Set((best ? best.pick : []).map((l) => l.pl.id));
+      const draw = () => {
+        const res = $("#swpRes"), sd = STATS.find((s) => s.k === st.ia.swapK);
+        const ms = swapMatches(swIn.value, used);
+        res.innerHTML = swIn.value.trim().length < 2 ? `<div class="note">Escribe al menos 2 letras. Solo jugadores de los partidos de hoy.</div>`
+          : ms.length ? ms.map((p) => { const g = gameOf(p.t); const lg = legFor(p, st.ia.swapK);
+            return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}/100</b></em>` : ""}</button>`; }).join("")
+          : `<div class="note">No encontré a ese jugador en los partidos de hoy (o está fuera por lesión).</div>`;
+        res.querySelectorAll("[data-swpid]").forEach((x) => x.addEventListener("click", () => {
+          st.ia.swap[swIn.dataset.for] = { pid: +x.dataset.swpid, k: st.ia.swapK };
+          st.ia.swapOpen = null; re();
+        }));
+      };
+      swIn.addEventListener("input", draw);
+      box.querySelectorAll("[data-swk]").forEach((b) => b.addEventListener("click", () => {
+        st.ia.swapK = b.dataset.swk;
+        box.querySelectorAll("[data-swk]").forEach((y) => y.setAttribute("aria-pressed", y === b));
+        draw();
+      }));
+    }
     const rs = $("#iaReset"); if (rs) rs.addEventListener("click", () => { st.ia.excl = []; re(); });
     box.querySelectorAll("[data-odd]").forEach((inp) => inp.addEventListener("change", () => { st.ia.odds[inp.dataset.odd] = inp.value; re(); }));
   }
