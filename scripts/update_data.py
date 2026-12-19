@@ -493,11 +493,12 @@ class EspnSource(CdnSource):
                         pid = int(m.group(1))
                         break
                 short = i.get("shortComment") or ""
-                part = re.search(r"\(([^)]+)\)", short)
+                # La parte del cuerpo va entre paréntesis: "Lillard (calf) won't play…"; se ignoran estadísticas tipo "(2-9 FG)"
+                part = next((x for x in re.findall(r"\(([^)]+)\)", short) if not re.search(r"\d", x) and len(x) < 30), "")
                 out.append({
                     "id": pid, "n": ath.get("displayName") or "", "t": team_abbr,
                     "s": i.get("status") or "", "d": i.get("date") or "",
-                    "part": part.group(1) if part else "",
+                    "part": part,
                     "susp": "suspen" in (short + (i.get("longComment") or "")).lower(),
                     "c": short,
                 })

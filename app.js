@@ -85,7 +85,14 @@
     oblique: "oblicuo", abdomen: "abdomen", chest: "pecho", leg: "pierna", shin: "espinilla", heel: "talón", face: "cara",
     nose: "nariz", eye: "ojo", head: "cabeza", rib: "costilla", ribs: "costillas", pelvis: "pelvis", lower: "baja", "lower leg": "pierna",
     "not injury related": "sin lesión", "g league": "Liga G", "g league two-way": "Liga G", "two-way": "Liga G", conditioning: "acondicionamiento" };
-  const partEs = (p) => (p ? (PART_ES[p.toLowerCase()] || p) : "");
+  Object.assign(PART_ES, { adductor: "aductor", reconditioning: "reacondicionamiento", trade: "traspaso", "trade pending": "traspaso pendiente" });
+  const partEs = (p) => {
+    if (!p) return "";
+    const k = p.toLowerCase();
+    if (PART_ES[k]) return PART_ES[k];
+    const hit = Object.keys(PART_ES).find((w) => w.length > 3 && k.includes(w));
+    return hit ? PART_ES[hit] : p;
+  };
   function injInfo(i) {
     const s = (i.s || "").toLowerCase();
     if (i.susp) return { txt: "Suspendido", lvl: "out" };
