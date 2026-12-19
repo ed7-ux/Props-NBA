@@ -32,6 +32,7 @@
     oOver: "",
     oUnder: "",
     oddsOpen: false,
+    showAll: false,
     n: 10,
     filter: "all",     // all | h2h | others
   };
@@ -158,7 +159,7 @@
   }
 
   function setTeam(team) {
-    st.team = team;
+    st.team = team; st.showAll = false;
     const ps = teamPlayers(team);
     st.pid = ps.length ? ps[0].id : null;
     st.line = suggestLine(); st.lineAuto = true;
@@ -209,13 +210,19 @@
     const ps = teamPlayers(st.team);
     const minsL10 = (x) => Math.round(avg(x.g.slice(-10).map((g) => g[3])));
     const shortName = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
-    const playerCards = ps.map((x) => {
+    const POS_LABEL = { G: "Base", F: "Alero", C: "Pivot" };
+    const LIMIT = 6;
+    let shown = st.showAll ? ps : ps.slice(0, LIMIT);
+    if (!st.showAll && p && !shown.includes(p)) shown = shown.concat(p);
+    const playerCards = shown.map((x) => {
       const off = inactive(x);
-      return `<button class="pl${off ? " off" : ""}" data-pid="${x.id}" aria-pressed="${x.id === st.pid}">
+      const on = x.id === st.pid;
+      return `<button class="pl${off ? " off" : ""}" data-pid="${x.id}" aria-pressed="${on}">
         <span class="pa" aria-hidden="true">${esc(initials(x.n))}</span>
-        <span class="pn">${esc(shortName(x.n))}</span>
-        <span class="pm">${off ? "sin jugar" : minsL10(x) + " min/partido"}</span></button>`;
-    }).join("");
+        <span class="pi"><span class="pn">${esc(x.n)}</span><span class="pp">${POS_LABEL[x.pos] || "Jugador"}${off ? ` · sin jugar desde ${gDate(lastDate(x))}` : ` · ${x.g.length} partidos`}</span></span>
+        <span class="pm">${off ? "—" : `<b>${minsL10(x)}</b><small>min</small>`}</span>
+        <span class="pc" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
+    }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
     const statAvg = (s) => (p ? r1(avg(p.g.slice(-10).map((g) => val(g, s)))) : "–");
 
     view.innerHTML = `
@@ -236,10 +243,8 @@
             <button data-team="${st.game.away}" aria-pressed="${st.team === st.game.away}">${esc(teamName(st.game.away))}<small>visitante</small></button>
             <button data-team="${st.game.home}" aria-pressed="${st.team === st.game.home}">${esc(teamName(st.game.home))}<small>local</small></button>
           </div>
-          <div class="sub">Jugador <span>· minutos por partido (últimos 10)</span></div>
+          <div class="sub">Jugador <span>· min = minutos por partido (últimos 10)</span></div>
           <div class="players" id="players" role="group" aria-label="Jugador">${playerCards || `<div class="empty">Sin jugadores con partidos esta temporada.</div>`}</div>
-          ${p ? `<div class="who"><div class="avatar" aria-hidden="true">${esc(initials(p.n))}</div>
-            <div><h3>${esc(p.n)}</h3><p>${esc(teamName(st.team))} · ${isHome() ? "local" : "visitante"} contra ${esc(teamName(opp()))}</p></div></div>` : ""}
           <div class="sub">Tipo de apuesta <span>· su promedio en los últimos 10</span></div>
           <div class="stats" role="group" aria-label="Tipo de apuesta">
             ${STATS.map((s) => `<button class="st" data-stat="${s.k}" aria-pressed="${s.k === st.stat}"><span>${s.label}</span><b>${statAvg(s)}</b></button>`).join("")}
@@ -275,9 +280,9 @@
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
-    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
-    const sel = view.querySelector('.pl[aria-pressed="true"]'), box = $("#players");
-    if (sel && box) box.scrollLeft = sel.offsetLeft - box.offsetLeft - 8;
+    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
+    const more = $("#plMore");
+    if (more) more.addEventListener("click", () => { st.showAll = !st.showAll; renderAll(); });
     const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; renderResult(); };
     $("#lineDown").addEventListener("click", () => bump(-1));
     $("#lineUp").addEventListener("click", () => bump(1));
