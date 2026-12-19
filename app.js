@@ -33,7 +33,7 @@
     oUnder: "",
     oddsOpen: false,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {} },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [] },
     tLine: "",
     showAll: false,
     n: 10,
@@ -834,9 +834,21 @@
 
   // ---------- PropsIA ✨ ----------
   // Arma un parlay con las selecciones más sólidas de los partidos de hoy.
-  // Momio de cada selección: lo estimamos como lo pondría una casa (nuestra probabilidad + ~3.5 % de margen).
+  // Momio de cada selección: lo estimamos como lo pondría una casa. En líneas "seguras" las casas cobran
+  // mucho margen: pagan ~70 % de la ganancia justa (ej. probabilidad 90 % -> justo 1.11 -> casa ~1.08).
+  // En SGP (varias del mismo partido) pagan todavía menos porque saben que están relacionadas.
   const VIG = 0.035;
-  const estOdds = (p) => Math.max(1.01, 1 / Math.min(0.985, p + VIG));
+  const PAY = 0.70, SGP_PAY = 0.85;
+  const estOdds = (p) => Math.max(1.01, 1 + (1 / p - 1) * PAY);
+  function ticketOdds(pick, oddsOf = (l) => l.odds) {
+    const groups = {};
+    pick.forEach((l) => { const k = l.gm.home + l.gm.away; (groups[k] = groups[k] || []).push(l); });
+    return Object.values(groups).reduce((t, g) => {
+      const o = g.reduce((x, l) => x * oddsOf(l), 1);
+      return t * (g.length > 1 ? 1 + (o - 1) * SGP_PAY : o);
+    }, 1);
+  }
+  const MIN_LINE = { PTS: 9.5, REB: 3.5, AST: 2.5, FG3M: 1.5 };
   let iaCache = { key: "", cand: [] };
 
   function iaCandidates() {
@@ -852,7 +864,9 @@
           if (m10 < 24) return;                                                    // solo titulares con minutos fijos
           STATS.filter((s) => st.ia.types.includes(s.k)).forEach((sd) => {
             const base = model(p, sd, opp, home, 0.5);
-            const minLine = sd.k === "PTS" ? Math.max(4.5, Math.floor(base.proj * 0.55) + 0.5) : sd.k === "FG3M" ? 0.5 : 1.5;
+            // líneas que las casas sí suelen ofrecer: ni muy bajas ni muy lejos de su promedio
+            const avg10 = avg(p.g.slice(-10).map((g) => val(g, sd)));
+            const minLine = Math.max(MIN_LINE[sd.k] || 1.5, Math.floor(avg10 * 0.6) + 0.5);
             const ladder = [];
             for (let line = Math.floor(base.proj) + 0.5; line >= minLine; line -= 1) {
               const m = model(p, sd, opp, home, line);
@@ -882,6 +896,7 @@
       // para cada jugador+tipo, la línea más segura que todavía paga al menos oStar
       const legs = [];
       cand.forEach((c) => {
+        if (st.ia.excl.includes(c.pl.id + c.sd.k)) return;
         const opts = c.ladder.filter((x) => x.odds >= oStar * 0.97);
         if (!opts.length) return;
         const x = opts.reduce((a, b) => (b.p > a.p ? b : a));
@@ -898,26 +913,26 @@
       }
       if (pick.length < n) continue;
       // ajuste fino: si el total no llega al objetivo, sube la línea de la selección más segura
-      let odds = pick.reduce((t, l) => t * l.odds, 1);
+      let odds = ticketOdds(pick);
       for (let k = 0; k < 6 && odds < T; k++) {
         const i = pick.reduce((bi, l, j) => (l.p > pick[bi].p ? j : bi), 0);
         const up = pick[i].ladder.filter((x) => x.odds > pick[i].odds).sort((x, y) => x.odds - y.odds)[0];
         if (!up) break;
         pick[i] = { ...pick[i], ...up };
-        odds = pick.reduce((t, l) => t * l.odds, 1);
+        odds = ticketOdds(pick);
       }
       // y al revés: si se pasó del objetivo, baja líneas (más seguras) mientras el total siga llegando
       for (let k = 0; k < 20; k++) {
         let mv = null;
         pick.forEach((l, j) => {
           l.ladder.filter((x) => x.p > l.p).forEach((x) => {
-            const o2 = odds / l.odds * x.odds;
+            const o2 = ticketOdds(pick.map((y, jj) => (jj === j ? { ...y, odds: x.odds } : y)));
             if (o2 >= T * 0.985 && (!mv || x.p / l.p > mv.gain)) mv = { j, x, gain: x.p / l.p };
           });
         });
         if (!mv) break;
         pick[mv.j] = { ...pick[mv.j], ...mv.x };
-        odds = pick.reduce((t, l) => t * l.odds, 1);
+        odds = ticketOdds(pick);
       }
       if (odds < T * 0.97 || odds > Tmax) continue;
       const prob = pick.reduce((t, l) => t * l.p, 1);
@@ -933,7 +948,7 @@
     const sel = st.ia.games || today.map((_, i) => i);
     const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
     const best = iaBuild();
-    const maxProbTxt = (T) => Math.round(Math.pow(1 - VIG, 2) / T * 100);
+    const maxProbTxt = (T) => Math.round(Math.pow(1 / (1 + (Math.sqrt(T) - 1) / PAY), 2) * 100); // mejor caso: 2 selecciones
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
 
     let ticket = "";
@@ -947,7 +962,7 @@
         g.legs.push(l);
       });
       const realOdds = (l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]) || l.odds;
-      const totalOdds = best.pick.reduce((t, l) => t * realOdds(l), 1);
+      const totalOdds = ticketOdds(best.pick, realOdds);
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
       const ev = best.prob * totalOdds - 1;
       ticket = `
@@ -962,6 +977,7 @@
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
             <div class="tlo"><span>${Math.round(l.p * 100)} %</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
+            <button class="tx" data-ex="${l.pl.id + l.sd.k}">✕ No está en mi casa · cambiar</button>
           </div>`).join("")}
         </div>`).join("")}
         <div class="tfoot">
@@ -969,7 +985,7 @@
           <div><span>Probabilidad de ganar</span><b class="${best.prob >= 0.5 ? "good" : ""}">${Math.round(best.prob * 100)} %</b></div>
           <div><span>Gana unas</span><b>${Math.round(best.prob * 10)} de 10</b></div>
         </div>
-        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Los momios son estimados. Escribe el de tu casa en cada selección (el cuadrito gris) para calcular el total real y si conviene.</div>`}
+        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Momios <b>estimados a la baja</b>: en líneas seguras y en SGP las casas pagan menos. Escribe el momio real de tu casa en cada cuadrito; si una selección no aparece, toca "No está en mi casa".</div>`}
       </section>`;
     } else {
       ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
@@ -988,6 +1004,7 @@
       <div class="sub">Partidos</div>
       <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
       <button class="iabtn" id="iaGen">✨ Generar otra opción</button>
+      ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) quitadas</button>` : ""}
     </section>
     ${ticket}
     <section class="card">
@@ -1013,6 +1030,8 @@
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; re();
     }));
     $("#iaGen").addEventListener("click", () => { st.ia.seed += 1; re(); });
+    box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));
+    const rs = $("#iaReset"); if (rs) rs.addEventListener("click", () => { st.ia.excl = []; re(); });
     box.querySelectorAll("[data-odd]").forEach((inp) => inp.addEventListener("change", () => { st.ia.odds[inp.dataset.odd] = inp.value; re(); }));
   }
 
