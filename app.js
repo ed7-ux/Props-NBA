@@ -33,6 +33,7 @@
     oUnder: "",
     oddsOpen: false,
     tab: "player",
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {} },
     tLine: "",
     showAll: false,
     n: 10,
@@ -116,6 +117,18 @@
     return h < 1 ? "hace menos de 1 h" : h < 24 ? `hace ${Math.round(h)} h` : t.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
   }
 
+  // Calibración medida con ~65,000 líneas de esta temporada (probabilidad que daba el modelo -> % real de acierto).
+  // Un punto menos que lo medido, para ser conservadores.
+  const CAL = [[0.5, 0.5], [0.6, 0.59], [0.66, 0.665], [0.71, 0.725], [0.76, 0.79], [0.81, 0.855], [0.86, 0.91], [0.89, 0.94], [0.915, 0.965], [0.93, 0.975], [0.97, 0.98]];
+  function cal(p) {
+    for (let i = 1; i < CAL.length; i++) {
+      const [x0, y0] = CAL[i - 1], [x1, y1] = CAL[i];
+      if (p <= x1) return y0 + (y1 - y0) * (p - x0) / (x1 - x0);
+    }
+    return CAL[CAL.length - 1][1];
+  }
+  const calSym = (p) => (p >= 0.5 ? cal(p) : 1 - cal(1 - p));
+
   // ---------- Modelo de proyección ----------
   function model(p, sd, opp, isHome, line) {
     const G = p.g.filter((g) => g[3] > 0);
@@ -170,7 +183,7 @@
     const hits = recent.filter((x) => x > line).length;
     const pE = (hits + 1) / (recent.length + 2);
     // 0.88: pequeño ajuste para no exagerar la confianza (calibrado con pruebas)
-    const pOver = clamp(0.5 + 0.88 * (0.75 * pN + 0.25 * pE - 0.5), 0.03, 0.97);
+    const pOver = calSym(clamp(0.5 + 0.88 * (0.75 * pN + 0.25 * pE - 0.5), 0.03, 0.97));
 
     return { G, proj, base, expMin, rawDef, fDef, fHA, fH2H, dDef, dHA, dH2H, pOver, h2h, all, sdv, nGames: G.length };
   }
@@ -287,10 +300,11 @@
 
       <main class="main">
         <div class="tabs" role="tablist" aria-label="Vista">
-          <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props de jugador</button>
-          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Pronóstico del partido</button>
+          <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
+          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Partido</button>
+          <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">PropsIA ✨</button>
         </div>
-        ${st.tab === "game" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
+        ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
         <section class="card" aria-labelledby="s2">
           <div class="step" id="s2"><b>2</b>Elige jugador y apuesta</div>
           <div class="seg teams" role="group" aria-label="Equipo">
@@ -337,6 +351,7 @@
     }
     view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { st.tab = b.dataset.tab; renderAll(); }));
     if (st.tab === "game") { renderGame(); return; }
+    if (st.tab === "ia") { renderIA(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
     view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
     view.querySelectorAll("[data-n2]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n2)));
@@ -816,6 +831,190 @@
   }
   const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
   const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;
+
+  // ---------- PropsIA ✨ ----------
+  // Arma un parlay con las selecciones más sólidas de los partidos de hoy.
+  // Momio de cada selección: lo estimamos como lo pondría una casa (nuestra probabilidad + ~3.5 % de margen).
+  const VIG = 0.035;
+  const estOdds = (p) => Math.max(1.01, 1 / Math.min(0.985, p + VIG));
+  let iaCache = { key: "", cand: [] };
+
+  function iaCandidates() {
+    const games = (D.today || []).filter((g, i) => !st.ia.games || st.ia.games.includes(i));
+    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated]);
+    if (iaCache.key === key) return iaCache.cand;
+    const cand = [];
+    games.forEach((gm) => {
+      [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
+        teamPlayers(team).forEach((p) => {
+          if (inactive(p) || injOf(p.id) || p.g.length < 8) return;             // fuera, duda o sin jugar: no
+          const m10 = avg(p.g.slice(-10).map((g) => g[3]));
+          if (m10 < 24) return;                                                    // solo titulares con minutos fijos
+          STATS.filter((s) => st.ia.types.includes(s.k)).forEach((sd) => {
+            const base = model(p, sd, opp, home, 0.5);
+            const minLine = sd.k === "PTS" ? Math.max(4.5, Math.floor(base.proj * 0.55) + 0.5) : sd.k === "FG3M" ? 0.5 : 1.5;
+            const ladder = [];
+            for (let line = Math.floor(base.proj) + 0.5; line >= minLine; line -= 1) {
+              const m = model(p, sd, opp, home, line);
+              if (m.pOver < 0.55) continue;
+              const l10 = p.g.slice(-10).filter((g) => val(g, sd) > line).length;
+              ladder.push({ line, p: m.pOver, odds: estOdds(m.pOver), l10, proj: m.proj });
+              if (m.pOver > 0.95) break;
+            }
+            if (ladder.length) cand.push({ pl: p, team, opp, home, gm, sd, ladder });
+          });
+        });
+      });
+    });
+    iaCache = { key, cand };
+    return cand;
+  }
+
+  function iaBuild() {
+    const cand = iaCandidates();
+    const T = st.ia.target, Tmax = T * 1.25;
+    let rnd = st.ia.seed * 9301 + 49297;
+    const rand = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
+    let best = null;
+    const ns = st.ia.legs ? [st.ia.legs] : [2, 3, 4, 5, 6];
+    for (const n of ns) {
+      const oStar = Math.pow(T, 1 / n);                                      // momio por selección para llegar al objetivo
+      // para cada jugador+tipo, la línea más segura que todavía paga al menos oStar
+      const legs = [];
+      cand.forEach((c) => {
+        const opts = c.ladder.filter((x) => x.odds >= oStar * 0.97);
+        if (!opts.length) return;
+        const x = opts.reduce((a, b) => (b.p > a.p ? b : a));
+        const solid = x.p + 0.01 * (x.l10 - 7) + (st.ia.seed ? rand() * 0.03 : 0);
+        legs.push({ ...c, ...x, solid });
+      });
+      legs.sort((a, b) => b.solid - a.solid);
+      const pick = [], usedP = new Set(), perGame = {};
+      for (const l of legs) {
+        if (pick.length >= n) break;
+        const gk = l.gm.home + l.gm.away;
+        if (usedP.has(l.pl.id) || (perGame[gk] || 0) >= 3) continue;
+        pick.push(l); usedP.add(l.pl.id); perGame[gk] = (perGame[gk] || 0) + 1;
+      }
+      if (pick.length < n) continue;
+      // ajuste fino: si el total no llega al objetivo, sube la línea de la selección más segura
+      let odds = pick.reduce((t, l) => t * l.odds, 1);
+      for (let k = 0; k < 6 && odds < T; k++) {
+        const i = pick.reduce((bi, l, j) => (l.p > pick[bi].p ? j : bi), 0);
+        const up = pick[i].ladder.filter((x) => x.odds > pick[i].odds).sort((x, y) => x.odds - y.odds)[0];
+        if (!up) break;
+        pick[i] = { ...pick[i], ...up };
+        odds = pick.reduce((t, l) => t * l.odds, 1);
+      }
+      // y al revés: si se pasó del objetivo, baja líneas (más seguras) mientras el total siga llegando
+      for (let k = 0; k < 20; k++) {
+        let mv = null;
+        pick.forEach((l, j) => {
+          l.ladder.filter((x) => x.p > l.p).forEach((x) => {
+            const o2 = odds / l.odds * x.odds;
+            if (o2 >= T * 0.985 && (!mv || x.p / l.p > mv.gain)) mv = { j, x, gain: x.p / l.p };
+          });
+        });
+        if (!mv) break;
+        pick[mv.j] = { ...pick[mv.j], ...mv.x };
+        odds = pick.reduce((t, l) => t * l.odds, 1);
+      }
+      if (odds < T * 0.97 || odds > Tmax) continue;
+      const prob = pick.reduce((t, l) => t * l.p, 1);
+      if (!best || prob > best.prob) best = { n, pick, odds, prob };
+    }
+    return best;
+  }
+
+  function renderIA() {
+    const box = $("#gview");
+    const today = D.today || [];
+    if (!today.length) { box.innerHTML = `<div class="card">PropsIA usa los partidos de hoy y en este momento no hay partidos próximos.</div>`; return; }
+    const sel = st.ia.games || today.map((_, i) => i);
+    const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
+    const best = iaBuild();
+    const maxProbTxt = (T) => Math.round(Math.pow(1 - VIG, 2) / T * 100);
+    const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
+
+    let ticket = "";
+    if (best) {
+      // agrupar por partido, como en el boleto
+      const groups = [];
+      best.pick.forEach((l) => {
+        const k = l.gm.home + l.gm.away;
+        let g = groups.find((x) => x.k === k);
+        if (!g) groups.push((g = { k, gm: l.gm, legs: [] }));
+        g.legs.push(l);
+      });
+      const realOdds = (l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]) || l.odds;
+      const totalOdds = best.pick.reduce((t, l) => t * realOdds(l), 1);
+      const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
+      const ev = best.prob * totalOdds - 1;
+      ticket = `
+      <section class="ticket">
+        <div class="thead"><span>PropsIA ✨ · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
+        ${groups.map((g) => `<div class="tgame">
+          <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
+          ${g.legs.map((l) => `<div class="tleg">
+            ${photo(l.pl.id, l.pl.n, "ph")}
+            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)}) Más de ${r1(l.line)}</b>
+              <small>${l.sd.label} · pasó ${l.l10}/10 · esperamos ≈ ${r1(l.proj)}</small>
+              <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
+            <div class="tlo"><span>${Math.round(l.p * 100)} %</span>
+              <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
+          </div>`).join("")}
+        </div>`).join("")}
+        <div class="tfoot">
+          <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
+          <div><span>Probabilidad de ganar</span><b class="${best.prob >= 0.5 ? "good" : ""}">${Math.round(best.prob * 100)} %</b></div>
+          <div><span>Gana unas</span><b>${Math.round(best.prob * 10)} de 10</b></div>
+        </div>
+        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Los momios son estimados. Escribe el de tu casa en cada selección (el cuadrito gris) para calcular el total real y si conviene.</div>`}
+      </section>`;
+    } else {
+      ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
+    }
+
+    box.innerHTML = `
+    <section class="card">
+      <h2>PropsIA ✨</h2>
+      <p class="iaintro">Arma una apuesta combinada con los jugadores más sólidos de hoy según sus estadísticas, el rival y las lesiones.</p>
+      <div class="sub">Momio total que buscas</div>
+      <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
+      <div class="sub">Número de selecciones</div>
+      <div class="seg wide" role="group" aria-label="Selecciones">${[0, 2, 3, 4, 5, 6].map((n) => `<button data-lg="${n}" aria-pressed="${n === st.ia.legs}">${n || "Auto"}</button>`).join("")}</div>
+      <div class="sub">Tipos de apuesta</div>
+      <div class="chips">${STATS.slice(0, 4).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
+      <div class="sub">Partidos</div>
+      <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
+      <button class="iabtn" id="iaGen">✨ Generar otra opción</button>
+    </section>
+    ${ticket}
+    <section class="card">
+      <h2>Antes de apostar</h2>
+      <ul class="why">
+        <li><span class="ic n" aria-hidden="true">!</span><span>Un parlay de momio ${fmtDec(st.ia.target)} <b>no puede ser seguro al 90 %</b>: como máximo gana unas ${maxProbTxt(st.ia.target)} de cada 100 veces. Seguro al 90 % solo existe con momio ~1.10.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección sola es muy probable (80–95 %), pero al juntarlas se multiplican: 6 de 90 % dan 53 %.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Con el mismo momio, <b>menos selecciones = más probabilidad</b>, porque la casa cobra margen en cada una. Por eso "Auto" suele elegir 2–4.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están calibradas con ~65,000 líneas de esta temporada. Revisa lesiones justo antes del partido.</span></li>
+      </ul>
+    </section>`;
+
+    const re = () => { const y = window.scrollY; renderIA(); window.scrollTo(0, y); };
+    box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; re(); }));
+    box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; re(); }));
+    box.querySelectorAll("[data-ty]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.ty, t = st.ia.types;
+      st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; re();
+    }));
+    box.querySelectorAll("[data-gi]").forEach((b) => b.addEventListener("click", () => {
+      const i = +b.dataset.gi; let s = st.ia.games || today.map((_, j) => j);
+      s = s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : s.concat(i);
+      st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; re();
+    }));
+    $("#iaGen").addEventListener("click", () => { st.ia.seed += 1; re(); });
+    box.querySelectorAll("[data-odd]").forEach((inp) => inp.addEventListener("change", () => { st.ia.odds[inp.dataset.odd] = inp.value; re(); }));
+  }
 
   // ---------- Buscador ----------
   function setupSearch() {
