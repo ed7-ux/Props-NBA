@@ -977,10 +977,18 @@
           const lv = pct >= 55 ? "hi" : pct >= 40 ? "md" : "lo";
           const sorted = best.pick.slice().sort((x, y) => x.p - y.p);
           const weakest = sorted[0], strongest = sorted[sorted.length - 1];
-          return `<div class="green ${lv}">
-            <div class="gl"><span>Probabilidad de acierto del boleto</span><b>${pct}<small>/100</small></b></div>
+          const avgP = Math.round(best.pick.reduce((t, l) => t + l.p, 0) / best.pick.length * 100);
+          const hi = best.pick.filter((l) => l.p >= 0.75).length;
+          const lvA = avgP >= 75 ? "hi" : avgP >= 60 ? "md" : "lo";
+          return `<div class="green ${lvA}">
+            <div class="gl"><span>Confianza de las selecciones</span><b>${avgP}<small>/100</small></b></div>
+            <div class="gbar"><i style="width:${avgP}%"></i></div>
+            <p>Promedio de probabilidad de las ${best.pick.length} selecciones según sus estadísticas · ${hi} de ${best.pick.length} con 75/100 o más.</p>
+          </div>
+          <div class="green sm ${lv}">
+            <div class="gl"><span>Probabilidad de acertar todo el boleto</span><b>${pct}<small>/100</small></b></div>
             <div class="gbar"><i style="width:${pct}%"></i></div>
-            <p>Según las estadísticas, un boleto así se acierta unas <b>${pct} de cada 100</b> veces.</p>
+            <p>Para ganar el parlay tienen que cumplirse todas a la vez; por eso este número es menor que el de cada selección.</p>
           </div>
           <div class="tfoot two">
             <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
