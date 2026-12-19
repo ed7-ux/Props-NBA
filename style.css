@@ -383,6 +383,23 @@ button { cursor: pointer; }
 .tval.good b { color: var(--good2); }
 .tval.bad b { color: var(--bad); }
 
+.tile .v small, .ou b small { font-size: 0.55em; color: var(--muted); font-weight: 600; }
+.green { margin: 10px 8px 0; background: var(--card); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.green .gl { display: flex; justify-content: space-between; align-items: baseline; }
+.green .gl span { font-weight: 700; font-size: 15px; }
+.green .gl b { font-family: var(--display); font-size: 40px; line-height: 1; }
+.green .gl b small { font-size: 18px; color: var(--muted); }
+.green .gbar { height: 14px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.green .gbar i { display: block; height: 100%; border-radius: 999px; }
+.green.hi .gl b { color: var(--good2); } .green.hi .gbar i { background: var(--good); }
+.green.md .gl b { color: var(--warn); } .green.md .gbar i { background: var(--warn); }
+.green.lo .gl b { color: var(--brand2); } .green.lo .gbar i { background: var(--brand); }
+.green p { margin: 0; font-size: 14px; color: var(--txt2); }
+.tfoot.two { grid-template-columns: 1fr 1fr; }
+.tips { list-style: none; margin: 0; padding: 4px 14px 6px; display: flex; flex-direction: column; gap: 8px; }
+.tips li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
+.tips .ic { width: 24px; height: 24px; font-size: 12px; }
+
 /* ---------- Celular ---------- */
 @media (max-width: 899px) {
   .layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }

@@ -326,13 +326,6 @@
             <button id="lineUp" aria-label="Subir la línea 1">+</button>
           </div>
           <div class="hint" id="lineHint"></div>
-          <details class="odds" id="odds"${st.oddsOpen || st.oOver || st.oUnder ? " open" : ""}>
-            <summary>Momios <span>(opcional)</span></summary>
-            <div class="fields">
-              <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="ej. 1.87" value="${esc(st.oOver)}"></div>
-              <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="ej. -115" value="${esc(st.oUnder)}"></div>
-            </div>
-          </details>
         </section>
         <div id="res" style="display:flex;flex-direction:column;gap:20px"></div>`}
       </main>
@@ -360,11 +353,8 @@
     const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; renderResult(); };
     $("#lineDown").addEventListener("click", () => bump(-1));
     $("#lineUp").addEventListener("click", () => bump(1));
-    $("#odds").addEventListener("toggle", (e) => { st.oddsOpen = e.target.open; });
     view.querySelectorAll("[data-stat]").forEach((b) => b.addEventListener("click", () => { st.stat = b.dataset.stat; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
     $("#line").addEventListener("input", (e) => { st.line = e.target.value; st.lineAuto = false; renderResult(); });
-    $("#oOver").addEventListener("input", (e) => { st.oOver = e.target.value; renderResult(); });
-    $("#oUnder").addEventListener("input", (e) => { st.oUnder = e.target.value; renderResult(); });
 
     renderResult();
   }
@@ -385,27 +375,18 @@
     const over = m.pOver >= 0.5;
     const pp = over ? m.pOver : 1 - m.pOver;
     const sideTxt = over ? "MÁS" : "MENOS";
-    const dec = parseOdds(over ? st.oOver : st.oUnder);
-    const fair = 1 / pp;
-    const ev = dec ? pp * dec - 1 : null;
 
     let lvl;
     if (m.nGames < 5) lvl = "mid";
-    else if (dec) lvl = pp >= 0.57 && ev >= 0.02 ? "good" : (pp < 0.53 || ev < -0.02 ? "bad" : "mid");
     else lvl = pp >= 0.6 ? "good" : pp >= 0.54 ? "mid" : "bad";
     const title = { good: "BUENA APUESTA", mid: "APUESTA DUDOSA", bad: "MEJOR EVÍTALA" }[lvl];
     const pick = lvl === "bad"
       ? `Sin ventaja clara. Si apuestas, mejor <b>${sideTxt} de ${r1(line)} ${sd.unit}</b>`
       : `Apuesta a <b>${sideTxt} de ${r1(line)} ${sd.unit}</b>`;
 
-    let oddsTile;
-    if (dec) {
-      const verdict = ev >= 0.02 ? ["Sí conviene", "good"] : ev > -0.02 ? ["Está justo", ""] : ["No conviene", "bad"];
-      oddsTile = `<div class="tile"><span class="k">Tu momio ${esc((over ? st.oOver : st.oUnder).trim())}</span><span class="v ${verdict[1]}">${verdict[0]}</span><span class="s">conviene desde ${fmtDec(fair)} (${toAmerican(fair)})</span></div>`;
-    } else {
-      const otherGiven = parseOdds(over ? st.oUnder : st.oOver);
-      oddsTile = `<div class="tile"><span class="k">${otherGiven ? `Falta tu momio ${sideTxt} · mínimo` : `Momio mínimo para ${sideTxt}`}</span><span class="v">${fmtDec(fair)}</span><span class="s">${toAmerican(fair)} · si te pagan más, conviene</span></div>`;
-    }
+    const l10 = m.G.slice(-10);
+    const side10 = l10.filter((g) => (over ? val(g, sd) > line : val(g, sd) < line)).length;
+    const oddsTile = `<div class="tile"><span class="k">Últimos ${l10.length} partidos</span><span class="v">${side10} de ${l10.length}</span><span class="s">${over ? "pasó" : "quedó debajo de"} la línea</span></div>`;
 
     const lightCls = { good: "g", mid: "m", bad: "b" }[lvl];
     const verdictHTML = `
@@ -420,7 +401,7 @@
         </div>
       </div>
       <div class="tiles">
-        <div class="tile"><span class="k">Acierta</span><span class="v">${Math.round(pp * 10)} de 10</span><span class="s">veces (${Math.round(pp * 100)} %)</span></div>
+        <div class="tile"><span class="k">Probabilidad de verde</span><span class="v">${Math.round(pp * 100)}<small>/100</small></span><span class="s">según sus estadísticas</span></div>
         <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
         ${oddsTile}
       </div>
@@ -813,9 +794,9 @@
       if (!isFinite(v)) { el.innerHTML = `<div class="note">Escribe la línea de total (por ejemplo 221.5).</div>`; return; }
       const po = 1 - Phi((v - P.total) / P.sdT);
       const best = po >= 0.55 ? "over" : po <= 0.45 ? "under" : "";
-      el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)} %</b><small>momio justo ${fmtDec(1 / po)}</small></div>
-        <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)} %</b><small>momio justo ${fmtDec(1 / (1 - po))}</small></div>
-        ${best ? "" : `<div class="ounote">Muy parejo: con esta línea no hay ventaja clara. Solo conviene si te pagan más que el momio justo.</div>`}`;
+      el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)}<small>/100</small></b><small>probabilidad</small></div>
+        <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)}<small>/100</small></b><small>probabilidad</small></div>
+        ${best ? "" : `<div class="ounote">Muy parejo con esta línea: las estadísticas no se inclinan claramente por ningún lado.</div>`}`;
     };
     ou();
     const tIn = $("#tline");
@@ -972,7 +953,6 @@
       const realOdds = (l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]) || l.odds;
       const totalOdds = ticketOdds(best.pick, realOdds);
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
-      const ev = best.prob * totalOdds - 1;
       ticket = `
       <section class="ticket">
         <div class="thead"><span>PropsIA ✨ · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
@@ -987,17 +967,31 @@
                 <button data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
               <small>${l.sd.label} · pasó ${l.l10}/10 · esperamos ≈ ${r1(l.proj)}</small>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
-            <div class="tlo"><span>${Math.round(l.p * 100)} %</span>
+            <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
             <button class="tx" data-ex="${l.pl.id + l.sd.k}">✕ No está en mi casa · cambiar</button>
           </div>`).join("")}
         </div>`).join("")}
-        <div class="tfoot">
-          <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
-          <div><span>Probabilidad de ganar</span><b class="${best.prob >= 0.5 ? "good" : ""}">${Math.round(best.prob * 100)} %</b></div>
-          <div><span>Gana unas</span><b>${Math.round(best.prob * 10)} de 10</b></div>
-        </div>
-        ${typed ? `<div class="tval ${ev >= 0 ? "good" : "bad"}">${ev >= 0 ? `Con tus momios <b>sí conviene</b> (+${Math.round(ev * 100)} % a la larga).` : `Con tus momios <b>no conviene</b>: pagan menos de lo justo (${Math.round(ev * 100)} % a la larga).`}</div>` : `<div class="note">Si tu casa tiene otra línea, cámbiala con − / + o escríbela: la probabilidad se recalcula. Momios <b>estimados a la baja</b>: en líneas seguras y en SGP las casas pagan menos. Escribe el momio real de tu casa en cada cuadrito; si una selección no aparece, toca "No está en mi casa".</div>`}
+        ${(() => {
+          const pct = Math.round(best.prob * 100);
+          const lv = pct >= 55 ? "hi" : pct >= 40 ? "md" : "lo";
+          const sorted = best.pick.slice().sort((x, y) => x.p - y.p);
+          const weakest = sorted[0], strongest = sorted[sorted.length - 1];
+          return `<div class="green ${lv}">
+            <div class="gl"><span>Probabilidad de verde</span><b>${pct}<small>/100</small></b></div>
+            <div class="gbar"><i style="width:${pct}%"></i></div>
+            <p>De cada 100 boletos como este, unos <b>${pct}</b> salen verdes según las estadísticas de los jugadores.</p>
+          </div>
+          <div class="tfoot two">
+            <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
+            <div><span>Selecciones</span><b>${best.pick.length}</b></div>
+          </div>
+          <ul class="tips">
+            <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> más de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}/100).</span></li>
+            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}/100). Bájale la línea o cámbiala para subir el verde.</span></li>` : ""}
+          </ul>`;
+        })()}
+        <div class="note">Puedes cambiar la línea de cada selección por la de tu casa (− / +) y escribir su momio en el cuadrito para ver el momio total real.</div>
       </section>`;
     } else {
       ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
@@ -1020,12 +1014,12 @@
     </section>
     ${ticket}
     <section class="card">
-      <h2>Antes de apostar</h2>
+      <h2>¿Cómo se calcula?</h2>
       <ul class="why">
-        <li><span class="ic n" aria-hidden="true">!</span><span>Un parlay de momio ${fmtDec(st.ia.target)} <b>no puede ser seguro al 90 %</b>: como máximo gana unas ${maxProbTxt(st.ia.target)} de cada 100 veces. Seguro al 90 % solo existe con momio ~1.10.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección sola es muy probable (80–95 %), pero al juntarlas se multiplican: 6 de 90 % dan 53 %.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>Con el mismo momio, <b>menos selecciones = más probabilidad</b>, porque la casa cobra margen en cada una. Por eso "Auto" suele elegir 2–4.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están calibradas con ~65,000 líneas de esta temporada. Revisa lesiones justo antes del partido.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección tiene su probabilidad de 1 a 100, sacada de sus últimos partidos, el rival, si juega de local o visitante, sus minutos y las lesiones.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>La probabilidad de verde del boleto es la <b>multiplicación</b> de todas: 3 selecciones de 80/100 dan 51/100.</span></li>
+        <li><span class="ic y" aria-hidden="true">✓</span><span>Para subir el verde: <b>menos selecciones</b> o <b>líneas más bajas</b>. Para subir el momio: más selecciones o líneas más altas.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están revisadas con ~65,000 líneas de esta temporada: cuando dice 85/100, salió verde ~86 de cada 100 veces.</span></li>
       </ul>
     </section>`;
 
