@@ -753,42 +753,36 @@ ${tabs.replace(/^        /gm, "    ")}
 
     const GL = g && g.lines;
     if (!st.tLine) st.tLine = GL && GL.total ? Number(GL.total).toFixed(1) : (Math.round(P.total) + 0.5).toFixed(1);
-    // Según las líneas del casino: probabilidad con estadísticas al lado de la que marca el momio (sin margen)
+    // Tarjeta "Según el casino": mismo diseño que el pronóstico, con las líneas principales de la casa
     const linesHTML = (() => {
-      if (!GL) return "";
+      if (!GL || (GL.total == null && GL.spreadHome == null && !GL.mlHome)) return "";
       const book = esc(GL.book || D.oddsBook || "la casa");
-      const fair = (a, b) => (a && b ? [(1 / a) / (1 / a + 1 / b), (1 / b) / (1 / a + 1 / b)] : [a ? 1 / a : null, b ? 1 / b : null]);
-      const opt = (lab, odds, pS, pB) => `<div class="lopt">
-          <div class="lt"><span>${lab}</span>${odds ? `<b>${fmtDec(odds)}</b>` : ""}</div>
-          <div class="lp"><b>${Math.round(pS * 100)}<small>/100</small></b><span>estadísticas</span></div>
-          ${pB != null ? `<div class="lbar"><i class="cs" style="width:${Math.round(pS * 100)}%"></i></div><div class="lbar"><i class="bk" style="width:${Math.round(pB * 100)}%"></i></div><small>Según el momio: <b>${Math.round(pB * 100)}/100</b></small>` : ""}
-        </div>`;
-      const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
-      const out = [];
-      if (GL.mlHome || GL.mlAway) {
-        const [bh, ba] = fair(GL.mlHome, GL.mlAway);
-        out.push(`<div class="lmk"><div class="lmt">Ganador</div><div class="lrow">${opt(esc(A), GL.mlAway, 1 - P.pHome, ba)}${opt(esc(H), GL.mlHome, P.pHome, bh)}</div></div>`);
-      }
-      if (GL.spreadHome != null) {
-        const s = Number(GL.spreadHome);
-        const pH = 1 - Phi((-s - P.margin) / P.sdM);
-        const [bh, ba] = fair(GL.spreadHomeOdds, GL.spreadAwayOdds);
-        out.push(`<div class="lmk"><div class="lmt">Hándicap</div><div class="lrow">${opt(`${esc(P.away)} ${sgn(-s)}`, GL.spreadAwayOdds, 1 - pH, GL.spreadAwayOdds ? ba : null)}${opt(`${esc(P.home)} ${sgn(s)}`, GL.spreadHomeOdds, pH, GL.spreadHomeOdds ? bh : null)}</div></div>`);
-      }
-      if (GL.total) {
-        const t = Number(GL.total), po = 1 - Phi((t - P.total) / P.sdT);
-        const [bo, bu] = fair(GL.over, GL.under);
-        out.push(`<div class="lmk"><div class="lmt">Total de puntos</div><div class="lrow">${opt(`Más de ${r1(t)}`, GL.over, po, GL.over ? bo : null)}${opt(`Menos de ${r1(t)}`, GL.under, 1 - po, GL.under ? bu : null)}</div></div>`);
-      }
-      if (!out.length) return "";
-      const gap = GL.mlHome && GL.mlAway ? Math.abs(P.pHome - fair(GL.mlHome, GL.mlAway)[0]) : 0;
-      return `<section class="card">
-      <div class="injhead"><h2>Con las líneas de ${book}</h2><span>actualizado ${agoTxt(D.updated)}</span></div>
-      <p class="iaintro">Las líneas principales del casino, con la probabilidad que dan las estadísticas de la app y la que marca el momio (sin el margen de la casa).</p>
-      ${out.join("")}
-      <div class="lkey"><span><i class="cs"></i>Estadísticas</span><span><i class="bk"></i>Según el momio</span></div>
-      ${gap >= 0.15 ? `<div class="alert dtd"><b>Diferencia grande con el casino.</b> Puede deberse a descansos o bajas de último momento que todavía no salen en el reporte de lesiones. Revisa las alineaciones antes de apostar.</div>` : ""}
-      <div class="note">Si tu casa tiene otra línea de total, cámbiala abajo en "Total de puntos".</div>
+      const T0 = GL.total != null ? Number(GL.total) : null, S = GL.spreadHome != null ? Number(GL.spreadHome) : null;
+      let bh = null;
+      if (GL.mlHome && GL.mlAway) bh = (1 / GL.mlHome) / (1 / GL.mlHome + 1 / GL.mlAway);
+      else if (S != null) bh = S < 0 ? 0.5 + Math.min(0.45, -S * 0.03) : 0.5 - Math.min(0.45, S * 0.03);
+      const favB = bh == null ? (S != null && S > 0 ? P.away : P.home) : bh >= 0.5 ? P.home : P.away;
+      const sh = T0 != null && S != null ? (T0 - S) / 2 : null, sa = T0 != null && S != null ? (T0 + S) / 2 : null;
+      const pctB = bh == null ? null : Math.round(bh * 100);
+      const pOv = T0 != null ? 1 - Phi((T0 - P.total) / P.sdT) : null;
+      const favLine = S == null ? null : S <= 0 ? { t: P.home, v: S } : { t: P.away, v: -S };
+      const pCover = favLine == null ? null : favLine.t === P.home ? 1 - Phi((-S - P.margin) / P.sdM) : Phi((-S - P.margin) / P.sdM);
+      const gap = bh == null ? 0 : Math.abs(P.pHome - bh);
+      const odd = (o) => (o ? `<em class="gml">momio ${fmtDec(o)}</em>` : "");
+      return `<section class="card gsc gbook">
+      <div class="gwhen"><b>Según ${book}</b> · líneas principales del casino · ${agoTxt(D.updated)}</div>
+      <div class="gteams">
+        <div class="gt">${photoTeam(P.away)}<b>${esc(A)}</b><small>visitante</small><span class="${favB === P.away ? "fav bk" : ""}">${sa != null ? Math.round(sa) : "–"}</span>${odd(GL.mlAway)}</div>
+        <div class="gmid">marcador<br>del casino</div>
+        <div class="gt">${photoTeam(P.home)}<b>${esc(H)}</b><small>local</small><span class="${favB === P.home ? "fav bk" : ""}">${sh != null ? Math.round(sh) : "–"}</span>${odd(GL.mlHome)}</div>
+      </div>
+      ${pctB != null ? `<div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${100 - pctB} %</b></span><span>Gana ${esc(H)} <b>${pctB} %</b></span></div>
+        <div class="wpb bk"><i style="width:${100 - pctB}%" class="${favB === P.away ? "on" : ""}"></i><i style="width:${pctB}%" class="${favB === P.home ? "on" : ""}"></i></div></div>` : ""}
+      <div class="gtiles">
+        ${T0 != null ? `<div class="tile"><span class="k">Total del casino</span><span class="v">${r1(T0)}</span><span class="s">Con estadísticas: Más <b>${Math.round(pOv * 100)}/100</b> · Menos <b>${100 - Math.round(pOv * 100)}/100</b></span></div>` : ""}
+        ${favLine ? `<div class="tile"><span class="k">Hándicap del casino</span><span class="v">${esc(favLine.t)} ${favLine.v === 0 ? "0" : "−" + r1(Math.abs(favLine.v))}</span><span class="s">Con estadísticas, ${esc(teamName(favLine.t))} lo cubre <b>${Math.round(pCover * 100)}/100</b></span></div>` : ""}
+      </div>
+      ${gap >= 0.15 ? `<div class="alert dtd"><b>Diferencia grande con las estadísticas.</b> Puede deberse a descansos o bajas de último momento que todavía no salen en el reporte de lesiones. Revisa las alineaciones antes de apostar.</div>` : ""}
     </section>`;
     })();
     const tl = parseFloat(String(st.tLine).replace(",", "."));
