@@ -954,7 +954,7 @@ ${tabs.replace(/^        /gm, "    ")}
   let iaCache = { key: "", cand: [] };
 
   function iaCandidates() {
-    const games = (D.today || []).filter((g, i) => !st.ia.games || st.ia.games.includes(i));
+    const games = (D.today || []).filter((g, i) => (!st.ia.games || st.ia.games.includes(i)) && !started(g));
     const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated, D.liveUpdated]);
     if (iaCache.key === key) return iaCache.cand;
     const cand = [];
@@ -1105,6 +1105,7 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>`;
   }
 
+  const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
   // Cambiar jugador de una selección: arma la selección nueva con el jugador y el tipo elegidos
   function legFor(pl, k, line) {
     const sd = STATS.find((s) => s.k === k), g = gameOf(pl.t);
@@ -1134,7 +1135,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const n = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const qq = n(q.trim());
     if (qq.length < 2) return [];
-    const teams = new Set((D.today || []).flatMap((g) => [g.home, g.away]));
+    const teams = new Set((D.today || []).filter((g) => !started(g)).flatMap((g) => [g.home, g.away]));
     return D.players.filter((p) => teams.has(p.t) && !skip.has(p.id) && !inactive(p) && !isOut(p) && n(p.n).includes(qq)).slice(0, 6);
   };
 
@@ -1190,11 +1191,14 @@ ${tabs.replace(/^        /gm, "    ")}
       const userTotal = parseOdds(st.ia.total);
       const totalOdds = userTotal || productOdds;
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
+      // En cuanto empieza el primer partido del boleto, ya no se puede modificar
+      const lk = best.pick.some((l) => started(l.gm)) ? " disabled" : "";
       const sig = best.pick.map((l) => l.pl.id + l.sd.k + l.line).join("|") + "@" + fmtDec(totalOdds);
       if (st.ia.savedSig === "open") st.ia.savedSig = sig;
       ticket = `
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
+        ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
         <div class="thead"><span>${vt ? "Boleto guardado" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
@@ -1202,19 +1206,19 @@ ${tabs.replace(/^        /gm, "    ")}
             ${photo(l.pl.id, l.pl.n, "ph")}
             <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}
               <span class="tline"><span>Más de</span>
-                <button data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
-                <input data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
-                <button data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
+                <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
+                <input${lk} data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
+                <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
               <small>${l.sd.label} · pasó la línea en sus últimos partidos:</small>
               <span class="tpass">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}">${h}/${gs.length}</span>`; }).join("")}</span>
               <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span>
               ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
-              <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            <div class="tacts">${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
-              <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>
-            ${st.ia.swapOpen === l.pl.id + l.sd.k ? `<div class="swp">
+              <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
+            ${lk ? "" : `<div class="tacts">${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+              <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>`}
+            ${!lk && st.ia.swapOpen === l.pl.id + l.sd.k ? `<div class="swp">
               <label for="swpIn">Escribe el jugador que quieres poner</label>
               <input id="swpIn" data-for="${l.pl.id + l.sd.k}" autocomplete="off" placeholder="Ej. Jokic, Doncic, Brunson…">
               <div class="chips">${STATS.filter((s) => s.k !== "SB").map((s) => `<button class="chip" data-swk="${s.k}" aria-pressed="${st.ia.swapK === s.k}">${s.label}</button>`).join("")}</div>
@@ -1250,13 +1254,13 @@ ${tabs.replace(/^        /gm, "    ")}
           </ul>`;
         })()}
         <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
-          <input id="iaTotal" inputmode="decimal" placeholder="${fmtDec(productOdds)}" value="${esc(st.ia.total || "")}"></div>
+          <input${lk} id="iaTotal" inputmode="decimal" placeholder="${fmtDec(productOdds)}" value="${esc(st.ia.total || "")}"></div>
         <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
-        ${vt ? `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Cambios guardados" : "Guardar cambios del boleto"}</button>` : `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>`}
+        ${lk ? `<div class="tlock">🔒 Ya empezó el primer partido del boleto: ya no se puede modificar. Se revisa solo al terminar.</div>` : vt ? `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Cambios guardados" : "Guardar cambios del boleto"}</button>` : `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>`}
       </section>`;
       st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString() })) };
     } else {
-      ticket = `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
+      ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. PropsIA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
 
     box.innerHTML = `
