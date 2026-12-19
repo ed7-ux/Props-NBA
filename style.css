@@ -380,6 +380,10 @@ button { cursor: pointer; }
 .tfoot b { font-family: var(--display); font-size: 20px; }
 .tfoot b.good { color: var(--good2); }
 .ticket .note, .tval { padding: 4px 14px 14px; }
+.ttotal { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 8px 0; background: var(--card); border-radius: 12px; padding: 10px 12px; }
+.ttotal label { font-size: 14px; font-weight: 600; }
+.ttotal label span { color: var(--muted); font-weight: 500; }
+.ttotal input { width: 84px; height: 40px; border-radius: 8px; border: 2px solid var(--brand); background: var(--bg); text-align: center; font-family: var(--display); font-size: 17px; font-weight: 700; }
 .tval { font-size: 14px; }
 .tval.good b { color: var(--good2); }
 .tval.bad b { color: var(--bad); }

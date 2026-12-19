@@ -34,7 +34,7 @@
     oddsOpen: false,
     oddsAuto: true,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "" },
     tLine: "",
     showAll: false,
     n: 10,
@@ -1028,7 +1028,9 @@ ${tabs.replace(/^        /gm, "    ")}
         g.legs.push(l);
       });
       const realOdds = (l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]) || l.odds;
-      const totalOdds = ticketOdds(best.pick, realOdds);
+      const productOdds = best.pick.reduce((t, l) => t * realOdds(l), 1);
+      const userTotal = parseOdds(st.ia.total);
+      const totalOdds = userTotal || productOdds;
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
       ticket = `
       <section class="ticket">
@@ -1068,7 +1070,7 @@ ${tabs.replace(/^        /gm, "    ")}
             <p>Para ganar el parlay tienen que cumplirse todas a la vez; por eso este número es menor que el de cada selección.</p>
           </div>
           <div class="tfoot two">
-            <div><span>Momio total ${typed ? "" : best.pick.every((l) => l.real) ? `(${esc(D.oddsBook || "casa")})` : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
+            <div><span>Momio total ${userTotal ? "(tu casa)" : typed ? "(multiplicado)" : best.pick.every((l) => l.real) ? `(${esc(D.oddsBook || "casa")})` : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
             <div><span>Selecciones</span><b>${best.pick.length}</b></div>
           </div>
           <ul class="tips">
@@ -1076,7 +1078,9 @@ ${tabs.replace(/^        /gm, "    ")}
             ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}/100). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
           </ul>`;
         })()}
-        <div class="note">Ajusta cada línea a la que ofrece tu casa con − / + y escribe su momio en el recuadro para ver el momio total exacto.</div>
+        <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
+          <input id="iaTotal" inputmode="decimal" placeholder="${fmtDec(productOdds)}" value="${esc(st.ia.total || "")}"></div>
+        <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
       </section>`;
     } else {
       ticket = `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
@@ -1122,6 +1126,7 @@ ${tabs.replace(/^        /gm, "    ")}
     }));
     $("#iaGen").addEventListener("click", () => {
       if (st.ia.made) st.ia.seed += 1; else st.ia.made = true;
+      st.ia.total = "";
       re();
       const t = box.querySelector(".ticket, #iaEmpty");
       if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1130,6 +1135,7 @@ ${tabs.replace(/^        /gm, "    ")}
     box.querySelectorAll("[data-lstep]").forEach((b) => b.addEventListener("click", () => {
       st.ia.lines[b.dataset.lstep] = String(Math.max(0.5, parseFloat(b.dataset.cur) + +b.dataset.d)); re();
     }));
+    const tt = $("#iaTotal"); if (tt) tt.addEventListener("change", () => { st.ia.total = tt.value; re(); });
     box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));
     const rs = $("#iaReset"); if (rs) rs.addEventListener("click", () => { st.ia.excl = []; re(); });
     box.querySelectorAll("[data-odd]").forEach((inp) => inp.addEventListener("change", () => { st.ia.odds[inp.dataset.odd] = inp.value; re(); }));
