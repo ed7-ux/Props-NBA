@@ -504,6 +504,68 @@ class EspnSource(CdnSource):
                 })
         return out
 
+    # Props de jugador con momios de DraftKings que publica ESPN (sin registro).
+    PROP_MAIN = {"Total Points": "PTS", "Total Rebounds": "REB", "Total Assists": "AST",
+                 "Total 3-Point Field Goals": "FG3M", "Total Points, Rebounds, and Assists": "PRA"}
+    PROP_ALT = {"Points Milestones": "PTS", "Rebounds Milestones": "REB", "Assists Milestones": "AST",
+                "3-Point Field Goals Milestones": "FG3M", "Points + Assists + Rebounds Milestones": "PRA",
+                "Steals + Blocks Milestones": "SB"}
+
+    def player_odds(self, games):
+        import re
+        core = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{0}/competitions/{0}/odds"
+        out, book = {}, None
+        for g in games:
+            gid = g.get("id")
+            if not gid:
+                continue
+            try:
+                provs = (self._get(core.format(gid)) or {}).get("items", [])
+            except Exception:  # noqa: BLE001
+                continue
+            for pv in provs[:1]:
+                pid_book = (pv.get("provider") or {}).get("id")
+                book = (pv.get("provider") or {}).get("name") or book
+                items, page = [], 1
+                while page <= 5:
+                    try:
+                        j = self._get(f"{core.format(gid)}/{pid_book}/propBets?limit=1000&page={page}") or {}
+                    except Exception:  # noqa: BLE001
+                        break
+                    items += j.get("items", [])
+                    if page >= int(j.get("pageCount") or 1):
+                        break
+                    page += 1
+                mains, alts = {}, {}
+                for it in items:
+                    tname = (it.get("type") or {}).get("name", "")
+                    m = re.search(r"/athletes/(\d+)", (it.get("athlete") or {}).get("$ref", ""))
+                    if not m or "Quarter" in tname or "Half" in tname:
+                        continue
+                    ath = int(m.group(1))
+                    try:
+                        dec = float(it["odds"]["decimal"]["value"])
+                        tgt = float(((it.get("current") or {}).get("target") or {}).get("value"))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if tname in self.PROP_MAIN:
+                        mains.setdefault((ath, self.PROP_MAIN[tname], tgt), []).append(dec)
+                    elif tname in self.PROP_ALT:
+                        alts.setdefault((ath, self.PROP_ALT[tname]), {})[tgt - 0.5] = dec   # "15+" = más de 14.5
+                for (ath, k), lad in alts.items():
+                    out.setdefault(ath, {}).setdefault(k, {})["alt"] = sorted([[ln, o] for ln, o in lad.items()])
+                for (ath, k, line), prices in mains.items():
+                    if len(prices) != 2:
+                        continue
+                    over, under = prices
+                    # ESPN pone primero el MÁS; si hay línea alternativa cercana lo confirmamos con ella
+                    lad = alts.get((ath, k), {})
+                    near = [o for ln, o in lad.items() if abs(ln - line) < 1.01]
+                    if near and abs(under - near[0]) < abs(over - near[0]) and abs(line - min(lad, key=lambda x: abs(x - line))) < 0.01:
+                        over, under = under, over
+                    out.setdefault(ath, {}).setdefault(k, {})["main"] = [line, over, under]
+        return out, book
+
     def today_games(self):
         """La próxima jornada que aún no termina (hoy o mañana)."""
         for k in range(3):
@@ -515,7 +577,7 @@ class EspnSource(CdnSource):
                     continue
                 cs = {c.get("homeAway"): abbr(c["team"]["abbreviation"]) for c in e["competitions"][0]["competitors"]}
                 d = e.get("date", "")
-                games.append({"home": cs.get("home"), "away": cs.get("away"),
+                games.append({"id": str(e.get("id")), "home": cs.get("home"), "away": cs.get("away"),
                               "utc": d[:16] + ":00Z" if len(d) >= 16 else d,
                               "status": ((e.get("status") or {}).get("type") or {}).get("shortDetail", "")})
             if games:
@@ -719,6 +781,13 @@ def build(src):
 
     log("5/5 Partidos de hoy y lesiones…")
     today_games = src.today_games()
+    odds, book = {}, None
+    if hasattr(src, "player_odds"):
+        try:
+            odds, book = src.player_odds(today_games)
+            log(f"   momios de {len(odds)} jugadores ({book or '—'})")
+        except Exception as e:  # noqa: BLE001
+            log(f"   no se pudieron leer los momios ({e.__class__.__name__})")
     injuries = []
     if hasattr(src, "injuries"):
         try:
@@ -796,6 +865,9 @@ def build(src):
         "players": plist,
         "today": today_games,
         "injuries": injuries,
+        "odds": {str(k): v for k, v in odds.items()},
+        "oddsBook": book,
+        "oddsUpdated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if odds else None,
         "injUpdated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if injuries else None,
     }
     # Modelo de partido (ritmo, ataque, defensa, local) ajustado con los box scores guardados
