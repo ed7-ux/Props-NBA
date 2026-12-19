@@ -34,7 +34,7 @@
     oddsOpen: false,
     oddsAuto: true,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS" },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS", manual: false, mlegs: [] },
     tLine: "",
     showAll: false,
     n: 10,
@@ -1105,6 +1105,17 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>`;
   }
 
+  const swapPanel = (forKey, label) => `<div class="swp">
+              <label for="swpIn">${label}</label>
+              <input id="swpIn" data-for="${forKey}" autocomplete="off" placeholder="Ej. Jokic, Doncic, Brunson…">
+              <div class="chips">${STATS.filter((s) => s.k !== "SB").map((s) => `<button class="chip" data-swk="${s.k}" aria-pressed="${st.ia.swapK === s.k}">${s.label}</button>`).join("")}</div>
+              <div class="swr" id="swpRes"><div class="note">Elige el tipo de apuesta y escribe el nombre. Solo jugadores de los partidos de hoy que no han empezado.</div></div>
+            </div>`;
+  // Armar mi PropsIA: selecciones elegidas por el usuario
+  function manualBest() {
+    const pick = st.ia.mlegs.map((m) => { const pl = byId.get(m.pid); return pl ? legFor(pl, m.k, m.line) : null; }).filter(Boolean);
+    return pick.length ? { n: pick.length, pick, odds: 0, prob: 0 } : null;
+  }
   const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
   // Cambiar jugador de una selección: arma la selección nueva con el jugador y el tipo elegidos
   function legFor(pl, k, line) {
@@ -1160,12 +1171,17 @@ ${tabs.replace(/^        /gm, "    ")}
     const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
     const vt = st.ia.view ? loadB().find((t) => t.id === st.ia.view) : null;
     if (st.ia.view && !vt) st.ia.view = null;
-    const best = vt ? savedBest(vt) : st.ia.made ? iaBuild() : null;
+    const man = !vt && st.ia.manual;
+    const best = vt ? savedBest(vt) : man ? manualBest() : st.ia.made ? iaBuild() : null;
     const maxProbTxt = (T) => Math.round(Math.pow(1 / (1 + (Math.sqrt(T) - 1) / PAY), 2) * 100); // mejor caso: 2 selecciones
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
 
     let ticket = "";
-    if (!st.ia.made && !vt) {
+    if (man && !best) {
+      ticket = `<section class="card" id="iaEmpty"><h2>Mi PropsIA ✨</h2>
+        <p class="iaintro">Arma tu boleto con los jugadores que tú quieras. La app calcula la probabilidad de cada selección, la del boleto completo y el momio total.</p>
+        ${swapPanel("__add", "Escribe el jugador de tu primera selección")}</section>`;
+    } else if (!st.ia.made && !vt && !man) {
       ticket = "";
     } else if (best) {
       best.pick = applySwaps(best.pick);
@@ -1199,7 +1215,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
-        <div class="thead"><span>${vt ? "Boleto guardado" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
+        <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi PropsIA ✨" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
@@ -1216,16 +1232,12 @@ ${tabs.replace(/^        /gm, "    ")}
               ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            ${lk ? "" : `<div class="tacts">${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+            ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
               <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>`}
-            ${!lk && st.ia.swapOpen === l.pl.id + l.sd.k ? `<div class="swp">
-              <label for="swpIn">Escribe el jugador que quieres poner</label>
-              <input id="swpIn" data-for="${l.pl.id + l.sd.k}" autocomplete="off" placeholder="Ej. Jokic, Doncic, Brunson…">
-              <div class="chips">${STATS.filter((s) => s.k !== "SB").map((s) => `<button class="chip" data-swk="${s.k}" aria-pressed="${st.ia.swapK === s.k}">${s.label}</button>`).join("")}</div>
-              <div class="swr" id="swpRes"><div class="note">Solo jugadores de los partidos de hoy.</div></div>
-            </div>` : ""}
+            ${!lk && st.ia.swapOpen === l.pl.id + l.sd.k ? swapPanel(l.pl.id + l.sd.k, "Escribe el jugador que quieres poner") : ""}
           </div>`).join("")}
         </div>`).join("")}
+        ${man && !lk ? (st.ia.swapOpen === "__add" ? `<div class="tadd">${swapPanel("__add", "Escribe el jugador que quieres agregar")}</div>` : `<button class="tadd addbtn" data-swap="__add">＋ Agregar jugador</button>`) : ""}
         ${(() => {
           const pct = Math.round(best.prob * 100);
           const lv = pct >= 55 ? "hi" : pct >= 40 ? "md" : "lo";
@@ -1275,7 +1287,9 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="chips">${STATS.slice(0, 4).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
       <div class="sub">Partidos</div>
       <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
-      <button class="iabtn" id="iaGen">${st.ia.made ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
+      <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
+      <button class="iabtn alt" id="iaMan">Armar mi PropsIA ✨</button>
+      <p class="iaor">Generar: la app elige las selecciones · Armar: tú eliges a los jugadores</p>
       ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) cambiada(s)</button>` : ""}
     </section>
     ${ticket}
@@ -1302,7 +1316,18 @@ ${tabs.replace(/^        /gm, "    ")}
       s = s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : s.concat(i);
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
+    $("#iaMan").addEventListener("click", () => {
+      st.ia.manual = true; st.ia.view = null; st.ia.made = false; st.ia.mlegs = []; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
+      st.ia.total = ""; st.ia.savedSig = null; st.ia.swapOpen = "__add"; st.ia.swapK = "PTS";
+      re();
+      const t = box.querySelector("#iaEmpty"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      const inp = $("#swpIn"); if (inp) inp.focus({ preventScroll: true });
+    });
+    box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
+      st.ia.mlegs = st.ia.mlegs.filter((m) => m.pid + m.k !== b.dataset.rm); re();
+    }));
     $("#iaGen").addEventListener("click", () => {
+      st.ia.manual = false;
       st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.swapOpen = null;
       if (st.ia.made) st.ia.seed += 1; else st.ia.made = true;
       st.ia.total = "";
@@ -1358,7 +1383,10 @@ ${tabs.replace(/^        /gm, "    ")}
             return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}/100</b></em>` : ""}</button>`; }).join("")
           : `<div class="note">No encontré a ese jugador en los partidos de hoy (o está fuera por lesión).</div>`;
         res.querySelectorAll("[data-swpid]").forEach((x) => x.addEventListener("click", () => {
-          st.ia.swap[swIn.dataset.for] = { pid: +x.dataset.swpid, k: st.ia.swapK };
+          const f = swIn.dataset.for, pid = +x.dataset.swpid;
+          if (f === "__add") st.ia.mlegs.push({ pid, k: st.ia.swapK });
+          else if (st.ia.manual && !st.ia.view) { const i = st.ia.mlegs.findIndex((m) => m.pid + m.k === f); if (i >= 0) st.ia.mlegs[i] = { pid, k: st.ia.swapK }; }
+          else st.ia.swap[f] = { pid, k: st.ia.swapK };
           st.ia.swapOpen = null; re();
         }));
       };

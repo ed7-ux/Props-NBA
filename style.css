@@ -521,3 +521,7 @@ button { cursor: pointer; }
 .tlock { margin: 8px 14px 16px; padding: 12px 14px; border-radius: 12px; background: var(--warnbg); color: var(--warntxt); font-size: 14px; font-weight: 600; line-height: 1.4; }
 .tlock.top { margin: 0; border-radius: 0; text-align: center; }
 .ticket input:disabled, .ticket button:disabled { opacity: .55; cursor: not-allowed; }
+.iabtn.alt { margin-top: 10px; background: var(--card2); color: var(--txt); border: 2px solid var(--brand); }
+.iaor { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+.tadd { margin: 10px 14px 4px; }
+.addbtn { display: block; width: calc(100% - 28px); min-height: 48px; border-radius: 12px; border: 2px dashed var(--line2); background: transparent; color: var(--txt); font-weight: 700; font-size: 15px; cursor: pointer; }
