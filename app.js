@@ -33,7 +33,7 @@
     oUnder: "",
     oddsOpen: false,
     tab: "player",
-    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {} },
+    ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false },
     tLine: "",
     showAll: false,
     n: 10,
@@ -953,12 +953,14 @@
     if (!today.length) { box.innerHTML = `<div class="card">PropsIA usa los partidos de hoy y en este momento no hay partidos próximos.</div>`; return; }
     const sel = st.ia.games || today.map((_, i) => i);
     const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
-    const best = iaBuild();
+    const best = st.ia.made ? iaBuild() : null;
     const maxProbTxt = (T) => Math.round(Math.pow(1 / (1 + (Math.sqrt(T) - 1) / PAY), 2) * 100); // mejor caso: 2 selecciones
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
 
     let ticket = "";
-    if (best) {
+    if (!st.ia.made) {
+      ticket = "";
+    } else if (best) {
       // líneas que cambiaste por la de tu casa: se recalcula la probabilidad de esa selección
       best.pick = best.pick.map((l) => {
         const v = parseFloat(String(st.ia.lines[l.pl.id + l.sd.k] || "").replace(",", "."));
@@ -1027,7 +1029,7 @@
         <div class="note">Ajusta cada línea a la que ofrece tu casa con − / + y escribe su momio en el recuadro para ver el momio total exacto.</div>
       </section>`;
     } else {
-      ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
+      ticket = `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
 
     box.innerHTML = `
@@ -1042,7 +1044,7 @@
       <div class="chips">${STATS.slice(0, 4).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
       <div class="sub">Partidos</div>
       <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
-      <button class="iabtn" id="iaGen">✨ Generar otra opción</button>
+      <button class="iabtn" id="iaGen">${st.ia.made ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
       ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) quitadas</button>` : ""}
     </section>
     ${ticket}
@@ -1057,18 +1059,23 @@
     </section>`;
 
     const re = () => { const y = window.scrollY; renderIA(); window.scrollTo(0, y); };
-    box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; re(); }));
-    box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; re(); }));
+    box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; st.ia.made = false; re(); }));
+    box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; st.ia.made = false; re(); }));
     box.querySelectorAll("[data-ty]").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.ty, t = st.ia.types;
-      st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; re();
+      st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; st.ia.made = false; re();
     }));
     box.querySelectorAll("[data-gi]").forEach((b) => b.addEventListener("click", () => {
       const i = +b.dataset.gi; let s = st.ia.games || today.map((_, j) => j);
       s = s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : s.concat(i);
-      st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; re();
+      st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
-    $("#iaGen").addEventListener("click", () => { st.ia.seed += 1; re(); });
+    $("#iaGen").addEventListener("click", () => {
+      if (st.ia.made) st.ia.seed += 1; else st.ia.made = true;
+      re();
+      const t = box.querySelector(".ticket, #iaEmpty");
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     box.querySelectorAll("[data-line]").forEach((inp) => inp.addEventListener("change", () => { st.ia.lines[inp.dataset.line] = inp.value; re(); }));
     box.querySelectorAll("[data-lstep]").forEach((b) => b.addEventListener("click", () => {
       st.ia.lines[b.dataset.lstep] = String(Math.max(0.5, parseFloat(b.dataset.cur) + +b.dataset.d)); re();
