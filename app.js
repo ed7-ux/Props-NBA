@@ -207,7 +207,7 @@
   const usualStarter = (p) => avg(p.g.slice(-10).map((g) => g[3])) >= 24;
   function starterTag(p) {
     const s = starterOf(p);
-    if (s === "yes") return `<i class="inj ok">Titular ✓</i> `;
+    if (s === "yes") return `<i class="inj ok">Titular ✅</i> `;
     if (s === "no" && usualStarter(p)) return `<i class="inj dtd">Titular ❌</i> `;
     return "";
   }
@@ -478,7 +478,7 @@ ${tabs.replace(/^        /gm, "    ")}
       </div>` : book && book.other ? `<div class="note">Escribe el momio de ${sideTxt} para ver la probabilidad según la casa.</div>` : ""}
       ${(() => { const i = injOf(p.id); if (!i) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
         const ii = injInfo(i); return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${i.part ? ` (${esc(partEs(i.part))})` : ""} en el reporte de lesiones.</div>`; })()}
-      ${starterOf(p) === "no" && usualStarter(p) && !injOf(p.id) ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : starterOf(p) === "yes" ? `<div class="note">✓ Titular confirmado para hoy.</div>` : ""}
+      ${starterOf(p) === "no" && usualStarter(p) && !injOf(p.id) ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : starterOf(p) === "yes" ? `<div class="note">✅ Titular confirmado para hoy.</div>` : ""}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
     </section>`;
 
@@ -499,7 +499,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const conf = s && s[away] && s[home];
     return `<section class="card injcard"><div class="injhead"><h2>Titulares</h2><span>${conf ? `Confirmados · ${agoTxt(D.liveUpdated)}` : "Se confirman ~30 min antes del partido"}</span></div>
       <div class="injgrid">${col(away)}${col(home)}</div>
-      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✓" o "Titular ❌".</div>`}</section>`;
+      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✅" o "Titular ❌".</div>`}</section>`;
   }
 
   function injuriesHTML() {
