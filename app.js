@@ -197,6 +197,20 @@
   // Jugadores sin jugar en los últimos 10 días (lesionados, etc.) van al final de la lista
   const lastDate = (p) => (p.g.length ? p.g[p.g.length - 1][0] : 0);
   const daysBetween = (a, b) => (Date.UTC(+String(b).slice(0, 4), +String(b).slice(4, 6) - 1, +String(b).slice(6, 8)) - Date.UTC(+String(a).slice(0, 4), +String(a).slice(4, 6) - 1, +String(a).slice(6, 8))) / 864e5;
+  // Titulares confirmados: "yes" | "no" | null (todavía no salen)
+  const gameOf = (t) => (D.today || []).find((g) => g.home === t || g.away === t);
+  function starterOf(p) {
+    const g = gameOf(p.t), s = g && D.starters[g.id];
+    if (!s || !s[p.t]) return null;
+    return s[p.t].includes(p.id) ? "yes" : "no";
+  }
+  const usualStarter = (p) => avg(p.g.slice(-10).map((g) => g[3])) >= 24;
+  function starterTag(p) {
+    const s = starterOf(p);
+    if (s === "yes") return `<i class="inj ok">Titular ✓</i> `;
+    if (s === "no" && usualStarter(p)) return `<i class="inj dtd">Sale de banca</i> `;
+    return "";
+  }
   const inactive = (p) => daysBetween(lastDate(p), D.latest) > 10;
   function teamPlayers(team) {
     const mins = (p) => avg(p.g.slice(-10).map((g) => g[3]));
@@ -309,7 +323,7 @@
       const inj = injOf(x.id), ii = inj && injInfo(inj);
       return `<button class="pl${off || (ii && ii.lvl === "out") ? " off" : ""}" data-pid="${x.id}" aria-pressed="${on}">
         ${photo(x.id, x.n, "pa")}
-        <span class="pi"><span class="pn">${esc(x.n)}</span><span class="pp">${ii ? `<i class="inj ${ii.lvl}">${ii.txt}</i> ` : ""}${POS_LABEL[x.pos] || "Jugador"}${off ? ` · sin jugar desde ${gDate(lastDate(x))}` : ` · ${x.g.length} partidos`}</span></span>
+        <span class="pi"><span class="pn">${esc(x.n)}</span><span class="pp">${ii ? `<i class="inj ${ii.lvl}">${ii.txt}</i> ` : starterTag(x)}${POS_LABEL[x.pos] || "Jugador"}${off ? ` · sin jugar desde ${gDate(lastDate(x))}` : ` · ${x.g.length} partidos`}</span></span>
         <span class="pm">${off ? "—" : `<b>${minsL10(x)}</b><small>min</small>`}</span>
         <span class="pc" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
     }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
@@ -464,6 +478,7 @@ ${tabs.replace(/^        /gm, "    ")}
       </div>` : book && book.other ? `<div class="note">Escribe el momio de ${sideTxt} para ver la probabilidad según la casa.</div>` : ""}
       ${(() => { const i = injOf(p.id); if (!i) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
         const ii = injInfo(i); return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${i.part ? ` (${esc(partEs(i.part))})` : ""} en el reporte de lesiones.</div>`; })()}
+      ${starterOf(p) === "no" && usualStarter(p) && !injOf(p.id) ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : starterOf(p) === "yes" ? `<div class="note">✓ Titular confirmado para hoy.</div>` : ""}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
     </section>`;
 
@@ -471,6 +486,20 @@ ${tabs.replace(/^        /gm, "    ")}
 
     res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n)));
     res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
+  }
+
+  function lineupsHTML(away, home, g) {
+    const s = g && D.starters[g.id];
+    const col = (t) => {
+      const ids = s && s[t];
+      if (!ids) return `<div class="injcol"><div class="injteam">${esc(teamName(t))}</div><div class="injnone">Aún sin confirmar</div></div>`;
+      return `<div class="injcol"><div class="injteam">${esc(teamName(t))} <i class="inj ok">✓</i></div><ul>${ids.map((id) => { const p = byId.get(id); const n = p ? p.n : "Jugador " + id;
+        return `<li>${photo(id, n, "ph")}<span class="ij"><b>${esc(n.split(" ").length > 1 ? n.split(" ")[0][0] + ". " + n.split(" ").slice(1).join(" ") : n)}</b>${p ? `<small>${Math.round(avg(p.g.slice(-10).map((x) => x[3])))} min/partido</small>` : ""}</span></li>`; }).join("")}</ul></div>`;
+    };
+    const conf = s && s[away] && s[home];
+    return `<section class="card injcard"><div class="injhead"><h2>Titulares</h2><span>${conf ? `Confirmados · ${agoTxt(D.liveUpdated)}` : "Se confirman ~30 min antes del partido"}</span></div>
+      <div class="injgrid">${col(away)}${col(home)}</div>
+      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✓" o "Sale de banca".</div>`}</section>`;
   }
 
   function injuriesHTML() {
@@ -837,6 +866,7 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>
 
     ${linesHTML}
+    ${lineupsHTML(P.away, P.home, g)}
     ${injuriesHTML()}
 
     <section class="card">
@@ -925,7 +955,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
   function iaCandidates() {
     const games = (D.today || []).filter((g, i) => !st.ia.games || st.ia.games.includes(i));
-    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated]);
+    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated, D.liveUpdated]);
     if (iaCache.key === key) return iaCache.cand;
     const cand = [];
     const hasBook = D.odds && Object.keys(D.odds).length > 0;
@@ -935,6 +965,7 @@ ${tabs.replace(/^        /gm, "    ")}
           if (inactive(p) || injOf(p.id) || p.g.length < 8) return;             // fuera, duda o sin jugar: no
           const m10 = avg(p.g.slice(-10).map((g) => g[3]));
           if (m10 < 24) return;                                                    // solo titulares con minutos fijos
+          if (starterOf(p) === "no") return;                                       // confirmado que sale de banca hoy
           STATS.filter((s) => st.ia.types.includes(s.k)).forEach((sd) => {
             const base = model(p, sd, opp, home, 0.5);
             // líneas que las casas sí suelen ofrecer: ni muy bajas ni muy lejos de su promedio
@@ -1118,7 +1149,7 @@ ${tabs.replace(/^        /gm, "    ")}
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
             ${photo(l.pl.id, l.pl.n, "ph")}
-            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>
+            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}
               <span class="tline"><span>Más de</span>
                 <button data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
@@ -1273,6 +1304,18 @@ ${tabs.replace(/^        /gm, "    ")}
       $("#updated").textContent = "Sin datos";
       return;
     }
+    // Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas más recientes
+    try {
+      const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+      if (r2.ok) {
+        const LV = await r2.json();
+        if (LV.injuries && LV.injUpdated && (!D.injUpdated || LV.injUpdated > D.injUpdated)) { D.injuries = LV.injuries; D.injUpdated = LV.injUpdated; }
+        (D.today || []).forEach((g) => { if (LV.lines && LV.lines[g.id]) g.lines = LV.lines[g.id]; });
+        D.starters = LV.starters || {};
+        D.liveUpdated = LV.updated;
+      }
+    } catch (e) { /* sin revisión rápida: se usa nba.json */ }
+    D.starters = D.starters || {};
     D.injuries = D.injuries || [];
     D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
     D.latest = Math.max(0, ...D.players.map((p) => (p.g.length ? p.g[p.g.length - 1][0] : 0)));

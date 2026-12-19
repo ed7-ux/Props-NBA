@@ -576,6 +576,68 @@ class EspnSource(CdnSource):
                     out.setdefault(ath, {}).setdefault(k, {})["main"] = [line, over, under]
         return out, book
 
+    # Titulares confirmados (la NBA los da ~30 min antes de cada partido)
+    def starters(self, gid, teams):
+        """{abreviatura: [ids de los 5 titulares]} si ESPN ya los publicó; si no, {}."""
+        out, why = {}, []
+        data = self._get(f"{ESPN}/summary?event={gid}") or {}
+        # 1) box score (ESPN lo llena con la alineación antes del salto)
+        for side in (data.get("boxscore") or {}).get("players", []):
+            a = abbr((side.get("team") or {}).get("abbreviation"))
+            ids = []
+            for block in side.get("statistics") or []:
+                for ath in block.get("athletes") or []:
+                    if ath.get("starter"):
+                        try:
+                            ids.append(int((ath.get("athlete") or {}).get("id")))
+                        except (TypeError, ValueError):
+                            pass
+            if len(ids) >= 5:
+                out[a] = ids[:5]
+        why.append(f"box={sorted(out)}")
+        # 2) rosters del resumen
+        if len(out) < 2:
+            for r in data.get("rosters") or []:
+                a = abbr((r.get("team") or {}).get("abbreviation"))
+                ids = []
+                for e in r.get("roster") or []:
+                    if e.get("starter"):
+                        try:
+                            ids.append(int((e.get("athlete") or {}).get("id")))
+                        except (TypeError, ValueError):
+                            pass
+                if len(ids) >= 5 and a not in out:
+                    out[a] = ids[:5]
+            why.append(f"rosters={len(data.get('rosters') or [])}")
+        # 3) API "core": roster de cada equipo en el partido
+        if len(out) < 2:
+            core = f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{gid}/competitions/{gid}/competitors"
+            comp = self._get(core) or {}
+            for item in comp.get("items", []):
+                ref = item.get("$ref")
+                c = self._get(ref) if ref else item
+                if not c:
+                    continue
+                tref = ((c.get("team") or {}).get("$ref") or "")
+                tid = tref.rstrip("/").split("/")[-1].split("?")[0]
+                a = next((x for x, t in self._teams.items() if t.get("id") and str(t.get("id")) == tid), None)
+                if not a and tref:
+                    a = abbr((self._get(tref) or {}).get("abbreviation")) or None
+                ros = self._get(((c.get("roster") or {}).get("$ref") or f"{core}/{tid}/roster")) or {}
+                ents = ros.get("entries") or ros.get("items") or []
+                ids = []
+                for e in ents:
+                    if e.get("starter"):
+                        try:
+                            ids.append(int(e.get("playerId") or ((e.get("athlete") or {}).get("$ref") or "").rstrip("/").split("/")[-1].split("?")[0]))
+                        except (TypeError, ValueError):
+                            pass
+                why.append(f"core {a or tid}: {len(ents)} jugadores, {len(ids)} titulares")
+                if a and len(ids) >= 5 and a not in out:
+                    out[a] = ids[:5]
+        log(f"   {gid} {'/'.join(teams)}: " + "; ".join(why))
+        return {k: v for k, v in out.items() if k in teams}
+
     # Líneas principales del partido (total, hándicap y ganador) que publica ESPN
     @staticmethod
     def _am(v):
@@ -965,7 +1027,64 @@ def build(src):
     return out
 
 
+LIVE_FILE = os.path.join(ROOT, "data", "titulares.json")
+
+
+def lineups_only():
+    """Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas.
+    Escribe data/titulares.json; la app lo mezcla con nba.json."""
+    with open(OUT_FILE, encoding="utf-8") as f:
+        base = json.load(f)
+    try:
+        with open(LIVE_FILE, encoding="utf-8") as f:
+            live = json.load(f)
+    except (OSError, ValueError):
+        live = {}
+    src = EspnSource()
+    src._teams = {a: {"id": t.get("id"), "name": t.get("name")} for a, t in base.get("teams", {}).items()}
+    now = datetime.now(timezone.utc)
+    games = [dict(g) for g in base.get("today", [])]
+    old = live.get("starters") or {}
+    starters = {gid: v for gid, v in old.items() if any(g.get("id") == gid for g in games)}
+    for g in games:
+        try:
+            t0 = datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        mins = (t0 - now).total_seconds() / 60
+        if not (-20 <= mins <= 75):
+            continue
+        if len(starters.get(g["id"], {})) == 2:
+            continue
+        try:
+            s = src.starters(g["id"], (g["home"], g["away"]))
+        except Exception as e:  # noqa: BLE001
+            log(f"   titulares {g['id']}: error {e.__class__.__name__}")
+            continue
+        if s:
+            starters[g["id"]] = {**starters.get(g["id"], {}), **s}
+    out = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "starters": starters,
+           "injuries": live.get("injuries"), "injUpdated": live.get("injUpdated"), "lines": live.get("lines") or {}}
+    try:
+        inj = src.injuries()
+        if inj:
+            out["injuries"], out["injUpdated"] = inj, out["updated"]
+    except Exception as e:  # noqa: BLE001
+        log(f"   lesiones: error {e.__class__.__name__}")
+    try:
+        src.game_lines(games)
+        out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}
+    except Exception as e:  # noqa: BLE001
+        log(f"   líneas: error {e.__class__.__name__}")
+    with open(LIVE_FILE, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    log(f"Listo: titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
+
+
 def main():
+    if "--lineups" in sys.argv:
+        lineups_only()
+        return
     demo = "--demo" in sys.argv
     src = DemoSource() if demo else (CdnSource() if "--nba" in sys.argv else EspnSource())
     data = build(src)

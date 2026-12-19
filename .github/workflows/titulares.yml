@@ -1,0 +1,36 @@
+# Revisión rápida en horario de partidos: titulares confirmados (~30 min antes de cada juego),
+# lesiones y líneas del casino. Escribe data/titulares.json (la app lo mezcla con nba.json).
+name: Titulares y lesiones
+
+on:
+  schedule:
+    - cron: "5-59/15 16-23 * * *"   # cada 15 min, 8 a.m.–4 p.m. hora del Pacífico (UTC)
+    - cron: "5-59/15 0-5 * * *"     # y de 4 p.m. a 10 p.m. del Pacífico
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: titulares
+  cancel-in-progress: false
+
+jobs:
+  titulares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python scripts/update_data.py --lineups
+      - name: Guardar
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/titulares.json
+          git diff --staged --quiet && exit 0
+          git commit -m "Titulares $(date -u +%H:%M)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

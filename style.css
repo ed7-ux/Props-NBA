@@ -499,3 +499,4 @@ button { cursor: pointer; }
 .gbook .wpb i.on { background: var(--def); }
 .gml { font-style: normal; font-size: 13px; font-weight: 600; color: var(--txt2); background: var(--card2); border-radius: 6px; padding: 2px 8px; margin-top: 4px; }
 .gbook .tile .s b { color: var(--good); }
+.tst { display: inline-block; margin-left: 6px; } .tst .inj { font-size: 11px; }
