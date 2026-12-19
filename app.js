@@ -1232,7 +1232,7 @@ ${tabs.replace(/^        /gm, "    ")}
               ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+            ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button><button class="tx sug" data-sug="${l.pl.id + l.sd.k}" data-o="${l.odds}">💡 Sugerir jugador</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
               <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>`}
             ${!lk && st.ia.swapOpen === l.pl.id + l.sd.k ? swapPanel(l.pl.id + l.sd.k, "Escribe el jugador que quieres poner") : ""}
           </div>`).join("")}
@@ -1317,12 +1317,34 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
     $("#iaMan").addEventListener("click", () => {
-      st.ia.manual = true; st.ia.view = null; st.ia.made = false; st.ia.mlegs = []; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
+      st.ia.manual = true; st.ia.view = null; st.ia.made = false; st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
       st.ia.total = ""; st.ia.savedSig = null; st.ia.swapOpen = "__add"; st.ia.swapK = "PTS";
       re();
       const t = box.querySelector("#iaEmpty"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
       const inp = $("#swpIn"); if (inp) inp.focus({ preventScroll: true });
     });
+    // Sugerir jugador: la selección más sólida de hoy con un momio parecido, que no esté ya en el boleto
+    box.querySelectorAll("[data-sug]").forEach((b) => b.addEventListener("click", () => {
+      const key = b.dataset.sug, o0 = parseFloat(b.dataset.o) || 1.3;
+      const i = st.ia.mlegs.findIndex((m) => m.pid + m.k === key);
+      if (i < 0) return;
+      const used = new Set(st.ia.mlegs.map((m) => m.pid));
+      const seen = (st.ia.sugSeen = st.ia.sugSeen || {})[i] || (st.ia.sugSeen[i] = []);
+      seen.push(key);
+      const opts = [];
+      iaCandidates().forEach((c) => {
+        if (used.has(c.pl.id) || seen.includes(c.pl.id + c.sd.k) || started(c.gm)) return;
+        const ok = c.ladder.filter((x) => x.odds >= o0 * 0.9);
+        const x = ok.length ? ok.reduce((p, q) => (q.p > p.p ? q : p)) : c.ladder.reduce((p, q) => (q.odds > p.odds ? q : p));
+        opts.push({ c, x, solid: x.p + 0.01 * ((x.l10 || 7) - 7) });
+      });
+      opts.sort((p, q) => q.solid - p.solid);
+      const s = opts[0];
+      if (!s) { b.textContent = "Sin más sugerencias"; b.disabled = true; return; }
+      st.ia.mlegs[i] = { pid: s.c.pl.id, k: s.c.sd.k, line: s.x.line };
+      st.ia.sugSeen[i].push(s.c.pl.id + s.c.sd.k);
+      re();
+    }));
     box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
       st.ia.mlegs = st.ia.mlegs.filter((m) => m.pid + m.k !== b.dataset.rm); re();
     }));

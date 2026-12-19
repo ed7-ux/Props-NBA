@@ -525,3 +525,4 @@ button { cursor: pointer; }
 .iaor { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 .tadd { margin: 10px 14px 4px; }
 .addbtn { display: block; width: calc(100% - 28px); min-height: 48px; border-radius: 12px; border: 2px dashed var(--line2); background: transparent; color: var(--txt); font-weight: 700; font-size: 15px; cursor: pointer; }
+.tx.sug { color: var(--warntxt); }
