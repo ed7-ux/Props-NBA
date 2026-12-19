@@ -1178,7 +1178,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
     let ticket = "";
     if (man && !best) {
-      ticket = `<section class="card" id="iaEmpty"><div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button><button class="linkbtn danger" id="manCancel">Cancelar todo</button></span></div><h2>Mi PropsIA ✨</h2>
+      ticket = `<section class="card" id="iaEmpty"><div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div><h2>Mi PropsIA ✨</h2>
         <p class="iaintro">Arma tu boleto con los jugadores que tú quieras. La app calcula la probabilidad de cada selección, la del boleto completo y el momio total.</p>
         ${swapPanel("__add", "Escribe el jugador de tu primera selección")}</section>`;
     } else if (!st.ia.made && !vt && !man) {
@@ -1214,7 +1214,7 @@ ${tabs.replace(/^        /gm, "    ")}
       ticket = `
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
-        ${man ? `<div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button><button class="linkbtn danger" id="manCancel">Cancelar todo</button></span></div>` : ""}
+        ${man ? `<div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
         <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi PropsIA ✨" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
@@ -1503,6 +1503,45 @@ ${tabs.replace(/^        /gm, "    ")}
     if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(st)));
     setupSearch();
     renderAll();
+    liveStarters();
+    setInterval(liveStarters, 4 * 60 * 1000);
+  }
+
+  // Titulares en vivo desde el celular/PC: se piden directo a ESPN cuando falta poco para cada partido
+  // (no depende de la revisión de GitHub, que a veces se retrasa)
+  let liveBusy = false;
+  async function liveStarters() {
+    if (liveBusy || !D || !D.today) return;
+    liveBusy = true;
+    const https = (u) => String(u || "").replace(/^http:/, "https:");
+    const get = async (u) => { const r = await fetch(https(u), { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); };
+    let changed = false;
+    try {
+      for (const g of D.today) {
+        const t0 = Date.parse(g.utc), mins = (t0 - Date.now()) / 60000;
+        if (!(mins <= 75 && mins >= -20) || !g.id) continue;
+        const have = D.starters[g.id] || {};
+        if (have[g.home] && have[g.away]) continue;
+        const base = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/${g.id}/competitions/${g.id}/competitors`;
+        try {
+          const list = await get(base);
+          for (const it of list.items || []) {
+            const c = it.$ref ? await get(it.$ref) : it;
+            const team = c.homeAway === "home" ? g.home : c.homeAway === "away" ? g.away : null;
+            if (!team || have[team]) continue;
+            const ros = await get((c.roster && c.roster.$ref) || `${base}/${c.id}/roster`);
+            const ids = (ros.entries || ros.items || []).filter((e) => e.starter).map((e) => +(e.playerId || String((e.athlete || {}).$ref || "").split("/").pop().split("?")[0])).filter(Boolean);
+            if (ids.length >= 5) { have[team] = ids.slice(0, 5); changed = true; }
+          }
+          if (Object.keys(have).length) D.starters[g.id] = have;
+        } catch (e) { /* ESPN no respondió: se queda lo de la revisión de GitHub */ }
+      }
+    } finally { liveBusy = false; }
+    if (changed) {
+      D.liveUpdated = new Date().toISOString();
+      const y = window.scrollY;
+      if (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName)) { renderAll(); window.scrollTo(0, y); }
+    }
   }
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
