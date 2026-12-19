@@ -358,16 +358,6 @@ def abbr(a):
     return ESPN_ABBR.get(a, a)
 
 
-def months(start, end):
-    """Rangos mensuales YYYYMMDD-YYYYMMDD entre dos fechas."""
-    cur = date(start.year, start.month, 1)
-    while cur <= end:
-        nxt = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
-        a, b = max(cur, start), min(nxt - timedelta(days=1), end)
-        yield f"{a:%Y%m%d}-{b:%Y%m%d}"
-        cur = nxt
-
-
 class EspnSource(CdnSource):
     def __init__(self):
         try:
@@ -389,19 +379,28 @@ class EspnSource(CdnSource):
         y = int(season[:4])
         start, end = date(y, 10, 1), min(date(y + 1, 6, 30), et_today() + timedelta(days=3))
         out = {}
-        for rng in months(start, end):
-            data = self._get(f"{ESPN}/scoreboard?dates={rng}&limit=1000") or {}
-            for e in data.get("events", []):
-                if (e.get("season") or {}).get("type") not in (2, "2"):
-                    continue  # solo temporada regular
-                out[str(e["id"])] = e
-                for c in e["competitions"][0]["competitors"]:
-                    t = c.get("team") or {}
-                    a = abbr(t.get("abbreviation"))
-                    if a and a not in self._teams:
-                        self._teams[a] = {"id": t.get("id"), "abbr": a,
-                                          "name": t.get("displayName") or a,
-                                          "short": t.get("name") or t.get("shortDisplayName") or a}
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+
+        def day_events(d):
+            try:
+                return (self._get(f"{ESPN}/scoreboard?dates={d:%Y%m%d}") or {}).get("events", [])
+            except Exception as ex:  # noqa: BLE001
+                log(f"   no se pudo leer el calendario del {d}: {ex.__class__.__name__}")
+                return []
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(self.WORKERS) as ex:
+            for evs in ex.map(day_events, days):
+                for e in evs:
+                    if (e.get("season") or {}).get("type") not in (2, "2"):
+                        continue  # solo temporada regular
+                    out[str(e["id"])] = e
+                    for c in e["competitions"][0]["competitors"]:
+                        t = c.get("team") or {}
+                        a = abbr(t.get("abbreviation"))
+                        if a and a not in self._teams:
+                            self._teams[a] = {"id": t.get("id"), "abbr": a,
+                                              "name": t.get("displayName") or a,
+                                              "short": t.get("name") or t.get("shortDisplayName") or a}
         self._events[season] = out
         return out
 
@@ -464,6 +463,9 @@ class EspnSource(CdnSource):
         if season in self._box:
             return self._box[season]
         cache = self._load_cache(season)
+        if season != self.season_now and len(cache["games"]) >= 1200:
+            self._box[season] = cache   # temporada pasada ya completa en caché
+            return cache
         events = self._list_events(season)
         ids = [i for i, e in events.items() if self._done(e)]
         self._download(season, ids, cache, f"temporada {season}")
