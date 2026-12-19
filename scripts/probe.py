@@ -1,18 +1,17 @@
-import requests, json
+import requests, json, collections
 H={"User-Agent":"Mozilla/5.0"}
 sb=requests.get("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",headers=H,timeout=20).json()
-evs=[e for e in sb.get("events",[]) if e["status"]["type"]["state"]=="pre"] or sb.get("events",[])
-e=evs[0]; eid=e["id"]; print("PROBE event",eid,e["name"])
-comp=e["competitions"][0]; print("PROBE scoreboard odds", json.dumps(comp.get("odds",[])[:1])[:600])
-base=f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{eid}/competitions/{eid}/odds"
-r=requests.get(base,headers=H,timeout=20); print("PROBE odds",r.status_code)
-try:
-    j=r.json(); items=j.get("items",[]); print("PROBE providers",[ (i.get("provider",{}).get("id"),i.get("provider",{}).get("name")) for i in items])
-    for it in items[:3]:
-        pid=it.get("provider",{}).get("id")
-        u=f"{base}/{pid}/propBets?limit=1000"
-        rr=requests.get(u,headers=H,timeout=20); print("PROBE propBets",pid,rr.status_code,len(rr.content))
-        if rr.ok:
-            jj=rr.json(); its=jj.get("items",[]); print("PROBE count",jj.get("count"),len(its))
-            for x in its[:3]: print("PROBE item",json.dumps(x)[:700])
-except Exception as ex: print("PROBE err",repr(ex))
+e=[e for e in sb["events"] if e["status"]["type"]["state"]=="pre"][0]; eid=e["id"]
+base=f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{eid}/competitions/{eid}/odds/100/propBets"
+items=[]; page=1
+while True:
+    j=requests.get(f"{base}?limit=1000&page={page}",headers=H,timeout=30).json(); items+=j.get("items",[])
+    if page>=j.get("pageCount",1): break
+    page+=1
+print("PROBE total",len(items))
+print("PROBE types",collections.Counter(i["type"]["name"] for i in items).most_common(40))
+x=items[0]; x2={k:v for k,v in x.items() if k not in ("competition","provider")}; print("PROBE full",json.dumps(x2)[:2500])
+# un jugador, un tipo: ver todas las entradas
+aid=items[0]["athlete"]["$ref"]
+same=[i for i in items if i["athlete"]["$ref"]==aid and i["type"]["name"]=="Total Points"]
+for i in same[:12]: print("PROBE same",json.dumps({k:i[k] for k in i if k not in ("competition","provider","athlete","type")})[:400])
