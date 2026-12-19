@@ -576,6 +576,68 @@ class EspnSource(CdnSource):
                     out.setdefault(ath, {}).setdefault(k, {})["main"] = [line, over, under]
         return out, book
 
+    # Líneas principales del partido (total, hándicap y ganador) que publica ESPN
+    @staticmethod
+    def _am(v):
+        """Momio americano (o texto) a decimal."""
+        try:
+            x = float(str(v).replace("+", "").strip())
+        except (TypeError, ValueError):
+            return None
+        if abs(x) < 100:
+            return None
+        return round(1 + x / 100, 3) if x > 0 else round(1 + 100 / abs(x), 3)
+
+    @staticmethod
+    def _num(v):
+        try:
+            return float(str(v).lower().replace("o", "").replace("u", "").replace("+", "").strip())
+        except (TypeError, ValueError):
+            return None
+
+    def game_lines(self, games):
+        core = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{0}/competitions/{0}/odds"
+        n = 0
+        for g in games:
+            gid = g.get("id")
+            if not gid:
+                continue
+            try:
+                items = (self._get(core.format(gid)) or {}).get("items", [])
+            except Exception:  # noqa: BLE001
+                continue
+            if not items:
+                continue
+            pv = items[0]
+            ho, ao = pv.get("homeTeamOdds") or {}, pv.get("awayTeamOdds") or {}
+            if n == 0:
+                log("   ejemplo de líneas: " + json.dumps({k: pv.get(k) for k in ("details", "overUnder", "spread", "overOdds", "underOdds")})
+                    + " home=" + json.dumps({k: ho.get(k) for k in ("favorite", "moneyLine", "spreadOdds", "current")})[:700])
+            cur = pv.get("current") or {}
+            hc, ac = ho.get("current") or {}, ao.get("current") or {}
+            pick = lambda *xs: next((x for x in xs if x is not None), None)  # noqa: E731
+            total = pick(self._num(pv.get("overUnder")), self._num((cur.get("total") or {}).get("american")))
+            over = pick(self._am(pv.get("overOdds")), self._am((cur.get("over") or {}).get("american")))
+            under = pick(self._am(pv.get("underOdds")), self._am((cur.get("under") or {}).get("american")))
+            hs = self._num((hc.get("pointSpread") or {}).get("american"))
+            if hs is None and pv.get("details"):
+                parts = str(pv["details"]).split()
+                if len(parts) == 2 and self._num(parts[1]) is not None:
+                    v = self._num(parts[1])
+                    hs = v if abbr(parts[0]) == g.get("home") else -v
+            if hs is None and pv.get("spread") is not None:
+                hs = self._num(pv.get("spread"))
+            line = {"book": (pv.get("provider") or {}).get("name"),
+                    "total": total, "over": over, "under": under, "spreadHome": hs,
+                    "spreadHomeOdds": pick(self._am(ho.get("spreadOdds")), self._am((hc.get("spread") or {}).get("american"))),
+                    "spreadAwayOdds": pick(self._am(ao.get("spreadOdds")), self._am((ac.get("spread") or {}).get("american"))),
+                    "mlHome": pick(self._am(ho.get("moneyLine")), self._am((hc.get("moneyLine") or {}).get("american"))),
+                    "mlAway": pick(self._am(ao.get("moneyLine")), self._am((ac.get("moneyLine") or {}).get("american")))}
+            if any(line[k] is not None for k in ("total", "spreadHome", "mlHome")):
+                g["lines"] = line
+                n += 1
+        return n
+
     def today_games(self):
         """La próxima jornada que aún no termina (hoy o mañana)."""
         for k in range(3):
@@ -798,6 +860,11 @@ def build(src):
             log(f"   momios de {len(odds)} jugadores ({book or '—'})")
         except Exception as e:  # noqa: BLE001
             log(f"   no se pudieron leer los momios ({e.__class__.__name__})")
+    if hasattr(src, "game_lines"):
+        try:
+            log(f"   líneas del partido en {src.game_lines(today_games)} partidos")
+        except Exception as e:  # noqa: BLE001
+            log(f"   no se pudieron leer las líneas del partido ({e.__class__.__name__})")
     injuries = []
     if hasattr(src, "injuries"):
         try:
