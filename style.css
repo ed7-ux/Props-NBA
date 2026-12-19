@@ -500,3 +500,10 @@ button { cursor: pointer; }
 .gml { font-style: normal; font-size: 13px; font-weight: 600; color: var(--txt2); background: var(--card2); border-radius: 6px; padding: 2px 8px; margin-top: 4px; }
 .gbook .tile .s b { color: var(--good); }
 .tst { display: inline-block; margin-left: 6px; } .tst .inj { font-size: 11px; }
+.tview { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; background: var(--defbg); color: var(--deftxt); font-size: 14px; font-weight: 600; border-radius: 14px 14px 0 0; }
+.tview .linkbtn { width: auto; padding: 6px 12px; min-height: 0; color: var(--txt); border: 1px solid var(--line2); background: var(--card); }
+.tres { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; border-radius: 8px; padding: 3px 8px; background: var(--bg); }
+.tres.win { color: #22c55e; } .tres.loss { color: #ef4444; } .tres.void { color: var(--muted); }
+.bact { display: flex; gap: 16px; align-items: center; margin-top: 6px; }
+.bopen { background: var(--card2); color: var(--txt); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 14px; cursor: pointer; min-height: 40px; }
+.bact .bdel { padding: 0; }

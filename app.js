@@ -1099,10 +1099,23 @@ ${tabs.replace(/^        /gm, "    ")}
       ${res.map(({ t, r }) => `<div class="bol ${r.s}">
         <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
         <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
-        <button class="bdel" data-bdel="${t.id}">Borrar</button>
+        <div class="bact"><button class="bopen" data-bopen="${t.id}">Abrir boleto</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
       </div>`).join("")}
       <div class="note">Los boletos se guardan solo en este celular o PC (en este navegador). Cada persona que abre la página ve únicamente los suyos. Si borras los datos del navegador, se pierden. Si un jugador no juega, la selección queda anulada, como en la mayoría de las casas.</div>
     </section>`;
+  }
+
+  // Abrir un boleto guardado para revisarlo con los datos de ahora
+  function savedBest(t) {
+    const pick = t.legs.map((l) => {
+      const pl = byId.get(l.pid), sd = STATS.find((s) => s.k === l.k);
+      if (!pl || !sd) return null;
+      const home = l.team === l.home, opp = home ? l.away : l.home;
+      const m = model(pl, sd, opp, home, l.line);
+      return { pl, sd, line: l.line, p: m.pOver, proj: m.proj, odds: l.odds || estOdds(m.pOver), real: false,
+        team: l.team, gm: { home: l.home, away: l.away, utc: l.utc }, opp, home, res: legResult(l) };
+    }).filter(Boolean);
+    return pick.length ? { n: pick.length, pick, odds: 0, prob: 0, saved: t } : null;
   }
 
   function renderIA() {
@@ -1111,12 +1124,14 @@ ${tabs.replace(/^        /gm, "    ")}
     if (!today.length) { box.innerHTML = `<div class="card">PropsIA usa los partidos de hoy y en este momento no hay partidos próximos.</div>`; return; }
     const sel = st.ia.games || today.map((_, i) => i);
     const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
-    const best = st.ia.made ? iaBuild() : null;
+    const vt = st.ia.view ? loadB().find((t) => t.id === st.ia.view) : null;
+    if (st.ia.view && !vt) st.ia.view = null;
+    const best = vt ? savedBest(vt) : st.ia.made ? iaBuild() : null;
     const maxProbTxt = (T) => Math.round(Math.pow(1 / (1 + (Math.sqrt(T) - 1) / PAY), 2) * 100); // mejor caso: 2 selecciones
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
 
     let ticket = "";
-    if (!st.ia.made) {
+    if (!st.ia.made && !vt) {
       ticket = "";
     } else if (best) {
       // líneas que cambiaste por la de tu casa: se recalcula la probabilidad de esa selección
@@ -1142,9 +1157,11 @@ ${tabs.replace(/^        /gm, "    ")}
       const totalOdds = userTotal || productOdds;
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
       const sig = best.pick.map((l) => l.pl.id + l.sd.k + l.line).join("|") + "@" + fmtDec(totalOdds);
+      if (st.ia.savedSig === "open") st.ia.savedSig = sig;
       ticket = `
       <section class="ticket">
-        <div class="thead"><span>PropsIA ✨ · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
+        ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
+        <div class="thead"><span>${vt ? "Boleto guardado" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
@@ -1157,10 +1174,11 @@ ${tabs.replace(/^        /gm, "    ")}
               <small>${l.sd.label} · pasó la línea en sus últimos partidos:</small>
               <span class="tpass">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}">${h}/${gs.length}</span>`; }).join("")}</span>
               <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
-              <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
+              <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span>
+              ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            <button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>
+            ${vt ? "" : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
           </div>`).join("")}
         </div>`).join("")}
         ${(() => {
@@ -1193,7 +1211,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
           <input id="iaTotal" inputmode="decimal" placeholder="${fmtDec(productOdds)}" value="${esc(st.ia.total || "")}"></div>
         <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
-        <button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>
+        ${vt ? `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Cambios guardados" : "Guardar cambios del boleto"}</button>` : `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>`}
       </section>`;
       st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString() })) };
     } else {
@@ -1240,6 +1258,7 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
     }));
     $("#iaGen").addEventListener("click", () => {
+      st.ia.view = null; st.ia.lines = {}; st.ia.odds = {};
       if (st.ia.made) st.ia.seed += 1; else st.ia.made = true;
       st.ia.total = "";
       re();
@@ -1254,10 +1273,22 @@ ${tabs.replace(/^        /gm, "    ")}
     if (sv) sv.addEventListener("click", () => {
       const c = st.ia.cur; if (!c) return;
       const list = loadB();
-      list.unshift({ id: Date.now().toString(36), saved: new Date().toISOString(), total: c.total, legs: c.legs });
+      const old = vt && list.find((t) => t.id === vt.id);
+      if (old) { old.total = c.total; old.legs = c.legs; }
+      else list.unshift({ id: Date.now().toString(36), saved: new Date().toISOString(), total: c.total, legs: c.legs });
       if (!saveB(list)) { alert("No se pudo guardar en este navegador."); return; }
       st.ia.savedSig = c.sig; re();
     });
+    box.querySelectorAll("[data-bopen]").forEach((b) => b.addEventListener("click", () => {
+      const t = loadB().find((x) => x.id === b.dataset.bopen); if (!t) return;
+      st.ia.view = t.id; st.ia.lines = {}; st.ia.odds = {}; st.ia.savedSig = "open";
+      const prod = t.legs.reduce((x, l) => x * (l.odds || 1), 1);
+      st.ia.total = Math.abs(prod - t.total) > 0.005 ? fmtDec(t.total) : "";
+      re();
+      const tk = box.querySelector(".ticket"); if (tk) tk.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    const cl = $("#iaClose");
+    if (cl) cl.addEventListener("click", () => { st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.total = ""; re(); });
     box.querySelectorAll("[data-bdel]").forEach((b) => b.addEventListener("click", () => {
       if (!confirm("¿Borrar este boleto?")) return;
       saveB(loadB().filter((t) => t.id !== b.dataset.bdel)); re();
