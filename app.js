@@ -996,6 +996,50 @@ ${tabs.replace(/^        /gm, "    ")}
     return best;
   }
 
+  // ---------- Mis boletos (se guardan en este navegador) ----------
+  const BKEY = "propsnba_boletos";
+  const loadB = () => { try { return JSON.parse(localStorage.getItem(BKEY) || "[]") || []; } catch (e) { return []; } };
+  const saveB = (list) => { try { localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 60))); return true; } catch (e) { return false; } };
+  const ymdET = (iso) => { const t = new Date(new Date(iso).getTime() - 5 * 36e5); return t.getUTCFullYear() * 10000 + (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); };
+  const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;
+  // Resultado de una selección: win | loss | void | pend
+  function legResult(l) {
+    const p = byId.get(l.pid), sd = STATS.find((s) => s.k === l.k);
+    if (!sd) return { s: "pend" };
+    const opp = l.team === l.home ? l.away : l.home;
+    const day = ymdET(l.utc);
+    const g = p && p.g.find((x) => x[1] === opp && ymdNear(x[0], day));
+    if (g && g[3] > 0) { const v = val(g, sd); return { s: v > l.line ? "win" : "loss", v }; }
+    // ¿El partido ya terminó? (algún compañero tiene ese partido en sus datos)
+    const done = (byTeam.get(l.team) || []).some((x) => x.g.some((y) => y[1] === opp && ymdNear(y[0], day)));
+    if (done || (g && g[3] === 0)) return { s: "void" };
+    return { s: "pend" };
+  }
+  function ticketResult(t) {
+    const rs = t.legs.map(legResult);
+    const s = rs.some((r) => r.s === "loss") ? "loss" : rs.some((r) => r.s === "pend") ? "pend" : rs.every((r) => r.s === "void") ? "void" : "win";
+    return { s, rs };
+  }
+  function boletosHTML() {
+    const list = loadB();
+    if (!list.length) return "";
+    const res = list.map((t) => ({ t, r: ticketResult(t) }));
+    const cnt = (s) => res.filter((x) => x.r.s === s).length;
+    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" };
+    const LEG = { win: "✓", loss: "✕", pend: "•", void: "–" };
+    const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
+    return `<section class="card" id="misBoletos">
+      <div class="bhead"><h2>Mis boletos</h2><span>Se revisan solos cuando terminan los partidos · actualizado ${agoTxt(D.updated)}</span></div>
+      <div class="bsum"><div class="win"><b>${cnt("win")}</b>Ganados</div><div class="loss"><b>${cnt("loss")}</b>Perdidos</div><div class="pend"><b>${cnt("pend")}</b>Pendientes</div></div>
+      ${res.map(({ t, r }) => `<div class="bol ${r.s}">
+        <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
+        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
+        <button class="bdel" data-bdel="${t.id}">Borrar</button>
+      </div>`).join("")}
+      <div class="note">Los boletos se guardan solo en este celular o PC (en este navegador). Cada persona que abre la página ve únicamente los suyos. Si borras los datos del navegador, se pierden. Si un jugador no juega, la selección queda anulada, como en la mayoría de las casas.</div>
+    </section>`;
+  }
+
   function renderIA() {
     const box = $("#gview");
     const today = D.today || [];
@@ -1032,6 +1076,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const userTotal = parseOdds(st.ia.total);
       const totalOdds = userTotal || productOdds;
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
+      const sig = best.pick.map((l) => l.pl.id + l.sd.k + l.line).join("|") + "@" + fmtDec(totalOdds);
       ticket = `
       <section class="ticket">
         <div class="thead"><span>PropsIA ✨ · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
@@ -1081,7 +1126,9 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
           <input id="iaTotal" inputmode="decimal" placeholder="${fmtDec(productOdds)}" value="${esc(st.ia.total || "")}"></div>
         <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
+        <button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>
       </section>`;
+      st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString() })) };
     } else {
       ticket = `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
@@ -1102,6 +1149,7 @@ ${tabs.replace(/^        /gm, "    ")}
       ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) quitadas</button>` : ""}
     </section>
     ${ticket}
+    ${boletosHTML()}
     <section class="card">
       <h2>¿Cómo se calcula?</h2>
       <ul class="why">
@@ -1134,6 +1182,18 @@ ${tabs.replace(/^        /gm, "    ")}
     box.querySelectorAll("[data-line]").forEach((inp) => inp.addEventListener("change", () => { st.ia.lines[inp.dataset.line] = inp.value; re(); }));
     box.querySelectorAll("[data-lstep]").forEach((b) => b.addEventListener("click", () => {
       st.ia.lines[b.dataset.lstep] = String(Math.max(0.5, parseFloat(b.dataset.cur) + +b.dataset.d)); re();
+    }));
+    const sv = $("#iaSave");
+    if (sv) sv.addEventListener("click", () => {
+      const c = st.ia.cur; if (!c) return;
+      const list = loadB();
+      list.unshift({ id: Date.now().toString(36), saved: new Date().toISOString(), total: c.total, legs: c.legs });
+      if (!saveB(list)) { alert("No se pudo guardar en este navegador."); return; }
+      st.ia.savedSig = c.sig; re();
+    });
+    box.querySelectorAll("[data-bdel]").forEach((b) => b.addEventListener("click", () => {
+      if (!confirm("¿Borrar este boleto?")) return;
+      saveB(loadB().filter((t) => t.id !== b.dataset.bdel)); re();
     }));
     const tt = $("#iaTotal"); if (tt) tt.addEventListener("change", () => { st.ia.total = tt.value; re(); });
     box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));

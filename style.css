@@ -459,3 +459,27 @@ button { cursor: pointer; }
   .ball .c { width: 50px; height: 50px; font-size: 18px; }
   .card h2 { font-size: 18px; }
 }
+
+/* Mis boletos */
+.iabtn.save { margin: 4px 14px 16px; width: calc(100% - 28px); }
+.iabtn.save:disabled { opacity: 1; background: var(--card); color: var(--good, #22c55e); border: 2px solid currentColor; }
+.bhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.bhead span { color: var(--muted); font-size: 13px; }
+.bsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.bsum div { background: var(--bg); border-radius: 12px; padding: 10px; text-align: center; font-size: 13px; color: var(--muted); }
+.bsum b { display: block; font-family: var(--display); font-size: 24px; color: var(--text); }
+.bsum .win b { color: #22c55e; } .bsum .loss b { color: #ef4444; }
+.bol { border: 1px solid var(--line, rgba(255,255,255,.1)); border-left: 4px solid var(--muted); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+.bol.win { border-left-color: #22c55e; } .bol.loss { border-left-color: #ef4444; } .bol.pend { border-left-color: #f5b301; }
+.bt { display: flex; align-items: center; gap: 10px; }
+.bt b { margin-left: auto; font-family: var(--display); font-size: 18px; }
+.bst { font-weight: 700; font-size: 13px; padding: 3px 8px; border-radius: 99px; background: var(--bg); }
+.bol.win .bst { color: #22c55e; } .bol.loss .bst { color: #ef4444; } .bol.pend .bst { color: #f5b301; }
+.bd { color: var(--muted); font-size: 13px; }
+.bol ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.bol li { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+.bol li i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--bg); flex: none; }
+.bol li.win i { background: #22c55e; color: #fff; } .bol li.loss i { background: #ef4444; color: #fff; }
+.bol li span { flex: 1; min-width: 0; }
+.bol li em { font-style: normal; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.bdel { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 6px 0 0; text-decoration: underline; cursor: pointer; }
