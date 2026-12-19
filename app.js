@@ -401,7 +401,7 @@
         </div>
       </div>
       <div class="tiles">
-        <div class="tile"><span class="k">Probabilidad de verde</span><span class="v">${Math.round(pp * 100)}<small>/100</small></span><span class="s">según sus estadísticas</span></div>
+        <div class="tile"><span class="k">Probabilidad de acierto</span><span class="v">${Math.round(pp * 100)}<small>/100</small></span><span class="s">calculada con sus estadísticas</span></div>
         <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
         ${oddsTile}
       </div>
@@ -763,7 +763,7 @@
 
     <section class="card">
       <h2>¿Quién gana y por cuánto?</h2>
-      <div class="note">En verde, el rango donde cae el pronóstico. Los partidos de la NBA varían mucho: hasta los extremos tienen buena probabilidad.</div>
+      <div class="note">Resaltado: el rango donde cae el pronóstico. Los partidos de la NBA varían mucho: hasta los extremos tienen buena probabilidad.</div>
       <ul class="bars">${mb.map((b) => `<li class="${b.mid ? "top" : ""}"><span><b>${esc(b.t)}</b> ${b.l}</span><div><i style="width:${(b.p / maxMb) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
       <div class="sub">Marcadores exactos más probables</div>
       <ul class="exact">${ex.map((e) => `<li><span>${esc(A)} <b>${e.b}</b> – <b>${e.a}</b> ${esc(H)}</span><small>${(e.p * 100).toFixed(2)} %</small></li>`).join("")}</ul>
@@ -978,9 +978,9 @@
           const sorted = best.pick.slice().sort((x, y) => x.p - y.p);
           const weakest = sorted[0], strongest = sorted[sorted.length - 1];
           return `<div class="green ${lv}">
-            <div class="gl"><span>Probabilidad de verde</span><b>${pct}<small>/100</small></b></div>
+            <div class="gl"><span>Probabilidad de acierto del boleto</span><b>${pct}<small>/100</small></b></div>
             <div class="gbar"><i style="width:${pct}%"></i></div>
-            <p>De cada 100 boletos como este, unos <b>${pct}</b> salen verdes según las estadísticas de los jugadores.</p>
+            <p>Según las estadísticas, un boleto así se acierta unas <b>${pct} de cada 100</b> veces.</p>
           </div>
           <div class="tfoot two">
             <div><span>Momio total ${typed ? "" : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
@@ -988,10 +988,10 @@
           </div>
           <ul class="tips">
             <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> más de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}/100).</span></li>
-            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}/100). Bájale la línea o cámbiala para subir el verde.</span></li>` : ""}
+            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}/100). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
           </ul>`;
         })()}
-        <div class="note">Puedes cambiar la línea de cada selección por la de tu casa (− / +) y escribir su momio en el cuadrito para ver el momio total real.</div>
+        <div class="note">Ajusta cada línea a la que ofrece tu casa con − / + y escribe su momio en el recuadro para ver el momio total exacto.</div>
       </section>`;
     } else {
       ticket = `<div class="card">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
@@ -1016,10 +1016,10 @@
     <section class="card">
       <h2>¿Cómo se calcula?</h2>
       <ul class="why">
-        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección tiene su probabilidad de 1 a 100, sacada de sus últimos partidos, el rival, si juega de local o visitante, sus minutos y las lesiones.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>La probabilidad de verde del boleto es la <b>multiplicación</b> de todas: 3 selecciones de 80/100 dan 51/100.</span></li>
-        <li><span class="ic y" aria-hidden="true">✓</span><span>Para subir el verde: <b>menos selecciones</b> o <b>líneas más bajas</b>. Para subir el momio: más selecciones o líneas más altas.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están revisadas con ~65,000 líneas de esta temporada: cuando dice 85/100, salió verde ~86 de cada 100 veces.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección tiene su probabilidad de acierto (de 1 a 100), calculada con sus últimos partidos, el rival, si juega de local o visitante, sus minutos y las lesiones.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>La probabilidad del boleto completo es la <b>multiplicación</b> de todas. Por ejemplo, 3 selecciones de 80/100 dan 51/100.</span></li>
+        <li><span class="ic y" aria-hidden="true">✓</span><span>Para una probabilidad más alta, usa <b>menos selecciones</b> o <b>líneas más bajas</b>. Para un momio más alto, agrega selecciones o sube las líneas.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están revisadas con ~65,000 líneas de esta temporada: cuando marca 85/100, se acertó unas 86 de cada 100 veces.</span></li>
       </ul>
     </section>`;
 
