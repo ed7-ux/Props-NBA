@@ -403,6 +403,16 @@ button { cursor: pointer; }
 .tips li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
 .tips .ic { width: 24px; height: 24px; font-size: 12px; }
 
+.cmp { background: var(--bg); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.cmpt { font-weight: 700; font-size: 15px; }
+.cmpr { display: grid; grid-template-columns: 112px minmax(0, 1fr) 64px; align-items: center; gap: 10px; font-size: 14px; }
+.cmpr span { color: var(--txt2); }
+.cmpr div { height: 12px; background: var(--card2); border-radius: 999px; overflow: hidden; }
+.cmpr i { display: block; height: 100%; border-radius: 999px; }
+.cmpr i.cs { background: var(--good); }
+.cmpr i.bk { background: var(--def); }
+.cmpr b { text-align: right; font-family: var(--display); font-size: 17px; }
+
 /* ---------- Celular ---------- */
 @media (max-width: 899px) {
   .layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }

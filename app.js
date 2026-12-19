@@ -326,6 +326,14 @@
             <button id="lineUp" aria-label="Subir la línea 1">+</button>
           </div>
           <div class="hint" id="lineHint"></div>
+          <details class="odds" id="odds"${st.oddsOpen || st.oOver || st.oUnder ? " open" : ""}>
+            <summary>Momios <span>(opcional)</span></summary>
+            <div class="fields">
+              <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="ej. 1.87" value="${esc(st.oOver)}"></div>
+              <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="ej. -115" value="${esc(st.oUnder)}"></div>
+            </div>
+            <div class="hint" style="padding-bottom:12px">Decimal (1.87) o americano (-115).</div>
+          </details>
         </section>
         <div id="res" style="display:flex;flex-direction:column;gap:20px"></div>`}
       </main>
@@ -355,6 +363,9 @@
     $("#lineUp").addEventListener("click", () => bump(1));
     view.querySelectorAll("[data-stat]").forEach((b) => b.addEventListener("click", () => { st.stat = b.dataset.stat; st.line = suggestLine(); st.lineAuto = true; renderAll(); }));
     $("#line").addEventListener("input", (e) => { st.line = e.target.value; st.lineAuto = false; renderResult(); });
+    $("#odds").addEventListener("toggle", (e) => { st.oddsOpen = e.target.open; });
+    $("#oOver").addEventListener("input", (e) => { st.oOver = e.target.value; renderResult(); });
+    $("#oUnder").addEventListener("input", (e) => { st.oUnder = e.target.value; renderResult(); });
 
     renderResult();
   }
@@ -384,6 +395,14 @@
       ? `Sin ventaja clara. Si apuestas, mejor <b>${sideTxt} de ${r1(line)} ${sd.unit}</b>`
       : `Apuesta a <b>${sideTxt} de ${r1(line)} ${sd.unit}</b>`;
 
+    // Probabilidad que marca el momio de la casa (si das los dos, se le quita el margen)
+    const dO = parseOdds(st.oOver), dU = parseOdds(st.oUnder);
+    let book = null;
+    if (dO && dU) {
+      const io = 1 / dO, iu = 1 / dU;
+      book = { p: (over ? io : iu) / (io + iu), noVig: true };
+    } else if (over ? dO : dU) book = { p: 1 / (over ? dO : dU), noVig: false };
+    else if (dO || dU) book = { other: true };
     const l10 = m.G.slice(-10);
     const side10 = l10.filter((g) => (over ? val(g, sd) > line : val(g, sd) < line)).length;
     const oddsTile = `<div class="tile"><span class="k">Últimos ${l10.length} partidos</span><span class="v">${side10} de ${l10.length}</span><span class="s">${over ? "pasó" : "quedó debajo de"} la línea</span></div>`;
@@ -405,6 +424,12 @@
         <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
         ${oddsTile}
       </div>
+      ${book && book.p ? `<div class="cmp">
+        <div class="cmpt">Probabilidad de ${sideTxt} de ${r1(line)}</div>
+        <div class="cmpr"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(pp * 100)}%"></i></div><b>${Math.round(pp * 100)}/100</b></div>
+        <div class="cmpr"><span>Según el momio</span><div><i class="bk" style="width:${Math.round(book.p * 100)}%"></i></div><b>${Math.round(book.p * 100)}/100</b></div>
+        <div class="note">${book.noVig ? "Calculada con los dos momios, sin el margen de la casa." : "Calculada con tu momio; incluye el margen de la casa. Escribe también el del otro lado para quitarlo."}</div>
+      </div>` : book && book.other ? `<div class="note">Escribe el momio de ${sideTxt} para ver la probabilidad según la casa.</div>` : ""}
       ${(() => { const i = injOf(p.id); if (!i) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
         const ii = injInfo(i); return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${i.part ? ` (${esc(partEs(i.part))})` : ""} en el reporte de lesiones.</div>`; })()}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
