@@ -1095,7 +1095,7 @@ ${tabs.replace(/^        /gm, "    ")}
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span></div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            <button class="tx" data-ex="${l.pl.id + l.sd.k}">✕ No está en mi casa · cambiar</button>
+            <button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>
           </div>`).join("")}
         </div>`).join("")}
         ${(() => {
@@ -1148,7 +1148,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="sub">Partidos</div>
       <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
       <button class="iabtn" id="iaGen">${st.ia.made ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
-      ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) quitadas</button>` : ""}
+      ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) cambiada(s)</button>` : ""}
     </section>
     ${ticket}
     ${boletosHTML()}
