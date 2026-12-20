@@ -959,8 +959,10 @@ ${tabs.replace(/^        /gm, "    ")}
       if (rm + S !== 0) {
         const homeCov = m + S > 0, pc = 1 - Phi((-S - m) / p.sdM);
         const side = homeCov ? h.home : h.away, line = homeCov ? S : -S;
-        const lineTxt = line < 0 ? `gana por ${Math.ceil(-line)} o más` : `no pierde por ${Math.ceil(line)} o más`;
-        out.push({ k: "H", t: "Hándicap", said: `${nm(side)} ${lineTxt}`, real: `${nm(rm > 0 ? h.home : h.away)} ganó por ${Math.abs(rm)}`,
+        const fav = S <= 0 ? h.home : h.away, favLine = Math.abs(S), em = Math.abs(m), emW = m > 0 ? h.home : h.away;
+        const lineTxt = `${nm(side)} ${line > 0 ? "+" : "−"}${r1(Math.abs(line))}`;
+        const why = side === fav ? `esperaba que ${nm(fav)} ganara por ${r1(em)}, más que ${r1(favLine)}` : `esperaba que ${nm(emW)} ${emW === fav ? `ganara solo por ${r1(em)}, menos que ${r1(favLine)}` : `ganara por ${r1(em)}`}`;
+        out.push({ k: "H", t: "Hándicap", said: `${lineTxt} (${why})`, real: `${nm(rm > 0 ? h.home : h.away)} ganó por ${Math.abs(rm)}`,
           ok: homeCov === rm + S > 0, conf: homeCov ? pc : 1 - pc });
       }
     }
