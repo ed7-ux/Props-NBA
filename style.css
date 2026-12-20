@@ -617,3 +617,15 @@ button { cursor: pointer; }
 .hwmm > div { background: var(--bg); border-radius: 14px; padding: 12px; text-align: center; }
 .hwmm small { display: block; font-size: 13px; color: var(--muted); }
 .hwmm b { font-family: var(--display); font-size: 26px; } .hwmm b.on { color: var(--good); }
+.aihead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.aihead h2 { margin: 0; } .aihead span { font-size: 13px; color: var(--muted); }
+.hwin .seg { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); width: 100%; box-sizing: border-box; }
+.hwin .seg button { padding: 0 4px; font-size: 13px; min-height: 40px; }
+.hwsc span.win { color: var(--good); }
+.aitab { display: flex; flex-direction: column; background: var(--bg); border-radius: 14px; padding: 4px 12px; }
+.air { display: grid; grid-template-columns: minmax(0,1fr) auto 40px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.air:first-child { border-top: 0; }
+.air > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.air b { font-size: 14px; } .air small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.air > span { font-family: var(--display); font-weight: 700; font-size: 16px; white-space: nowrap; }
+.air em { font-style: normal; font-size: 12px; color: var(--muted); text-align: right; }

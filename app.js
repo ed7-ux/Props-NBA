@@ -36,7 +36,7 @@
     oddsAuto: true,
     tab: "player",
     ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS", manual: false, mlegs: [] },
-    hTab: "G", hSel: null,
+    hTab: "G", hSel: null, aiN: 10,
     tLine: "",
     showAll: false,
     n: 10,
@@ -851,12 +851,36 @@ ${tabs.replace(/^        /gm, "    ")}
     const ic = { y: "✓", n: "!", i: "i" };
     const T = D.gm.test || {};
 
-    // ¿Cómo puede terminar? Mezcla estadísticas + líneas del casino cuando existen
+    // AnálisisIA: ataque/defensa + últimos N partidos + contra los demás + H2H (+ casino)
     const W = (() => {
-      let M = P.margin, T = P.total, sdM = P.sdM, sdT = P.sdT, mixed = false;
+      const N = st.aiN || 10, TG = D.tg || {};
+      const games = (t) => (TG[t] || []);
+      const avg2 = (xs) => (xs.length ? [avg(xs.map((x) => x[3])), avg(xs.map((x) => x[4]))] : null);
+      const HCA = 1.4;
+      const comb = (fa, fh) => (fa && fh ? { a: (fa[0] + fh[1]) / 2 - HCA, h: (fh[0] + fa[1]) / 2 + HCA } : null);
+      const lastA = games(P.away).slice(-N), lastH = games(P.home).slice(-N);
+      const othA = games(P.away).filter((x) => x[1] !== P.home).slice(-N), othH = games(P.home).filter((x) => x[1] !== P.away).slice(-N);
+      const h2 = games(P.home).filter((x) => x[1] === P.away);
+      const rows = [];
+      rows.push({ k: "Ataque y defensa", s: "toda la temporada, con lesiones y localía", a: P.pa, h: P.ph, w: 0.45 });
+      const f = comb(avg2(lastA), avg2(lastH));
+      if (f) rows.push({ k: `Últimos ${N} partidos`, s: `${esc(A)} anota ${r1(avg2(lastA)[0])} y recibe ${r1(avg2(lastA)[1])} · ${esc(H)} anota ${r1(avg2(lastH)[0])} y recibe ${r1(avg2(lastH)[1])}`, a: f.a, h: f.h, w: 0.3 });
+      const o = comb(avg2(othA), avg2(othH));
+      if (o) rows.push({ k: "Contra los demás", s: `últimos ${N} de cada uno, sin contar sus duelos`, a: o.a, h: o.h, w: 0.1 });
+      if (h2.length) {
+        const hv = avg2(h2);
+        rows.push({ k: `H2H esta temporada (${h2.length})`, s: h2.map((x) => `${esc(H)} ${x[3]}–${x[4]}`).join(" · "), a: hv[1], h: hv[0], w: Math.min(0.2, 0.08 * h2.length) });
+      } else rows.push({ k: "H2H esta temporada", s: "todavía no se han enfrentado", a: null, h: null, w: 0 });
+      const ws = rows.reduce((t, r) => t + r.w, 0);
+      let ea = rows.reduce((t, r) => t + (r.w ? r.a * r.w : 0), 0) / ws, eh = rows.reduce((t, r) => t + (r.w ? r.h * r.w : 0), 0) / ws;
+      let sdM = P.sdM, sdT = P.sdT, mixed = false;
       if (GL && GL.spreadHome != null && GL.total != null) {
-        M = (P.margin - Number(GL.spreadHome)) / 2; T = (P.total + Number(GL.total)) / 2; sdM *= 0.92; sdT *= 0.92; mixed = true;
+        const T = Number(GL.total), S = Number(GL.spreadHome), ca = (T + S) / 2, ch = (T - S) / 2;
+        rows.push({ k: `Líneas de ${esc(GL.book || "la casa")}`, s: `total ${r1(T)} · hándicap ${esc(S <= 0 ? P.home : P.away)} −${r1(Math.abs(S))}`, a: ca, h: ch, w: null });
+        ea = 0.65 * ea + 0.35 * ca; eh = 0.65 * eh + 0.35 * ch; sdM *= 0.92; sdT *= 0.92; mixed = true;
       }
+      rows.forEach((r) => { r.pct = r.w == null ? 35 : Math.round(r.w / ws * (mixed ? 65 : 100)); });
+      const M = eh - ea, T = eh + ea;
       const c = (x) => Phi((x - M) / sdM);
       const outs = [
         { t: `${A} gana por 6 o más`, s: `Victoria clara de ${A}`, p: c(-5.5), home: false },
@@ -864,10 +888,10 @@ ${tabs.replace(/^        /gm, "    ")}
         { t: `${H} gana por 1 a 5`, s: `${H} gana un partido cerrado`, p: c(5.5) - c(0), home: true },
         { t: `${H} gana por 6 o más`, s: `Victoria clara de ${H}`, p: 1 - c(5.5), home: true },
       ];
-      const max = Math.max(...outs.map((o) => o.p));
-      outs.forEach((o) => { o.best = o.p === max; });
+      const max = Math.max(...outs.map((x) => x.p));
+      outs.forEach((x) => { x.best = x.p === max; });
       const line = GL && GL.total != null ? Number(GL.total) : Math.round(T) + 0.5;
-      return { outs, max, T, a: (T - M) / 2, h: (T + M) / 2, favHome: M > 0, mixed, line,
+      return { N, rows, outs, max, T, a: ea, h: eh, favHome: M > 0, mixed, line, pHome: 1 - c(0),
         pOver: 1 - Phi((line - T) / sdT), in10: Math.round((2 * Phi(10 / sdT) - 1) * 10) };
     })();
     const gNow = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
@@ -907,18 +931,24 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>
 
     <section class="card hwin">
-      <h2>¿Cómo puede terminar el partido?</h2>
-      <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span>${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span>${Math.round(W.h)}</span></div></div>
-      <p class="hwp">Este es el marcador <b>esperado</b>. Rara vez queda exacto: lo normal es que cada equipo termine hasta <b>10 puntos arriba o abajo</b>.</p>
+      <div class="aihead"><h2>AnálisisIA ✨</h2><span>con sus últimos partidos</span></div>
+      <div class="seg">${[5, 10, 15, 20].map((n) => `<button data-ain="${n}" aria-pressed="${W.N === n}">Últimos ${n}</button>`).join("")}</div>
+      <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span class="${W.favHome ? "" : "win"}">${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span class="${W.favHome ? "win" : ""}">${Math.round(W.h)}</span></div></div>
+      <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${Math.round((1 - W.pHome) * 100)} %</b></span><span>Gana ${esc(H)} <b>${Math.round(W.pHome * 100)} %</b></span></div>
+        <div class="wpb"><i style="width:${Math.round((1 - W.pHome) * 100)}%" class="${W.favHome ? "" : "on"}"></i><i style="width:${Math.round(W.pHome * 100)}%" class="${W.favHome ? "on" : ""}"></i></div></div>
+      <p class="hwp">Marcador esperado de AnálisisIA. Rara vez queda exacto: lo normal es que cada equipo termine hasta <b>10 puntos arriba o abajo</b>.</p>
+      <h3>¿De dónde sale?</h3>
+      <div class="aitab">${W.rows.map((r) => `<div class="air"><div><b>${r.k}</b><small>${r.s}</small></div><span>${r.a == null ? "—" : `${Math.round(r.a)}–${Math.round(r.h)}`}</span><em>${r.a == null ? "" : r.pct + "%"}</em></div>`).join("")}</div>
+      <div class="note">Marcador ${esc(A)}–${esc(H)} según cada fuente, y cuánto pesa en el resultado final.</div>
       <h3>¿Quién gana y por cuánto?</h3>
       ${W.outs.map((o) => `<div class="hwo ${o.best ? "best" : ""} ${o.home === W.favHome ? "fav" : ""}">
         <div class="hwt"><span>${esc(o.t)}</span><b>${Math.round(o.p * 100)}%</b></div>
         <div class="hwb"><i style="width:${(o.p / W.max) * 100}%"></i></div>
         <small>${o.best ? "Lo más probable · " : ""}${esc(o.s)}</small></div>`).join("")}
       <h3>¿Cuántos puntos en total?</h3>
-      <p class="hwp">Esperamos unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
+      <p class="hwp">AnálisisIA espera unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
       <div class="hwmm"><div><small>Más de ${r1(W.line)}</small><b class="${W.pOver >= 0.5 ? "on" : ""}">${Math.round(W.pOver * 100)}/100</b></div><div><small>Menos de ${r1(W.line)}</small><b class="${W.pOver < 0.5 ? "on" : ""}">${100 - Math.round(W.pOver * 100)}/100</b></div></div>
-      <div class="note">${W.mixed ? `Combina las estadísticas de la app con la línea de total y el hándicap de ${esc(GL.book || D.oddsBook || "la casa")}. ${r1(W.line)} es la línea del casino.` : "Calculado con las estadísticas de la app (todavía no hay línea del casino para este partido)."}</div>
+      ${W.mixed ? `<div class="note">${r1(W.line)} es la línea del casino.</div>` : ""}
     </section>
 
     <section class="card">
@@ -940,6 +970,7 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>
     ${historyHTML()}`;
     bindHistory(box);
+    box.querySelectorAll("[data-ain]").forEach((b) => b.addEventListener("click", () => { st.aiN = +b.dataset.ain; keepScroll(renderGame); }));
 
     const ou = () => {
       const v = parseFloat(String(st.tLine).replace(",", "."));

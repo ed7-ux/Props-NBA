@@ -1026,6 +1026,23 @@ def build(src):
             log("   modelo de partido listo")
     except Exception as e:  # noqa: BLE001
         log(f"   no se pudo calcular el modelo de partido ({e.__class__.__name__}: {e})")
+    # Marcadores de cada equipo en la temporada (para AnálisisIA: últimos N, H2H y contra los demás)
+    try:
+        with open(os.path.join(ROOT, "data", "cache", f"box_{season}.json"), encoding="utf-8") as f:
+            sg = json.load(f).get("games", {})
+        tg = {}
+        for g in sg.values():
+            h, a = g.get("home"), g.get("away")
+            th, ta = (g.get("teams") or {}).get(h), (g.get("teams") or {}).get(a)
+            if not th or not ta or not th.get("pts") or not ta.get("pts"):
+                continue
+            ymd = int(str(g["date"]).replace("-", ""))
+            tg.setdefault(h, []).append([ymd, a, 1, th["pts"], ta["pts"]])
+            tg.setdefault(a, []).append([ymd, h, 0, ta["pts"], th["pts"]])
+        out["tg"] = {k: sorted(v) for k, v in tg.items()}
+        log(f"   marcadores por equipo: {sum(len(v) for v in tg.values()) // 2} partidos")
+    except Exception as e:  # noqa: BLE001
+        log(f"   no se pudieron armar los marcadores por equipo ({e.__class__.__name__})")
     # El equipo del jugador según nuestros datos (más fiable que la agrupación del reporte)
     team_of = {p["id"]: p["t"] for p in plist}
     for i in injuries:
