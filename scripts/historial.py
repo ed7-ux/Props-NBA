@@ -11,11 +11,11 @@ Archivo: data/historial.json
      "res": {"hs", "as", "top": {"id", "n", "pts"}}}}}
 """
 import json
+import math
+import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cuartos  # noqa: E402
-import math
-import os
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
