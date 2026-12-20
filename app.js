@@ -908,7 +908,6 @@ ${tabs.replace(/^        /gm, "    ")}
     ${hNow ? finalCardHTML(hNow) : ""}
     <section class="card hwin">
       <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
-      <div class="aihead"><h2>Análisis IA</h2><span>ataque, defensa, forma y H2H</span></div>
       <div class="seg">${[5, 10, 15, 20].map((n) => `<button data-ain="${n}" aria-pressed="${W.N === n}">Últimos ${n}</button>`).join("")}</div>
       <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span class="${W.favHome ? "" : "win"}">${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span class="${W.favHome ? "win" : ""}">${Math.round(W.h)}</span></div></div>
       <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${Math.round((1 - W.pHome) * 100)} %</b></span><span>Gana ${esc(H)} <b>${Math.round(W.pHome * 100)} %</b></span></div>
