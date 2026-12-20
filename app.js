@@ -11,6 +11,7 @@
     { k: "REB", label: "Rebotes", unit: "rebotes", idx: [1] },
     { k: "AST", label: "Asistencias", unit: "asistencias", idx: [2] },
     { k: "FG3M", label: "Triples", unit: "triples", idx: [3] },
+    { k: "PR", label: "Pts + Reb", unit: "pts+reb", idx: [0, 1] },
     { k: "PRA", label: "Pts + Reb + Ast", unit: "pts+reb+ast", idx: [0, 1, 2] },
     { k: "SB", label: "Robos + Tapones", unit: "robos+tapones", idx: [4, 5] },
   ];
@@ -950,7 +951,7 @@ ${tabs.replace(/^        /gm, "    ")}
       return t * (g.length > 1 ? 1 + (o - 1) * SGP_PAY : o);
     }, 1);
   }
-  const MIN_LINE = { PTS: 9.5, REB: 3.5, AST: 2.5, FG3M: 1.5 };
+  const MIN_LINE = { PTS: 9.5, REB: 3.5, AST: 2.5, FG3M: 1.5, PR: 14.5, PRA: 17.5 };
   let iaCache = { key: "", cand: [] };
 
   function iaCandidates() {

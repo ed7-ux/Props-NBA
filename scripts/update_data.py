@@ -506,10 +506,12 @@ class EspnSource(CdnSource):
 
     # Props de jugador con momios de DraftKings que publica ESPN (sin registro).
     PROP_MAIN = {"Total Points": "PTS", "Total Rebounds": "REB", "Total Assists": "AST",
-                 "Total 3-Point Field Goals": "FG3M", "Total Points, Rebounds, and Assists": "PRA"}
+                 "Total 3-Point Field Goals": "FG3M", "Total Points, Rebounds, and Assists": "PRA",
+                 "Total Points and Rebounds": "PR", "Total Points + Rebounds": "PR", "Total Points, Rebounds": "PR"}
     PROP_ALT = {"Points Milestones": "PTS", "Rebounds Milestones": "REB", "Assists Milestones": "AST",
                 "3-Point Field Goals Milestones": "FG3M", "Points + Assists + Rebounds Milestones": "PRA",
-                "Steals + Blocks Milestones": "SB"}
+                "Steals + Blocks Milestones": "SB",
+                "Points + Rebounds Milestones": "PR", "Points and Rebounds Milestones": "PR"}
 
     def player_odds(self, games):
         import re
@@ -548,6 +550,8 @@ class EspnSource(CdnSource):
                         tgt = float(((it.get("current") or {}).get("target") or {}).get("value"))
                     except (KeyError, TypeError, ValueError):
                         continue
+                    if tname not in self.PROP_MAIN and tname not in self.PROP_ALT:
+                        self._unk = getattr(self, "_unk", set()); self._unk.add(tname)
                     if tname in self.PROP_MAIN:
                         mains.setdefault((ath, self.PROP_MAIN[tname], tgt), []).append(dec)
                     elif tname in self.PROP_ALT:
@@ -920,6 +924,8 @@ def build(src):
         try:
             odds, book = src.player_odds(today_games)
             log(f"   momios de {len(odds)} jugadores ({book or '—'})")
+            if getattr(src, "_unk", None):
+                log("   mercados sin usar: " + "; ".join(sorted(src._unk))[:900])
         except Exception as e:  # noqa: BLE001
             log(f"   no se pudieron leer los momios ({e.__class__.__name__})")
     if hasattr(src, "game_lines"):
