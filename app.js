@@ -338,8 +338,8 @@
 
     const tabs = `<div class="tabs" role="tablist" aria-label="Vista">
           <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
-          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Partido</button>
-          <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">PropsIA ✨</button>
+          <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Análisis IA</button>
+          <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">Props IA</button>
         </div>`;
     view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
@@ -509,7 +509,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const conf = s && s[away] && s[home];
     return `<section class="card injcard"><div class="injhead"><h2>Titulares</h2><span>${conf ? `Confirmados · ${agoTxt(D.liveUpdated)}` : "Se confirman ~30 min antes del partido"}</span></div>
       <div class="injgrid">${col(away)}${col(home)}</div>
-      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y PropsIA aparecerá "Titular ✅" o "Titular ❌".</div>`}</section>`;
+      ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y Props IA aparecerá "Titular ✅" o "Titular ❌".</div>`}</section>`;
   }
 
   function injuriesHTML() {
@@ -908,7 +908,7 @@ ${tabs.replace(/^        /gm, "    ")}
     ${hNow ? finalCardHTML(hNow) : ""}
     <section class="card hwin">
       <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
-      <div class="aihead"><h2>AnálisisIA ✨</h2><span>ataque, defensa, forma y H2H</span></div>
+      <div class="aihead"><h2>Análisis IA</h2><span>ataque, defensa, forma y H2H</span></div>
       <div class="seg">${[5, 10, 15, 20].map((n) => `<button data-ain="${n}" aria-pressed="${W.N === n}">Últimos ${n}</button>`).join("")}</div>
       <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span class="${W.favHome ? "" : "win"}">${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span class="${W.favHome ? "win" : ""}">${Math.round(W.h)}</span></div></div>
       <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${Math.round((1 - W.pHome) * 100)} %</b></span><span>Gana ${esc(H)} <b>${Math.round(W.pHome * 100)} %</b></span></div>
@@ -1078,7 +1078,7 @@ ${tabs.replace(/^        /gm, "    ")}
   const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
   const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;
 
-  // ---------- PropsIA ✨ ----------
+  // ---------- Props IA ----------
   // Arma un parlay con las selecciones más sólidas de los partidos de hoy.
   // Momio de cada selección: lo estimamos como lo pondría una casa. En líneas "seguras" las casas cobran
   // mucho margen: pagan ~70 % de la ganancia justa (ej. probabilidad 90 % -> justo 1.11 -> casa ~1.08).
@@ -1284,7 +1284,7 @@ ${tabs.replace(/^        /gm, "    ")}
               <div class="chips">${STATS.filter((s) => s.k !== "SB").map((s) => `<button class="chip" data-swk="${s.k}" aria-pressed="${st.ia.swapK === s.k}">${s.label}</button>`).join("")}</div>
               <div class="swr" id="swpRes"><div class="note">Elige el tipo de apuesta y escribe el nombre. Solo jugadores de los partidos de hoy que no han empezado.</div></div>
             </div>`;
-  // Armar mi PropsIA: selecciones elegidas por el usuario
+  // Armar mi Props IA: selecciones elegidas por el usuario
   function manualBest() {
     const pick = st.ia.mlegs.map((m) => { const pl = byId.get(m.pid); return pl ? legFor(pl, m.k, m.line) : null; }).filter(Boolean);
     return pick.length ? { n: pick.length, pick, odds: 0, prob: 0 } : null;
@@ -1340,7 +1340,7 @@ ${tabs.replace(/^        /gm, "    ")}
   function renderIA() {
     const box = $("#gview");
     const today = D.today || [];
-    if (!today.length) { box.innerHTML = `<div class="card">PropsIA usa los partidos de hoy y en este momento no hay partidos próximos.</div>`; return; }
+    if (!today.length) { box.innerHTML = `<div class="card">Props IA usa los partidos de hoy y en este momento no hay partidos próximos.</div>`; return; }
     const sel = st.ia.games || today.map((_, i) => i);
     const TARGETS = [1.5, 1.88, 2.0, 2.5, 3.0];
     const vt = st.ia.view ? loadB().find((t) => t.id === st.ia.view) : null;
@@ -1352,7 +1352,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
     let ticket = "";
     if (man && !best) {
-      ticket = `<section class="card" id="iaEmpty"><div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div><h2>Mi PropsIA ✨</h2>
+      ticket = `<section class="card" id="iaEmpty"><div class="tview man"><span>Armando mi Props IA</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div><h2>Mi Props IA</h2>
         <p class="iaintro">Arma tu boleto con los jugadores que tú quieras. La app calcula la probabilidad de cada selección, la del boleto completo y el momio total.</p>
         ${swapPanel("__add", "Escribe el jugador de tu primera selección")}</section>`;
     } else if (!st.ia.made && !vt && !man) {
@@ -1389,9 +1389,9 @@ ${tabs.replace(/^        /gm, "    ")}
       ticket = `
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "🔒 En juego" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
-        ${man ? `<div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div>` : ""}
+        ${man ? `<div class="tview man"><span>Armando mi Props IA</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
-        <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi PropsIA ✨" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
+        <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi Props IA" : "Props IA"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
@@ -1448,12 +1448,12 @@ ${tabs.replace(/^        /gm, "    ")}
       </section>`;
       st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString(), gid: l.gm.id || ((D.today || []).find((g) => g.home === l.gm.home && g.away === l.gm.away) || {}).id })) };
     } else {
-      ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. PropsIA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
+      ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
 
     box.innerHTML = `
     <section class="card">
-      <h2>PropsIA ✨</h2>
+      <h2>Props IA</h2>
       <p class="iaintro">Arma una apuesta combinada con los jugadores más sólidos de hoy según sus estadísticas, el rival y las lesiones.</p>
       <p class="iarule">🔁 Regla: no repite jugadores que ya están en tus otros boletos de hoy, para que un solo jugador no tumbe varios boletos.</p>
       <div class="sub">Momio total que buscas</div>
@@ -1462,10 +1462,13 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="seg wide" role="group" aria-label="Selecciones">${[0, 2, 3, 4, 5, 6].map((n) => `<button data-lg="${n}" aria-pressed="${n === st.ia.legs}">${n || "Auto"}</button>`).join("")}</div>
       <div class="sub">Tipos de apuesta</div>
       <div class="chips">${STATS.slice(0, 5).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
-      <div class="sub">Partidos</div>
-      <div class="chips">${today.map((g, i) => `<button class="chip" data-gi="${i}" aria-pressed="${sel.includes(i)}">${esc(g.away)} @ ${esc(g.home)}</button>`).join("")}</div>
-      <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar PropsIA ✨"}</button>
-      <button class="iabtn alt" id="iaMan">${!st.ia.manual && st.ia.mlegs.length ? `Seguir armando mi PropsIA (${st.ia.mlegs.length})` : "Armar mi PropsIA ✨"}</button>
+      <div class="sub"><label for="iaGame">Partidos</label></div>
+      <div class="selw"><select id="iaGame">
+        <option value="all"${!st.ia.games ? " selected" : ""}>Todos los partidos</option>
+        ${today.map((g, i) => `<option value="${i}"${st.ia.games && st.ia.games.length === 1 && st.ia.games[0] === i ? " selected" : ""}${started(g) ? " disabled" : ""}>${esc(teamName(g.away))} @ ${esc(teamName(g.home))} · ${g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}${started(g) ? " (ya empezó)" : ""}</option>`).join("")}
+      </select></div>
+      <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar Props IA ✨"}</button>
+      <button class="iabtn alt" id="iaMan">${!st.ia.manual && st.ia.mlegs.length ? `Seguir armando mi Props IA (${st.ia.mlegs.length})` : "Armar mi Props IA"}</button>
       <p class="iaor">Generar: la app elige las selecciones · Armar: tú eliges a los jugadores</p>
       ${st.ia.excl.length ? `<button class="linkbtn" id="iaReset">Volver a incluir ${st.ia.excl.length} selección(es) cambiada(s)</button>` : ""}
     </section>
@@ -1488,11 +1491,10 @@ ${tabs.replace(/^        /gm, "    ")}
       const k = b.dataset.ty, t = st.ia.types;
       st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; st.ia.made = false; re();
     }));
-    box.querySelectorAll("[data-gi]").forEach((b) => b.addEventListener("click", () => {
-      const i = +b.dataset.gi; let s = st.ia.games || today.map((_, j) => j);
-      s = s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : s.concat(i);
-      st.ia.games = s.length === today.length ? null : s; st.ia.seed = 0; st.ia.made = false; re();
-    }));
+    const ig = $("#iaGame");
+    if (ig) ig.addEventListener("change", () => {
+      st.ia.games = ig.value === "all" ? null : [+ig.value]; st.ia.seed = 0; st.ia.made = false; re();
+    });
     $("#iaMan").addEventListener("click", () => {
       const resume = !st.ia.manual && st.ia.mlegs.length > 0;
       st.ia.manual = true; st.ia.view = null; st.ia.made = false;
