@@ -643,3 +643,20 @@ button { cursor: pointer; }
 .selw::after { content: "▾"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 16px; }
 .selw select option { background: var(--card); color: var(--txt); }
 .game:disabled { opacity: .5; cursor: not-allowed; }
+/* Cuotas con valor */
+.iabtn.val { margin-top: 10px; background: var(--defbg); color: var(--deftxt); border: 2px solid var(--def); }
+.vcard { display: flex; flex-direction: column; gap: 12px; }
+.vcard .tview { margin: -20px -20px 0; }
+.vrow { background: var(--bg); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.vtop { display: flex; align-items: center; gap: 10px; }
+.vtop .ph { flex: none; }
+.vname { flex: 1; min-width: 0; display: flex; flex-direction: column; } .vname b { font-size: 15px; } .vname small { font-size: 12px; color: var(--muted); }
+.vodd { font-family: var(--display); font-weight: 700; font-size: 18px; background: var(--card2); border-radius: 8px; padding: 4px 10px; }
+.vbet { font-weight: 700; font-size: 16px; } .vbet span { font-weight: 500; color: var(--muted); font-size: 13px; }
+.vcmp { display: grid; grid-template-columns: 104px minmax(0,1fr) 60px; gap: 6px 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.vcmp > div { height: 8px; background: var(--line); border-radius: 9px; overflow: hidden; }
+.vcmp i { display: block; height: 100%; border-radius: 9px; } .vcmp i.cs { background: var(--good); } .vcmp i.bk { background: var(--def); }
+.vcmp b { text-align: right; color: var(--txt); font-size: 13px; }
+.vedge { font-size: 13px; color: var(--txt2); } .vedge b { color: var(--good); }
+.vwhy { display: flex; flex-wrap: wrap; gap: 6px; } .vwhy i { font-style: normal; font-size: 12px; background: var(--card2); border-radius: 8px; padding: 3px 8px; color: var(--txt2); }
+.vadd { align-self: flex-start; }
