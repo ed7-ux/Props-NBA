@@ -1119,6 +1119,58 @@ LIVE_FILE = os.path.join(ROOT, "data", "titulares.json")
 RES_FILE = os.path.join(ROOT, "data", "resultados.json")
 
 
+def halftime(src, g, data, comp, stt):
+    """Datos del medio tiempo (solo mientras el partido está en el 2º cuarto terminado / descanso)."""
+    period = int((comp.get("status") or {}).get("period") or 0)
+    clock = float((comp.get("status") or {}).get("clock") or 0)
+    name = stt.get("name") or ""
+    if not (name == "STATUS_HALFTIME" or (period == 2 and clock <= 0.0) or (period == 2 and name == "STATUS_END_PERIOD")):
+        return None
+    teams = {}
+    for c in comp.get("competitors", []):
+        a = abbr(c["team"]["abbreviation"])
+        teams[a] = {"pts": int(float(c.get("score") or 0)), "q": [int(float(x.get("value", 0) or 0)) for x in (c.get("linescores") or [])[:2]]}
+    for t in (data.get("boxscore") or {}).get("teams", []):
+        a = abbr(t["team"]["abbreviation"])
+        st = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
+
+        def num(*keys):
+            for k in keys:
+                v = st.get(k)
+                if v is None:
+                    continue
+                try:
+                    return float(str(v).split("-")[-1]) if "-" in str(v) and k.endswith("Attempted") is False else float(str(v).split("-")[0])
+                except ValueError:
+                    pass
+            return 0.0
+        fg = str(st.get("fieldGoalsMade-fieldGoalsAttempted") or "0-0").split("-")
+        ft = str(st.get("freeThrowsMade-freeThrowsAttempted") or "0-0").split("-")
+        try:
+            fga, fta = float(fg[1]), float(ft[1])
+        except (IndexError, ValueError):
+            fga = fta = 0.0
+        if a in teams:
+            teams[a].update({"fga": fga, "fta": fta, "oreb": num("offensiveRebounds"), "tov": num("turnovers", "totalTurnovers")})
+    # Líneas en vivo: pickcenter del resumen y odds del API core
+    pc = []
+    for x in data.get("pickcenter") or []:
+        pc.append({"book": (x.get("provider") or {}).get("name"), "total": x.get("overUnder"), "spread": x.get("spread"),
+                   "over": x.get("overOdds"), "under": x.get("underOdds"),
+                   "mlHome": (x.get("homeTeamOdds") or {}).get("moneyLine"), "mlAway": (x.get("awayTeamOdds") or {}).get("moneyLine"),
+                   "spHome": (x.get("homeTeamOdds") or {}).get("spreadOdds"), "spAway": (x.get("awayTeamOdds") or {}).get("spreadOdds"),
+                   "details": x.get("details")})
+    gg = {"id": g["id"], "home": g["home"], "away": g["away"]}
+    try:
+        src.game_lines([gg])
+    except Exception:  # noqa: BLE001
+        pass
+    out = {"t": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "status": name, "teams": teams,
+           "lines": gg.get("lines"), "pc": pc}
+    log(f"   MEDIO TIEMPO {g['away']}@{g['home']}: {json.dumps(out, ensure_ascii=False)[:900]}")
+    return out
+
+
 def live_results(src, games, now):
     """data/resultados.json: estadísticas de cada jugador en los partidos de hoy ya empezados."""
     try:
@@ -1157,6 +1209,16 @@ def live_results(src, games, now):
                 if pid:
                     ps[str(pid)] = [gv("MIN"), gv("PTS"), gv("REB"), gv("AST"), gv("3PT"), gv("STL"), gv("BLK")]
         res[g["id"]] = {"done": bool(stt.get("completed")), "state": stt.get("state"), "ps": ps}
+        prev_half = (old.get(g["id"]) or {}).get("half")
+        try:
+            half = halftime(src, g, data, comp, stt)
+        except Exception as e:  # noqa: BLE001
+            log(f"   medio tiempo {g.get('away')}@{g.get('home')}: error {e.__class__.__name__}")
+            half = None
+        if half:
+            res[g["id"]]["half"] = half
+        elif prev_half:
+            res[g["id"]]["half"] = prev_half          # ya empezó el 3er cuarto: queda congelado
         n += 1
     with open(RES_FILE, "w", encoding="utf-8") as f:
         json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "games": res}, f, separators=(",", ":"))
