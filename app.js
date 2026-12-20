@@ -52,7 +52,7 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const avg = (a) => (a.length ? sum(a) / a.length : 0);
-  const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1)\.replace(/\.0$/, "");
+  const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
   const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const statDef = () => STATS.find((s) => s.k === st.stat);
   const val = (g, sd = statDef()) => sd.idx.reduce((t, i) => t + (g[4 + i] || 0), 0);
@@ -1425,7 +1425,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const list = (byDay.get(sel) || []).slice().sort((x, y) => (x.saved < y.saved ? 1 : -1));
     const res = list.map((t) => ({ t, r: ticketResult(t) }));
     const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); let x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
-    const todayTxt = (() => { const d = new Date(); return d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })\.replace(/\./g, "").replace(",", "").replace(/ de /g, " "); })();
+    const todayTxt = (() => { const d = new Date(); return d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "); })();
 
     let cal = "";
     if (mode === "cal") {
