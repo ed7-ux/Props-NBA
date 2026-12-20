@@ -1063,6 +1063,8 @@ ${tabs.replace(/^        /gm, "    ")}
 
   // ---------- Mis boletos (se guardan en este navegador) ----------
   const BKEY = "propsnba_boletos";
+  const liveBox = {};
+  const gidOf = (l) => l.gid || ((D.today || []).find((g) => g.home === l.home && g.away === l.away) || {}).id;
   const loadB = () => { try { return JSON.parse(localStorage.getItem(BKEY) || "[]") || []; } catch (e) { return []; } };
   const saveB = (list) => { try { localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 60))); return true; } catch (e) { return false; } };
   const ymdET = (iso) => { const t = new Date(new Date(iso).getTime() - 5 * 36e5); return t.getUTCFullYear() * 10000 + (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); };
@@ -1078,28 +1080,41 @@ ${tabs.replace(/^        /gm, "    ")}
     // ¿El partido ya terminó? (algún compañero tiene ese partido en sus datos)
     const done = (byTeam.get(l.team) || []).some((x) => x.g.some((y) => y[1] === opp && ymdNear(y[0], day)));
     if (done || (g && g[3] === 0)) return { s: "void" };
+    // Marcador en vivo / final directo de ESPN (si la actualización de datos aún no llega)
+    const lb = liveBox[gidOf(l)];
+    if (lb) {
+      const ps = lb.ps[l.pid];
+      if (ps && ps[3] > 0) {
+        const v = val(ps, sd);
+        if (v > l.line) return { s: "win", v, live: !lb.done };
+        return lb.done ? { s: "loss", v } : { s: "live", v };
+      }
+      if (lb.done) return { s: "void" };
+      if (lb.state === "in") return { s: "live", v: 0 };
+    }
+    if (l.utc && Date.parse(l.utc) <= Date.now()) return { s: "live", v: null };
     return { s: "pend" };
   }
   function ticketResult(t) {
     const rs = t.legs.map(legResult);
-    const s = rs.some((r) => r.s === "loss") ? "loss" : rs.some((r) => r.s === "pend") ? "pend" : rs.every((r) => r.s === "void") ? "void" : "win";
+    const s = rs.some((r) => r.s === "loss") ? "loss" : rs.some((r) => r.s === "live") ? "live" : rs.some((r) => r.s === "pend") ? (t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "live" : "pend") : rs.every((r) => r.s === "void") ? "void" : "win";
     return { s, rs };
   }
   function boletosHTML() {
     const list = loadB();
     if (!list.length) return "";
     const res = list.map((t) => ({ t, r: ticketResult(t) }));
-    const cnt = (s) => res.filter((x) => x.r.s === s).length;
-    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" };
-    const LEG = { win: "✓", loss: "✕", pend: "•", void: "–" };
+    const cnt = (s) => res.filter((x) => x.r.s === s || (s === "pend" && x.r.s === "live")).length;
+    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "🔒 En juego" };
+    const LEG = { win: "✓", loss: "✕", pend: "•", void: "–", live: "▸" };
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
     return `<section class="card" id="misBoletos">
       <div class="bhead"><h2>Mis boletos</h2><span>Se revisan solos cuando terminan los partidos · actualizado ${agoTxt(D.updated)}</span></div>
       <div class="bsum"><div class="win"><b>${cnt("win")}</b>Ganados</div><div class="loss"><b>${cnt("loss")}</b>Perdidos</div><div class="pend"><b>${cnt("pend")}</b>Pendientes</div></div>
       ${res.map(({ t, r }) => `<div class="bol ${r.s}">
         <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
-        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
-        <div class="bact"><button class="bopen" data-bopen="${t.id}">Abrir boleto</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
+        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `va ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
+        <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "🔒 Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
       </div>`).join("")}
       <div class="note">Los boletos se guardan solo en este celular o PC (en este navegador). Cada persona que abre la página ve únicamente los suyos. Si borras los datos del navegador, se pierden. Si un jugador no juega, la selección queda anulada, como en la mayoría de las casas.</div>
     </section>`;
@@ -1213,7 +1228,7 @@ ${tabs.replace(/^        /gm, "    ")}
       if (st.ia.savedSig === "open") st.ia.savedSig = sig;
       ticket = `
       <section class="ticket">
-        ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
+        ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "🔒 En juego" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
         ${man ? `<div class="tview man"><span>Armando mi PropsIA ✨</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
         <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi PropsIA ✨" : "PropsIA ✨"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
@@ -1230,7 +1245,7 @@ ${tabs.replace(/^        /gm, "    ")}
               <span class="tpass">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}">${h}/${gs.length}</span>`; }).join("")}</span>
               <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span>
-              ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · hizo ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : "– Anulada: no jugó"}</span>` : ""}</div>
+              ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · ${l.res.live ? "lleva" : "hizo"} ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : l.res.s === "live" ? (l.res.v != null ? `▸ En juego · lleva ${r1(l.res.v)} de ${r1(l.line)}` : "▸ En juego") : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
               <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
             ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button><button class="tx sug" data-sug="${l.pl.id + l.sd.k}" data-o="${l.odds}">💡 Sugerir jugador</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
@@ -1271,7 +1286,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
         ${lk ? `<div class="tlock">🔒 Ya empezó el primer partido del boleto: ya no se puede modificar. Se revisa solo al terminar.</div>` : vt ? `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Cambios guardados" : "Guardar cambios del boleto"}</button>` : `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>`}
       </section>`;
-      st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString() })) };
+      st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString(), gid: l.gm.id || ((D.today || []).find((g) => g.home === l.gm.home && g.away === l.gm.away) || {}).id })) };
     } else {
       ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. PropsIA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
@@ -1503,8 +1518,48 @@ ${tabs.replace(/^        /gm, "    ")}
     if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(st)));
     setupSearch();
     renderAll();
-    liveStarters();
-    setInterval(liveStarters, 4 * 60 * 1000);
+    liveStarters(); liveResults();
+    setInterval(() => { liveStarters(); liveResults(); }, 3 * 60 * 1000);
+  }
+
+  // Resultados en vivo / finales de los boletos guardados, directo de ESPN
+  let resBusy = false;
+  async function liveResults() {
+    if (resBusy || !D) return;
+    resBusy = true;
+    const want = new Set();
+    loadB().forEach((t) => t.legs.forEach((l) => {
+      if (!l.utc || Date.parse(l.utc) > Date.now() || Date.now() - Date.parse(l.utc) > 36 * 36e5) return;
+      const r = legResult(l), id = gidOf(l);
+      if (id && (r.s === "live" || r.s === "pend" || (r.s === "win" && r.live)) && !(liveBox[id] && liveBox[id].done)) want.add(id);
+    }));
+    let changed = false;
+    try {
+      for (const id of want) {
+        try {
+          const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${id}`, { cache: "no-store" });
+          if (!r.ok) continue;
+          const d = await r.json();
+          const stt = ((((d.header || {}).competitions || [])[0] || {}).status || {}).type || {};
+          const ps = {};
+          ((d.boxscore || {}).players || []).forEach((side) => {
+            const b = (side.statistics || [])[0] || {}, lab = b.labels || [];
+            const ix = (k) => lab.indexOf(k);
+            (b.athletes || []).forEach((at) => {
+              const v = at.stats || [];
+              if (!v.length || at.didNotPlay) return;
+              const n = (k) => { const i = ix(k); return i < 0 ? 0 : parseFloat(String(v[i]).split("-")[0]) || 0; };
+              ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK")];
+            });
+          });
+          liveBox[id] = { done: !!stt.completed, state: stt.state, ps };
+          changed = true;
+        } catch (e) { /* sin conexión con ESPN */ }
+      }
+    } finally { resBusy = false; }
+    if (changed && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) {
+      const y = window.scrollY; renderAll(); window.scrollTo(0, y);
+    }
   }
 
   // Titulares en vivo desde el celular/PC: se piden directo a ESPN cuando falta poco para cada partido

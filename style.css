@@ -530,3 +530,6 @@ button { cursor: pointer; }
 .tvb { display: flex; gap: 8px; }
 .tview .linkbtn.danger { color: var(--bad); }
 #iaEmpty .tview { margin: -20px -20px 0; }
+.tres.live { color: var(--warntxt); }
+.bol.live { border-left-color: #f5b301; } .bol.live .bst { color: #f5b301; }
+.bol li.live i { background: #f5b301; color: #111; }
