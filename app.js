@@ -1059,15 +1059,29 @@ ${tabs.replace(/^        /gm, "    ")}
   const MIN_LINE = { PTS: 9.5, REB: 3.5, AST: 2.5, FG3M: 1.5, PR: 14.5, PRA: 17.5 };
   let iaCache = { key: "", cand: [] };
 
+  // Regla: un jugador no se repite en varios boletos de la misma jornada
+  // (si falla, no tumba todos los boletos a la vez)
+  function usedElsewhere() {
+    const skipId = st.ia.view || null, ids = new Map();
+    const recent = Date.now() - 10 * 36e5;
+    loadB().forEach((t) => {
+      if (t.id === skipId) return;
+      t.legs.forEach((l) => { if (l.utc && Date.parse(l.utc) >= recent) ids.set(l.pid, t); });
+    });
+    return ids;
+  }
+
   function iaCandidates() {
     const games = (D.today || []).filter((g, i) => (!st.ia.games || st.ia.games.includes(i)) && !started(g));
-    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated, D.liveUpdated]);
+    const used = usedElsewhere();
+    const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated, D.liveUpdated, [...used.keys()].sort()]);
     if (iaCache.key === key) return iaCache.cand;
     const cand = [];
     const hasBook = D.odds && Object.keys(D.odds).length > 0;
     games.forEach((gm) => {
       [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
         teamPlayers(team).forEach((p) => {
+          if (used.has(p.id)) return;                                              // ya está en otro boleto de hoy
           if (inactive(p) || injOf(p.id) || p.g.length < 8) return;             // fuera, duda o sin jugar: no
           const m10 = avg(p.g.slice(-10).map((g) => g[3]));
           if (m10 < 24) return;                                                    // solo titulares con minutos fijos
@@ -1268,7 +1282,8 @@ ${tabs.replace(/^        /gm, "    ")}
     const qq = n(q.trim());
     if (qq.length < 2) return [];
     const teams = new Set((D.today || []).filter((g) => !started(g)).flatMap((g) => [g.home, g.away]));
-    return D.players.filter((p) => teams.has(p.t) && !skip.has(p.id) && !inactive(p) && !isOut(p) && n(p.n).includes(qq)).slice(0, 6);
+    const used = usedElsewhere();
+    return D.players.filter((p) => teams.has(p.t) && !skip.has(p.id) && !used.has(p.id) && !inactive(p) && !isOut(p) && n(p.n).includes(qq)).slice(0, 6);
   };
 
   // Abrir un boleto guardado para revisarlo con los datos de ahora
@@ -1330,6 +1345,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const typed = best.pick.some((l) => parseOdds(st.ia.odds[l.pl.id + l.sd.k]));
       // En cuanto empieza el primer partido del boleto, ya no se puede modificar
       const lk = best.pick.some((l) => started(l.gm)) ? " disabled" : "";
+      const usedNow = usedElsewhere();
       const sig = best.pick.map((l) => l.pl.id + l.sd.k + l.line).join("|") + "@" + fmtDec(totalOdds);
       if (st.ia.savedSig === "open") st.ia.savedSig = sig;
       ticket = `
@@ -1342,7 +1358,7 @@ ${tabs.replace(/^        /gm, "    ")}
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
             ${photo(l.pl.id, l.pl.n, "ph")}
-            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}
+            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}${!lk && usedNow.has(l.pl.id) ? `<span class="tst"><i class="inj dtd">Ya está en otro boleto</i></span>` : ""}
               <span class="tline"><span>Más de</span>
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input${lk} data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
@@ -1401,6 +1417,7 @@ ${tabs.replace(/^        /gm, "    ")}
     <section class="card">
       <h2>PropsIA ✨</h2>
       <p class="iaintro">Arma una apuesta combinada con los jugadores más sólidos de hoy según sus estadísticas, el rival y las lesiones.</p>
+      <p class="iarule">🔁 Regla: no repite jugadores que ya están en tus otros boletos de hoy, para que un solo jugador no tumbe varios boletos.</p>
       <div class="sub">Momio total que buscas</div>
       <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
       <div class="sub">Número de selecciones</div>
@@ -1498,6 +1515,11 @@ ${tabs.replace(/^        /gm, "    ")}
     const sv = $("#iaSave");
     if (sv) sv.addEventListener("click", () => {
       const c = st.ia.cur; if (!c) return;
+      const used = usedElsewhere(), rep = c.legs.filter((l) => used.has(l.pid));
+      if (rep.length) {
+        alert(`No se puede guardar: ${rep.map((l) => l.n).join(", ")} ya ${rep.length > 1 ? "están" : "está"} en otro boleto de hoy. Cámbialo por otro jugador para no repetir jugadores entre boletos.`);
+        return;
+      }
       const list = loadB();
       const old = vt && list.find((t) => t.id === vt.id);
       if (old) { old.total = c.total; old.legs = c.legs; }
@@ -1537,7 +1559,7 @@ ${tabs.replace(/^        /gm, "    ")}
         res.innerHTML = swIn.value.trim().length < 2 ? `<div class="note">Escribe al menos 2 letras. Solo jugadores de los partidos de hoy.</div>`
           : ms.length ? ms.map((p) => { const g = gameOf(p.t); const lg = legFor(p, st.ia.swapK);
             return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}/100</b></em>` : ""}</button>`; }).join("")
-          : `<div class="note">No encontré a ese jugador en los partidos de hoy (o está fuera por lesión).</div>`;
+          : `<div class="note">No encontré a ese jugador en los partidos de hoy. Puede estar fuera por lesión o ya estar en otro de tus boletos de hoy.</div>`;
         res.querySelectorAll("[data-swpid]").forEach((x) => x.addEventListener("click", () => {
           const f = swIn.dataset.for, pid = +x.dataset.swpid;
           if (f === "__add") st.ia.mlegs.push({ pid, k: st.ia.swapK });

@@ -592,3 +592,4 @@ button { cursor: pointer; }
 .hchips i.ok { background: rgba(45,212,191,.14); color: var(--good); } .hchips i.no { background: rgba(248,113,113,.14); color: var(--bad); }
 .hrec .fin { background: var(--bg); border-radius: 16px; padding: 14px; margin-bottom: 8px; }
 .hrec .fchk { background: var(--card); }
+.iarule { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
