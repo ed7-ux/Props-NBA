@@ -1224,7 +1224,7 @@ def live_results(src, games, now):
             half = None
         if half:
             res[g["id"]]["half"] = half
-        elif prev_half:
+        elif prev_half and prev_half.get("status") in ("STATUS_HALFTIME", "STATUS_END_PERIOD") and prev_half.get("pre", prev_half.get("lines")) is not None:
             res[g["id"]]["half"] = prev_half          # ya empezó el 3er cuarto: queda congelado
         n += 1
     with open(RES_FILE, "w", encoding="utf-8") as f:
