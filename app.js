@@ -1952,17 +1952,19 @@ ${tabs.replace(/^        /gm, "    ")}
     }));
     const swIn = $("#swpIn");
     if (swIn) {
-      const used = new Set((best ? best.pick : []).map((l) => l.pl.id));
       const draw = () => {
         const res = $("#swpRes"), sd = STATS.find((s) => s.k === st.ia.swapK);
+        // En "Armar mi Props IA" el mismo jugador puede ir con otro tipo de apuesta (ej. rebotes y puntos)
+        const manualNow = st.ia.manual && !st.ia.view;
+        const used = new Set((best ? best.pick : []).filter((l) => !manualNow || l.sd.k === st.ia.swapK).map((l) => l.pl.id));
         const ms = swapMatches(swIn.value, used);
         res.innerHTML = swIn.value.trim().length < 2 ? `<div class="note">Escribe al menos 2 letras. Solo jugadores de los partidos de hoy.</div>`
           : ms.length ? ms.map((p) => { const g = gameOf(p.t); const lg = legFor(p, st.ia.swapK);
             return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}%</b></em>` : ""}</button>`; }).join("")
-          : `<div class="note">No encontré a ese jugador en los partidos de hoy. Puede estar fuera por lesión o ya estar en otro de tus boletos de hoy.</div>`;
+          : `<div class="note">No encontré a ese jugador en los partidos de hoy. ${st.ia.manual && !st.ia.view ? "Puede estar fuera por lesión o ya estar en este boleto con ese tipo de apuesta." : "Puede estar fuera por lesión o ya estar en otro de tus boletos de hoy."}</div>`;
         res.querySelectorAll("[data-swpid]").forEach((x) => x.addEventListener("click", () => {
           const f = swIn.dataset.for, pid = +x.dataset.swpid;
-          if (f === "__add") st.ia.mlegs.push({ pid, k: st.ia.swapK });
+          if (f === "__add") { if (!st.ia.mlegs.some((m) => m.pid === pid && m.k === st.ia.swapK)) st.ia.mlegs.push({ pid, k: st.ia.swapK }); }
           else if (st.ia.manual && !st.ia.view) { const i = st.ia.mlegs.findIndex((m) => m.pid + m.k === f); if (i >= 0) st.ia.mlegs[i] = { pid, k: st.ia.swapK }; }
           else st.ia.swap[f] = { pid, k: st.ia.swapK };
           st.ia.swapOpen = null; re();
