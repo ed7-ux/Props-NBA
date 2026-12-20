@@ -1086,9 +1086,9 @@ ${tabs.replace(/^        /gm, "    ")}
       rows.push({ k: "Ganador", v: `${esc(favH ? H : A)} gana`, p: favH ? pH : 1 - pH });
       const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
       return `<section class="card htcard">
-        <div class="ch"><div><h2>Análisis al medio tiempo</h2><small>${frozen ? "Congelado al empezar el 3er cuarto" : "En el descanso · se actualiza cada ~4 min"} · ${esc(t0)}</small></div><span class="iatag">EN VIVO</span></div>
+        <div class="ch"><div><h2>Análisis al medio tiempo</h2><small>${frozen ? "Congelado al empezar el 3er cuarto" : "En el descanso · se actualiza cada ~4 min"} · ${esc(t0)}</small></div><span class="iatag">${frozen ? "DESCANSO" : "EN VIVO"}</span></div>
         <div class="qt">
-          <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>1er T</span><span>2º T*</span><em>Final*</em></div>
+          <div class="qr qh qh2"><b></b><span>Q1</span><span>Q2</span><span>1er tiempo</span><span>2º tiempo*</span><em>Final*</em></div>
           <div class="qr${Mf < 0 ? " fav" : ""}"><b>${esc(P.away)}</b><span>${tA.q && tA.q[0] ? tA.q[0] : "–"}</span><span>${tA.q && tA.q[1] ? tA.q[1] : "–"}</span><span>${as}</span><span>${Math.round((T2 - M2) / 2)}</span><em>${Math.round(as + (T2 - M2) / 2)}</em></div>
           <div class="qr${Mf > 0 ? " fav" : ""}"><b>${esc(P.home)}</b><span>${tH.q && tH.q[0] ? tH.q[0] : "–"}</span><span>${tH.q && tH.q[1] ? tH.q[1] : "–"}</span><span>${hs}</span><span>${Math.round((T2 + M2) / 2)}</span><em>${Math.round(hs + (T2 + M2) / 2)}</em></div>
         </div>

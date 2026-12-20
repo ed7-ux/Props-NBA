@@ -815,3 +815,4 @@ details.dd:not([open]) { gap: 0; }
 .hlin label { min-width: 0; }
 .hlin input { width: 100%; box-sizing: border-box; min-width: 0; }
 .iatag { white-space: nowrap; }
+.qr.qh2 > * { font-size: 11px; line-height: 1.2; align-self: end; }
