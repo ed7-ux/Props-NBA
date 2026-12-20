@@ -1536,8 +1536,6 @@ ${tabs.replace(/^        /gm, "    ")}
               const edge = pr - fair, ev = pr * odd - 1;
               if (odd < 1.7 || pr < 0.5 || edge < 0.06 || ev < 0.05) return;   // cuota mínima 1.70
               const why = [];
-              const l5 = avg(p.g.slice(-5).map((x) => val(x, sd)));
-              if (side === "over" ? l5 > line : l5 < line) why.push(`últimos 5: ${r1(l5)} de promedio`);
               if (m.fDef > 1.04 && side === "over") why.push(`${teamName(opp)} permite ${Math.round((m.fDef - 1) * 100)} % más`);
               if (m.fDef < 0.96 && side === "under") why.push(`${teamName(opp)} permite ${Math.round((1 - m.fDef) * 100)} % menos`);
               if (starterOf(p) === "yes") why.push("titular confirmado");
@@ -1564,6 +1562,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="vcmp"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(x.pr * 100)}%"></i></div><b>${Math.round(x.pr * 100)}%</b>
           <span>Según el momio</span><div><i class="bk" style="width:${Math.round(x.fair * 100)}%"></i></div><b>${Math.round(x.fair * 100)}%</b></div>
         <div class="vedge">Ventaja de <b>+${Math.round(x.edge * 100)} puntos</b> · ganancia esperada <b style="white-space:nowrap">+${Math.round(x.ev * 100)} %</b></div>
+        <div class="vhits"><small>Veces que ${x.side === "over" ? "pasó" : "quedó debajo de"} la línea de ${r1(x.line)}:</small><div class="hits">${[5, 10, 15, 20].map((k) => { const gs = x.p.g.slice(-k); const h = gs.filter((g) => (x.side === "over" ? val(g, x.sd) > x.line : val(g, x.sd) < x.line)).length; const avgK = avg(gs.map((g) => val(g, x.sd))); return `<span class="${gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b><small>prom. ${r1(avgK)}</small></span>`; }).join("")}</div></div>
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
         ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
         ${x.side === "over" ? `<button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>` : `<div class="note">Las selecciones de "Menos" se apuestan directo en tu casa.</div>`}
@@ -1571,7 +1570,7 @@ ${tabs.replace(/^        /gm, "    ")}
     st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
       <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
-      <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(D.oddsBook || "la casa")}. Solo cuotas de <b>1.70 o más</b>.</p>
+      <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))}. Solo cuotas de <b>1.70 o más</b>.</p>
       ${body}
       <div class="note">Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y respeta la regla de no repetir jugadores.</div>
     </section>`;

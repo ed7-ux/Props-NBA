@@ -804,3 +804,6 @@ details.dd:not([open]) { gap: 0; }
 .htabs { display: grid; grid-template-columns: repeat(5, auto); overflow: visible; justify-content: space-between; gap: 0; padding: 4px; }
 .htabs button { padding: 0 7px; font-size: 12.5px; min-height: 40px; }
 @media (max-width: 370px) { .htabs button { padding: 0 5px; font-size: 12px; letter-spacing: -0.2px; } }
+.vhits { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.vhits > small { font-size: 13px; color: var(--muted); }
+.vrow .hits > * { background: var(--card); }
