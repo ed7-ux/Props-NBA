@@ -11,6 +11,9 @@ Archivo: data/historial.json
      "res": {"hs", "as", "top": {"id", "n", "pts"}}}}}
 """
 import json
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cuartos  # noqa: E402
 import math
 import os
 from datetime import datetime, timedelta, timezone
@@ -156,7 +159,10 @@ def result_from_box(src, gid, h):
     for r in box.get("players", []):
         if top is None or r[5] > top["pts"]:
             top = {"id": r[0], "n": r[1], "pts": r[5]}
-    return {"hs": tp[h["home"]]["pts"], "as": tp[h["away"]]["pts"], "top": top}
+    out = {"hs": tp[h["home"]]["pts"], "as": tp[h["away"]]["pts"], "top": top}
+    if tp[h["away"]].get("q") and tp[h["home"]].get("q"):
+        out["q"] = [tp[h["away"]]["q"], tp[h["home"]]["q"]]
+    return out
 
 
 def update(base, injuries=None, lines=None, src=None, log=print, now=None):
@@ -179,8 +185,19 @@ def update(base, injuries=None, lines=None, src=None, log=print, now=None):
         if not pr:
             continue
         ln = lines.get(g["id"]) or g.get("lines") or {}
+        try:
+            qm = base.get("qm")
+            if qm:
+                tg = base.get("tg") or {}
+                q = cuartos.predict(pr["ph"], pr["pa"], pr["sdM"], pr["sdT"], ln, qm,
+                                    cuartos.team_share(tg.get(g["home"]), qm["tot"]),
+                                    cuartos.team_share(tg.get(g["away"]), qm["tot"]))
+                pr["q"] = q["q"]
+        except Exception:  # noqa: BLE001
+            pass
+        keep = ("total", "over", "under", "spreadHome", "spreadHomeOdds", "spreadAwayOdds", "mlHome", "mlAway")
         games[g["id"]] = {"date": _ymd_et(t0), "home": g["home"], "away": g["away"], "utc": g["utc"],
-                          "pred": pr, "lines": {"total": ln.get("total"), "spreadHome": ln.get("spreadHome")},
+                          "pred": pr, "lines": {k: ln.get(k) for k in keep},
                           "at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
         saved += 1
     # 2) Después del partido: guarda el resultado real
@@ -191,6 +208,10 @@ def update(base, injuries=None, lines=None, src=None, log=print, now=None):
         if not t0 or now - t0 < timedelta(hours=2):
             continue
         res = result_from_logs(base, h) or (result_from_box(src, gid, h) if src is not None else None)
+        if res and "q" not in res and src is not None and (h.get("pred") or {}).get("q"):
+            bx = result_from_box(src, gid, h)
+            if bx and bx.get("q"):
+                res["q"] = bx["q"]
         if res:
             h["res"] = res
             done += 1

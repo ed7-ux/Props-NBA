@@ -933,16 +933,47 @@ ${tabs.replace(/^        /gm, "    ")}
       const t = [0, 0, 0, 0];
       rows.forEach((r) => r[6].forEach((v, i) => { t[i] += v; }));
       const sm = sum(t), w = rows.length / (rows.length + 8);
-      return qLeague.map((l, i) => (sm ? w * (t[i] / sm) + (1 - w) * l : l));
+      return (D.qm ? D.qm.tot : qLeague).map((l, i) => (sm ? w * (t[i] / sm) + (1 - w) * l : l));
     };
-    const qSplit = (pts, team) => {
-      const tot = Math.round(pts), sh = qShare(team);
-      const q = sh.map((x) => Math.round(tot * x));
-      q[3] += tot - sum(q);
+    // Mismo cálculo que scripts/cuartos.py: líneas del casino (dos lados) + nuestras estadísticas
+    const QM = D.qm;
+    const invPhi = (p) => { p = clamp(p, 0.02, 0.98); const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924], b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857], c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878], d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+      if (p < 0.02425) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+      if (p > 0.97575) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+      const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
+    const fair = (x, y) => (x > 1 && y > 1 ? (1 / x) / (1 / x + 1 / y) : null);
+    const QP = (() => {
+      const L = GL || {};
+      let Tc = null, Mc = null;
+      if (L.total != null) { const p = fair(+L.over, +L.under); Tc = +L.total + (p != null ? P.sdT * invPhi(p) : 0); }
+      const ms = [];
+      if (L.spreadHome != null) { const p = fair(+L.spreadHomeOdds, +L.spreadAwayOdds); ms.push([-L.spreadHome + (p != null ? P.sdM * invPhi(p) : 0), 0.7]); }
+      { const p = fair(+L.mlHome, +L.mlAway); if (p != null) ms.push([P.sdM * invPhi(p), 0.3]); }
+      if (ms.length) Mc = ms.reduce((t, [v, w]) => t + v * w, 0) / ms.reduce((t, [, w]) => t + w, 0);
+      const T = Tc != null ? 0.7 * Tc + 0.3 * (P.ph + P.pa) : W.T;
+      const M = Mc != null ? 0.7 * Mc + 0.3 * (P.ph - P.pa) : W.M;
+      return { T, M, casino: Tc != null || Mc != null };
+    })();
+    const QT = (() => {
+      const tot = QM ? QM.tot : qLeague, sa = qShare(P.away), sh = qShare(P.home);
+      const v = [0, 1, 2, 3].map((i) => QP.T * tot[i] * (1 + 0.5 * ((sa[i] + sh[i]) / 2 / tot[i] - 1)));
+      const k = QP.T / (sum(v) || 1);
+      return v.map((x) => x * k);
+    })();
+    const qSplit = (sign) => {
+      const mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
+      const q = QT.map((t, i) => Math.round((t + sign * QP.M * mar[i]) / 2));
+      q[3] += Math.round((QP.T + sign * QP.M) / 2) - sum(q);
       return q;
     };
-    const qA = qSplit(W.a, P.away), qH = qSplit(W.h, P.home);
-    const favT = W.favHome ? P.home : P.away, favPct = Math.round(Math.max(W.pHome, 1 - W.pHome) * 100);
+    const qA = qSplit(-1), qH = qSplit(1);
+    const qFavHome = QP.M > 0;
+    const favT = qFavHome ? P.home : P.away, favPct = Math.round(Phi(Math.abs(QP.M) / P.sdM) * 100);
+    const half = (x) => Math.round(x - 0.5) + 0.5;
+    const qLines = QM ? [0, 1, 2, 3].map((i) => {
+      const t = QT[i], m = Math.round(QP.M * QM.mar[i] * 2) / 2;
+      return { t: half(t), h: m === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(m))}` };
+    }) : null;
     const qRow = (t, q, fav) => `<div class="qr${fav ? " fav" : ""}"><b>${esc(t)}</b>${q.map((v) => `<span>${v}</span>`).join("")}<em>${sum(q)}</em></div>`;
 
     // ---------- Análisis del enfrentamiento (últimos N) ----------
@@ -1024,14 +1055,17 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="ch"><div><h2>Predicción por cuartos</h2><small>${esc(when)}${when ? " · " : ""}ataque, defensa, ritmo, forma y H2H</small></div><span class="iatag">IA</span></div>
       <div class="qt">
         <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><em>Total</em></div>
-        ${qRow(P.away, qA, !W.favHome)}${qRow(P.home, qH, W.favHome)}
+        ${qRow(P.away, qA, !qFavHome)}${qRow(P.home, qH, qFavHome)}
+        ${qLines ? `<div class="qr ql"><b>Total</b>${qLines.map((x) => `<span>${r1(x.t)}</span>`).join("")}<em></em></div>
+        <div class="qr ql"><b>Hándicap</b>${qLines.map((x) => `<span>${esc(x.h)}</span>`).join("")}<em></em></div>` : ""}
       </div>
       <div class="favbox">
         <div class="fbt"><span>${esc(teamName(favT))}, favorito</span><b>${favPct}%</b></div>
         <div class="fbar"><i style="width:${favPct}%"></i></div>
-        <div class="fbs"><span>Probabilidad de ganar</span><span>Total ≈ ${Math.round(W.T)}</span></div>
+        <div class="fbs"><span>Probabilidad de ganar</span><span>Total ≈ ${Math.round(QP.T)}</span></div>
       </div>
-      <div class="note">Cada equipo puede terminar unos 10 puntos arriba o abajo. Los cuartos se reparten según cómo anota cada equipo por cuarto esta temporada.</div>
+      ${QP.casino ? `<div class="qcas"><div><small>Total del casino</small><b>${r1(+GL.total)}</b><small>nosotros: ${Math.round(QP.T)}</small></div><div><small>Hándicap del casino</small><b>${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}</b><small>nosotros: ${esc(qFavHome ? P.home : P.away)} por ${r1(Math.abs(QP.M))}</small></div></div>` : ""}
+      <div class="note">${QP.casino ? `Base: total, hándicap y ganador de ${esc(String(GL.book || "el casino").replace(/^Draft Kings$/i, "DraftKings"))} (las cuotas de los dos lados, sin el margen de la casa) con 30% de nuestras estadísticas, repartidos por cuarto como pasa de verdad en la NBA. Las líneas por cuarto son estimadas. Se ajusta antes del partido y se congela al empezar.` : "Sin líneas del casino todavía: se usan solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.</div>
     </section>
 
     <section class="card mcard">
@@ -1151,6 +1185,15 @@ ${tabs.replace(/^        /gm, "    ")}
           ok: homeCov === rm + S > 0, conf: homeCov ? pc : 1 - pc });
       }
     }
+    if (p.q && r.q) {
+      let hit = 0, n = 0;
+      for (let i = 0; i < 4; i++) {
+        const pm = p.q[1][i] - p.q[0][i], rm = r.q[1][i] - r.q[0][i];
+        if (rm === 0 || pm === 0) continue;
+        n++; if ((pm > 0) === (rm > 0)) hit++;
+      }
+      if (n) out.push({ k: "Q", t: "Cuartos", said: p.q[0].map((a, i) => `${a}-${p.q[1][i]}`).join(" · "), real: `${r.q[0].map((a, i) => `${a}-${r.q[1][i]}`).join(" · ")} (atinó al ganador de ${hit} de ${n} cuartos)`, ok: hit / n > 0.5, conf: null });
+    }
     if (p.top && r.top) {
       const ok = p.top.id === r.top.id;
       out.push({ k: "A", t: "Máximo anotador", said: p.top.n, real: ok ? `${r.top.n}, ${r.top.pts} pts` : `${r.top.n}, ${r.top.pts} pts`, ok, conf: null });
@@ -1161,7 +1204,7 @@ ${tabs.replace(/^        /gm, "    ")}
   function finalCardHTML(h) {
     const cs = histChecks(h) || [], hit = cs.filter((c) => c.ok).length;
     const homeWon = h.res.hs > h.res.as;
-    const SH = { G: "ganador", T: "total", H: "hándicap", A: "máximo anotador" };
+    const SH = { G: "ganador", T: "total", H: "hándicap", Q: "cuartos", A: "máximo anotador" };
     const okTxt = cs.filter((c) => c.ok).map((c) => SH[c.k]);
     const verdict = hit === cs.length ? "¡La app acertó todo!" : `La app acertó ${hit} de ${cs.length}`;
     const sub = hit === 0 ? "Esta vez no se dio el pronóstico" : hit === cs.length ? "Todo el pronóstico se dio" : `Se dio: ${okTxt.join(", ")}`;
@@ -1185,8 +1228,8 @@ ${tabs.replace(/^        /gm, "    ")}
     if (!all.length) {
       return `<section class="card hist">${head}<p class="iaintro">La app guarda su pronóstico antes de cada partido y, cuando termina, revisa si se dio. Aquí vas a ver qué tanto acierta en cuanto terminen los primeros partidos guardados.</p></section>`;
     }
-    const TABS = { G: "Ganador", T: "Total", H: "Hándicap", A: "Anotador" };
-    const NAME = { G: "al ganador", T: "al total (Más o Menos)", H: "al hándicap", A: "al máximo anotador" };
+    const TABS = { G: "Ganador", T: "Total", H: "Hándicap", Q: "Cuartos", A: "Anotador" };
+    const NAME = { G: "al ganador", T: "al total (Más o Menos)", H: "al hándicap", Q: "a la mayoría de los cuartos", A: "al máximo anotador" };
     const k = st.hTab;
     const rows = all.map(([id, h]) => ({ id, h, c: (histChecks(h) || []).find((x) => x.k === k) })).filter((x) => x.c).slice(-30);
     const n = rows.length, hits = rows.filter((x) => x.c.ok).length, pct = n ? Math.round(hits / n * 100) : 0;
@@ -1205,7 +1248,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="hsq" aria-label="${hits} aciertos de ${n}">${rows.map((x) => `<i class="${x.c.ok ? "ok" : ""}" title="${esc(x.h.away + " @ " + x.h.home)}"></i>`).join("")}</div>
       <div class="hsqk"><span>← más antiguos</span><span>más recientes →</span></div>
       <div class="hmini"><div><small>Últimos ${l10.length}</small><b>${h10} de ${l10.length}</b></div><div><small>Racha actual</small><b class="${streak ? "ok" : ""}">${streak ? `${streak} seguido${streak === 1 ? "" : "s"}` : "falló el último"}</b></div></div>
-      ${k !== "A" && buckets.some((b) => b.n) ? `<div class="hconf"><b>Mientras más segura está la app, más acierta</b><small>Probabilidad que daba la app · % de aciertos</small>
+      ${k !== "A" && k !== "Q" && buckets.some((b) => b.n) ? `<div class="hconf"><b>Mientras más segura está la app, más acierta</b><small>Probabilidad que daba la app · % de aciertos</small>
         ${buckets.map((b) => `<div class="hbar"><span>${b.l}</span><div><i style="width:${b.p || 0}%" class="${b.p == null ? "" : b.p >= 65 ? "ok" : b.p >= 50 ? "mid" : "low"}"></i></div><span>${b.p == null ? "—" : `<b>${b.p}%</b> ${b.w}/${b.n}`}</span></div>`).join("")}</div>` : ""}`
       : `<p class="iaintro">Todavía no hay partidos con este dato.</p>`}
       <div class="hrec"><div class="hrect">PARTIDOS RECIENTES</div>

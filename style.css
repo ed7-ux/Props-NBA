@@ -561,7 +561,7 @@ button { cursor: pointer; }
 /* Historial de aciertos */
 .hist { display: flex; flex-direction: column; gap: 14px; }
 .hhead h2 { margin: 0; }
-.htabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; background: var(--bg); border-radius: 14px; padding: 4px; }
+.htabs { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px; background: var(--bg); border-radius: 14px; padding: 4px; }
 .htabs button { border: 0; border-radius: 10px; min-height: 44px; font-weight: 600; font-size: 13px; background: transparent; color: var(--txt2); cursor: pointer; }
 .htabs button[aria-pressed="true"] { background: var(--brand); color: var(--bg); }
 .hring { display: flex; align-items: center; gap: 14px; }
@@ -790,3 +790,9 @@ details.dd:not([open]) { gap: 0; }
   .qr > * { font-size: 15px; }
 }
 .updated .updo { color: var(--muted); font-size: 12px; }
+.qr.ql > * { padding: 2px 0; font-size: 11px; color: var(--muted); background: none; font-weight: 500; }
+.qr.ql > b { font-family: Inter, sans-serif; font-size: 10px; padding-left: 4px; }
+.qcas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qcas > div { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.qcas small { font-size: 11px; color: var(--muted); } .qcas b { font-family: var(--display); font-size: 18px; }
+.htabs { flex-wrap: wrap; }

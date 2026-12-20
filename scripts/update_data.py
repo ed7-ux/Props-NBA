@@ -680,6 +680,7 @@ class EspnSource(CdnSource):
             pv = items[0]
             ho, ao = pv.get("homeTeamOdds") or {}, pv.get("awayTeamOdds") or {}
             if n == 0:
+                log(f"   casas: {len(items)} · campos: {sorted(pv.keys())}")
                 log("   ejemplo de líneas: " + json.dumps({k: pv.get(k) for k in ("details", "overUnder", "spread", "overOdds", "underOdds")})
                     + " home=" + json.dumps({k: ho.get(k) for k in ("favorite", "moneyLine", "spreadOdds", "current")})[:700])
             cur = pv.get("current") or {}
@@ -1052,6 +1053,11 @@ def build(src):
             tg.setdefault(h, []).append([ymd, a, 1, th["pts"], ta["pts"], poss, qh])
             tg.setdefault(a, []).append([ymd, h, 0, ta["pts"], th["pts"], poss, qa])
         out["tg"] = {k: sorted(v) for k, v in tg.items()}
+        import cuartos
+        qm = cuartos.qm_from_cache([os.path.join(ROOT, "data", "cache", f"box_{season}.json")])
+        if qm:
+            out["qm"] = qm
+            log(f"   patrón por cuarto: {qm}")
         log(f"   marcadores por equipo: {sum(len(v) for v in tg.values()) // 2} partidos")
     except Exception as e:  # noqa: BLE001
         log(f"   no se pudieron armar los marcadores por equipo ({e.__class__.__name__})")
@@ -1221,6 +1227,11 @@ def lineups_only():
         log(f"   lesiones: error {e.__class__.__name__}")
     try:
         src.game_lines(games)
+        # Al empezar el partido se congela la última línea de antes del inicio
+        old_lines = live.get("lines") or {}
+        for g in games:
+            if g.get("utc") and g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M") and g.get("id") in old_lines:
+                g["lines"] = old_lines[g["id"]]
         out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}
     except Exception as e:  # noqa: BLE001
         log(f"   líneas: error {e.__class__.__name__}")
