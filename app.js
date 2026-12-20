@@ -1292,12 +1292,13 @@ ${tabs.replace(/^        /gm, "    ")}
       [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
         teamPlayers(team).forEach((p) => {
           if (used.has(p.id) || inactive(p) || isOut(p) || starterOf(p) === "no") return;
-          if (avg(p.g.slice(-10).map((x) => x[3])) < 18) return;
+          if (avg(p.g.slice(-10).map((x) => x[3])) < 24) return;              // solo jugadores con minutos fijos
           st.ia.types.forEach((k) => {
             const sd = STATS.find((s) => s.k === k), b = bookOf(p.id, k);
             if (!sd || !b || !b.main) return;
             const [line, o, u] = b.main;
             if (!o || !u || o < 1.3 || u < 1.3) return;
+            if (MIN_LINE[k] && line < MIN_LINE[k]) return;                          // nada de líneas mínimas tipo "1.5 asistencias"
             const m = model(p, sd, opp, home, line), po = m.pOver;
             const fo = (1 / o) / (1 / o + 1 / u);
             [["over", po, fo, o], ["under", 1 - po, 1 - fo, u]].forEach(([side, pr, fair, odd]) => {
@@ -1317,13 +1318,16 @@ ${tabs.replace(/^        /gm, "    ")}
         });
       });
     });
-    out.sort((x, y) => y.ev - x.ev);
+    // La más probable primero; las de diferencia sospechosa (posible noticia) al final
+    out.sort((x, y) => (x.edge >= 0.2) - (y.edge >= 0.2) || y.pr - x.pr);
     const seen = new Set();
-    return out.filter((x) => (seen.has(x.p.id) ? false : seen.add(x.p.id))).slice(0, 10);
+    return out.filter((x) => (seen.has(x.p.id) ? false : seen.add(x.p.id)));
   }
   function valueHTML() {
-    const xs = valueList();
-    const body = xs.length ? xs.map((x, i) => `<div class="vrow">
+    const all = valueList();
+    const idx = all.length ? (st.ia.vIdx || 0) % all.length : 0;
+    const xs = all.length ? [all[idx]] : [];
+    const body = xs.length ? xs.map((x) => { const i = idx; return `<div class="vrow">
         <div class="vtop">${photo(x.p.id, x.p.n, "ph")}<div class="vname"><b>${esc(x.p.n)}</b><small>${esc(x.p.t)} ${x.home ? "vs" : "@"} ${esc(x.opp)} · ${new Date(x.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}</small></div><span class="vodd">${fmtDec(x.odd)}</span></div>
         <div class="vbet">${x.side === "over" ? "Más" : "Menos"} de ${r1(x.line)} ${esc(x.sd.unit)} <span>· esperamos ${r1(x.proj)}</span></div>
         <div class="vcmp"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(x.pr * 100)}%"></i></div><b>${Math.round(x.pr * 100)}/100</b>
@@ -1332,11 +1336,11 @@ ${tabs.replace(/^        /gm, "    ")}
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
         ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
         ${x.side === "over" ? `<button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>` : `<div class="note">Las selecciones de "Menos" se apuestan directo en tu casa.</div>`}
-      </div>`).join("") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.games ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
-    st.ia.vals = xs;
+      </div>`; }).join("") + (all.length > 1 ? `<button class="iabtn alt" id="valNext">🔍 Buscar otra (${idx + 1} de ${all.length})</button>` : "") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.games ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
+    st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
       <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
-      <p class="iaintro">Selecciones donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(D.oddsBook || "la casa")}.</p>
+      <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(D.oddsBook || "la casa")}.</p>
       ${body}
       <div class="note">Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y respeta la regla de no repetir jugadores.</div>
     </section>`;
@@ -1563,9 +1567,11 @@ ${tabs.replace(/^        /gm, "    ")}
       const y = window.scrollY; re(); window.scrollTo(0, y);
     }));
     $("#iaVal").addEventListener("click", () => {
-      st.ia.val = true; st.ia.manual = false; st.ia.view = null; st.ia.made = false; re();
+      st.ia.val = true; st.ia.vIdx = 0; st.ia.manual = false; st.ia.view = null; st.ia.made = false; re();
       const t = box.querySelector("#iaValCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+    const vn = $("#valNext");
+    if (vn) vn.addEventListener("click", () => { st.ia.vIdx = (st.ia.vIdx || 0) + 1; const y = window.scrollY; re(); window.scrollTo(0, y); });
     const vb = $("#valBack");
     if (vb) vb.addEventListener("click", () => { st.ia.val = false; re(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     box.querySelectorAll("[data-vadd]").forEach((b) => b.addEventListener("click", () => {
