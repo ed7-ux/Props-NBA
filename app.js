@@ -45,13 +45,14 @@
 
   const $ = (s, el = document) => el.querySelector(s);
   const view = $("#view");
+  const searchEl = $("#searchBox");
 
   // ---------- Utilidades ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const avg = (a) => (a.length ? sum(a) / a.length : 0);
-  const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
+  const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1)\.replace(/\.0$/, "");
   const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const statDef = () => STATS.find((s) => s.k === st.stat);
   const val = (g, sd = statDef()) => sd.idx.reduce((t, i) => t + (g[4 + i] || 0), 0);
@@ -343,6 +344,7 @@
         </div>`;
     view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
+    <div id="sSlot"></div>
     <div class="layout">
       <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
         <div class="step"><b>1</b>Elige el partido</div>
@@ -390,6 +392,9 @@ ${tabs.replace(/^        /gm, "    ")}
       </main>
     </div>`;
 
+    // Buscador fijo debajo de las pestañas (solo en Props)
+    const sb = $("#searchBox") || searchEl;
+    if (st.tab === "player") { $("#sSlot").appendChild(sb); sb.hidden = false; } else { sb.hidden = true; document.body.appendChild(sb); }
     // Eventos
     view.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => { st.gOpen = false; setGame(today[+b.dataset.game], false); renderAll(); }));
     const gs = $("#gSel");
@@ -463,32 +468,43 @@ ${tabs.replace(/^        /gm, "    ")}
     const side10 = l10.filter((g) => (over ? val(g, sd) > line : val(g, sd) < line)).length;
     const oddsTile = `<div class="tile"><span class="k">Últimos ${l10.length} partidos</span><span class="v">${side10} de ${l10.length}</span><span class="s">${over ? "pasó" : "quedó debajo de"} la línea</span></div>`;
 
-    const lightCls = { good: "g", mid: "m", bad: "b" }[lvl];
+    const POSN = { G: "Base", F: "Alero", C: "Pivot" };
+    const pctV = Math.round(pp * 100);
+    const lvC = pctV >= 60 ? "hi" : pctV >= 52 ? "md" : "lo";
+    const sideOdds = over ? dO : dU;
+    const hits = [5, 10, 15, 20].map((k) => {
+      const gs = m.G.slice(-k);
+      const h = gs.filter((g) => (over ? val(g, sd) > line : val(g, sd) < line)).length;
+      return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" };
+    });
+    const minsN = Math.round(avg(p.g.slice(-st.n).map((g) => g[3])));
+    const inj = injOf(p.id), ii = inj && injInfo(inj);
     const verdictHTML = `
-    <section class="verdict ${lvl === "good" ? "" : lvl}" aria-labelledby="s3" aria-live="polite">
-      <div class="step" id="s3"><b>3</b>Resultado</div>
-      <div class="vtop">
-        <div><div class="vtitle">${title}</div><div class="vpick">${pick}</div></div>
-        <div class="light" role="img" aria-label="Semáforo: ${title.toLowerCase()}">
-          <span class="${lvl === "good" ? "on " + lightCls : ""}">Buena</span>
-          <span class="${lvl === "mid" ? "on " + lightCls : ""}">Dudosa</span>
-          <span class="${lvl === "bad" ? "on " + lightCls : ""}">Evítala</span>
+    <section class="pcard" aria-live="polite">
+      <div class="pch">
+        ${photo(p.id, p.n, "pa")}
+        <div class="pcn"><b>${esc(p.n)}</b><small>${esc(p.t)} · ${POSN[p.pos] || "Jugador"} · ${minsN} min</small></div>
+        ${ii ? `<span class="ptag ${ii.lvl}">${esc(ii.txt)}</span>` : starterOf(p) === "yes" ? `<span class="ptag ok">✓ Titular</span>` : starterOf(p) === "no" ? `<span class="ptag no">Banca</span>` : ""}
+      </div>
+      <div class="pcm">
+        <div>
+          <div class="pck">${esc(sd.label)}</div>
+          <div class="pcl">${over ? "Más" : "Menos"} de ${r1(line)}</div>
+          <div class="pce">Esperamos ≈ <b>${r1(m.proj)}</b>${sideOdds ? ` · ${esc(st.oddsAuto && bk ? D.oddsBook || "Casa" : "Tu casa")} ${fmtDec(sideOdds)}` : ""}</div>
         </div>
+        <div class="pcp ${lvC}"><b>${pctV}%</b><small>probabilidad</small></div>
       </div>
-      <div class="tiles">
-        <div class="tile"><span class="k">Probabilidad de acierto</span><span class="v">${Math.round(pp * 100)}<small>/100</small></span><span class="s">calculada con sus estadísticas</span></div>
-        <div class="tile"><span class="k">Esperamos</span><span class="v">≈ ${r1(m.proj)}</span><span class="s">${sd.unit} · la línea es ${r1(line)}</span></div>
-        ${oddsTile}
-      </div>
+      <div class="pcbar ${lvC}"><i style="width:${pctV}%"></i></div>
+      <div class="hits">${hits.map((x) => `<div class="${x.c}"><small>Últ. ${x.k}</small><b>${x.h}/${x.n}</b></div>`).join("")}</div>
+      <div class="note">Cuántas veces ${over ? "pasó" : "quedó debajo de"} la línea de ${r1(line)} en sus últimos partidos.</div>
       ${book && book.p ? `<div class="cmp">
-        <div class="cmpt">Probabilidad de ${sideTxt} de ${r1(line)}</div>
-        <div class="cmpr"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(pp * 100)}%"></i></div><b>${Math.round(pp * 100)}/100</b></div>
-        <div class="cmpr"><span>Según el momio</span><div><i class="bk" style="width:${Math.round(book.p * 100)}%"></i></div><b>${Math.round(book.p * 100)}/100</b></div>
-        <div class="note">${book.noVig ? "Calculada con los dos momios, sin el margen de la casa." : "Calculada con tu momio; incluye el margen de la casa. Escribe también el del otro lado para quitarlo."}</div>
+        <div class="cmpr"><span>Estadísticas</span><div><i class="cs" style="width:${pctV}%"></i></div><b>${pctV}%</b></div>
+        <div class="cmpr"><span>Según la cuota</span><div><i class="bk" style="width:${Math.round(book.p * 100)}%"></i></div><b>${Math.round(book.p * 100)}%</b></div>
+        <div class="note">${book.noVig ? "La cuota se calcula con los dos momios, sin el margen de la casa." : "Incluye el margen de la casa. Escribe también el momio del otro lado para quitarlo."}</div>
       </div>` : book && book.other ? `<div class="note">Escribe el momio de ${sideTxt} para ver la probabilidad según la casa.</div>` : ""}
-      ${(() => { const i = injOf(p.id); if (!i) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
-        const ii = injInfo(i); return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${i.part ? ` (${esc(partEs(i.part))})` : ""} en el reporte de lesiones.</div>`; })()}
-      ${starterOf(p) === "no" && usualStarter(p) && !injOf(p.id) ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : starterOf(p) === "yes" ? `<div class="note">✅ Titular confirmado para hoy.</div>` : ""}
+      ${(() => { if (!inj) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
+        return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${inj.part ? ` (${esc(partEs(inj.part))})` : ""} en el reporte de lesiones.</div>`; })()}
+      ${starterOf(p) === "no" && usualStarter(p) && !inj ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : ""}
       ${m.nGames < 8 ? `<div class="note">Tiene pocos partidos esta temporada (${m.nGames}); el cálculo es menos seguro.</div>` : ""}
     </section>`;
 
@@ -818,8 +834,8 @@ ${tabs.replace(/^        /gm, "    ")}
       ${pctB != null ? `<div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${100 - pctB} %</b></span><span>Gana ${esc(H)} <b>${pctB} %</b></span></div>
         <div class="wpb bk"><i style="width:${100 - pctB}%" class="${favB === P.away ? "on" : ""}"></i><i style="width:${pctB}%" class="${favB === P.home ? "on" : ""}"></i></div></div>` : ""}
       <div class="gtiles">
-        ${T0 != null ? `<div class="tile"><span class="k">Total del casino</span><span class="v">${r1(T0)}</span><span class="s">Con estadísticas: Más <b>${Math.round(pOv * 100)}/100</b> · Menos <b>${100 - Math.round(pOv * 100)}/100</b></span></div>` : ""}
-        ${favLine ? `<div class="tile"><span class="k">Hándicap del casino</span><span class="v">${esc(favLine.t)} ${favLine.v === 0 ? "0" : "−" + r1(Math.abs(favLine.v))}</span><span class="s">Con estadísticas, ${esc(teamName(favLine.t))} lo cubre <b>${Math.round(pCover * 100)}/100</b></span></div>` : ""}
+        ${T0 != null ? `<div class="tile"><span class="k">Total del casino</span><span class="v">${r1(T0)}</span><span class="s">Con estadísticas: Más <b>${Math.round(pOv * 100)}%</b> · Menos <b>${100 - Math.round(pOv * 100)}%</b></span></div>` : ""}
+        ${favLine ? `<div class="tile"><span class="k">Hándicap del casino</span><span class="v">${esc(favLine.t)} ${favLine.v === 0 ? "0" : "−" + r1(Math.abs(favLine.v))}</span><span class="s">Con estadísticas, ${esc(teamName(favLine.t))} lo cubre <b>${Math.round(pCover * 100)}%</b></span></div>` : ""}
       </div>
       ${gap >= 0.15 ? `<div class="alert dtd"><b>Diferencia grande con las estadísticas.</b> Puede deberse a descansos o bajas de último momento que todavía no salen en el reporte de lesiones. Revisa las alineaciones antes de apostar.</div>` : ""}
     </section>`;
@@ -899,20 +915,161 @@ ${tabs.replace(/^        /gm, "    ")}
       const max = Math.max(...outs.map((x) => x.p));
       outs.forEach((x) => { x.best = x.p === max; });
       const line = GL && GL.total != null ? Number(GL.total) : Math.round(T) + 0.5;
-      return { N, rows, outs, max, T, sdT, a: ea, h: eh, favHome: M > 0, mixed, line, pHome: 1 - c(0),
+      return { N, rows, outs, max, T, sdT, sdM, M, a: ea, h: eh, favHome: M > 0, mixed, line, pHome: 1 - c(0),
         pOver: 1 - Phi((line - T) / sdT), in10: Math.round((2 * Phi(10 / sdT) - 1) * 10) };
     })();
     const gNow = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
     const hNow = gNow && D.hist[gNow.id] && D.hist[gNow.id].res ? D.hist[gNow.id] : null;
+    // ---------- Predicción por cuartos ----------
+    const TG = D.tg || {};
+    const qLeague = (() => {
+      const t = [0, 0, 0, 0];
+      Object.values(TG).forEach((rows) => rows.forEach((r) => { if (Array.isArray(r[6])) r[6].forEach((v, i) => { t[i] += v; }); }));
+      const sm = sum(t);
+      return sm ? t.map((v) => v / sm) : [0.25, 0.25, 0.25, 0.25];
+    })();
+    const qShare = (team) => {
+      const rows = (TG[team] || []).filter((r) => Array.isArray(r[6])).slice(-20);
+      const t = [0, 0, 0, 0];
+      rows.forEach((r) => r[6].forEach((v, i) => { t[i] += v; }));
+      const sm = sum(t), w = rows.length / (rows.length + 8);
+      return qLeague.map((l, i) => (sm ? w * (t[i] / sm) + (1 - w) * l : l));
+    };
+    const qSplit = (pts, team) => {
+      const tot = Math.round(pts), sh = qShare(team);
+      const q = sh.map((x) => Math.round(tot * x));
+      q[3] += tot - sum(q);
+      return q;
+    };
+    const qA = qSplit(W.a, P.away), qH = qSplit(W.h, P.home);
+    const favT = W.favHome ? P.home : P.away, favPct = Math.round(Math.max(W.pHome, 1 - W.pHome) * 100);
+    const qRow = (t, q, fav) => `<div class="qr${fav ? " fav" : ""}"><b>${esc(t)}</b>${q.map((v) => `<span>${v}</span>`).join("")}<em>${sum(q)}</em></div>`;
+
+    // ---------- Análisis del enfrentamiento (últimos N) ----------
+    const N = st.aiN || 10;
+    const form = (team) => {
+      const rows = (TG[team] || []).slice(-N);
+      const wp = rows.filter((r) => r[5] > 0);
+      const pts = sum(wp.map((r) => r[3])), opp = sum(wp.map((r) => r[4])), poss = sum(wp.map((r) => r[5]));
+      return {
+        off: poss ? (pts / poss) * 100 : null, def: poss ? (opp / poss) * 100 : null, pace: wp.length ? poss / wp.length : null,
+        w: rows.filter((r) => r[3] > r[4]).length, l: rows.filter((r) => r[3] < r[4]).length, n: rows.length,
+        ppg: rows.length ? avg(rows.map((r) => r[3])) : null, opg: rows.length ? avg(rows.map((r) => r[4])) : null,
+      };
+    };
+    const fA = form(P.away), fH = form(P.home);
+    const h2 = (TG[P.home] || []).filter((r) => r[1] === P.away);
+    const h2H = h2.filter((r) => r[3] > r[4]).length, h2A = h2.length - h2H;
+    const cmpRow = (label, a, b, fmt, lowBetter, ta, tb) => {
+      if (a == null || b == null) return "";
+      const sa = lowBetter ? b / (a + b || 1) : a / (a + b || 1);
+      const best = a === b ? "" : (lowBetter ? a < b : a > b) ? "a" : "b";
+      return `<div class="mrow"><div class="mrl"><b class="${best === "a" ? "on" : ""}">${ta || fmt(a)}</b><span>${label}</span><b class="${best === "b" ? "on" : ""}">${tb || fmt(b)}</b></div>
+        <div class="mbar"><i class="a" style="width:${Math.round(sa * 100)}%"></i><i class="b"></i></div></div>`;
+    };
+    const f1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
+    const claves = [];
+    {
+      const homeRows = (TG[P.home] || []).filter((r) => r[2] === 1), roadRows = (TG[P.home] || []).filter((r) => r[2] === 0);
+      if (homeRows.length >= 4 && roadRows.length >= 4) {
+        const d = avg(roadRows.map((r) => r[4])) - avg(homeRows.map((r) => r[4]));
+        if (Math.abs(d) >= 3) claves.push(`${esc(H)} en casa permite ${Math.round(Math.abs(d))} pts ${d > 0 ? "menos" : "más"} por partido que de visita.`);
+      }
+      const Lp = D.gm.Lp;
+      if (P.poss > Lp + 1.5) claves.push(`Ritmo esperado alto (${r1(P.poss)} posesiones): más posesiones favorecen un total alto.`);
+      else if (P.poss < Lp - 1.5) claves.push(`Ritmo esperado lento (${r1(P.poss)} posesiones): menos posesiones favorecen un total bajo.`);
+      [[P.ma, A], [P.mh, H]].forEach(([mm, t]) => {
+        if (!mm.list.length) return;
+        const names = mm.list.slice(0, 2).map((x) => esc(x.p.n) + (x.lvl === "dtd" ? " (duda)" : "")).join(" y ");
+        claves.push(`${esc(t)} sin ${names}: ≈ ${Math.round(mm.pts)} pts menos de lo normal.`);
+      });
+      [[fA, A], [fH, H]].forEach(([f, t]) => { if (f.n >= 5 && f.w / f.n >= 0.7) claves.push(`${esc(t)} llega en buena racha: ${f.w} victorias en sus últimos ${f.n}.`); else if (f.n >= 5 && f.l / f.n >= 0.7) claves.push(`${esc(t)} llega mal: ${f.l} derrotas en sus últimos ${f.n}.`); });
+      if (h2.length) claves.push(`Esta temporada: ${h2.map((r) => `${esc(H)} ${r[3]}–${r[4]} ${esc(A)}`).join(" · ")}.`);
+    }
+
+    // ---------- % Cuotas del casino ----------
+    const bookName = String((GL && GL.book) || D.oddsBook || "del casino").replace(/^Draft Kings$/i, "DraftKings");
+    const cuotas = (() => {
+      if (!GL) return [];
+      const out = [];
+      const T0 = GL.total != null ? Number(GL.total) : null, S = GL.spreadHome != null ? Number(GL.spreadHome) : null;
+      if (T0 != null) {
+        const po = 1 - Phi((T0 - W.T) / W.sdT), ov = po >= 0.5;
+        out.push({ k: `Total · ${r1(T0)}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, o: ov ? GL.over : GL.under });
+      }
+      if (S != null) {
+        const pc = 1 - Phi((-S - W.M) / W.sdM);          // local cubre su hándicap
+        const favH = S <= 0;
+        const pFav = favH ? pc : 1 - pc;
+        const showFav = pFav >= 0.5;
+        const team = showFav === favH ? H : A;
+        const ln = showFav ? -Math.abs(S) : Math.abs(S);
+        out.push({ k: `Hándicap · ${esc(showFav === favH ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, v: ln > 0 ? `${esc(team)} gana o pierde por menos de ${r1(Math.abs(ln))}` : `${esc(team)} gana por más de ${r1(Math.abs(ln))}`, p: Math.max(pFav, 1 - pFav), o: (showFav === favH) ? GL.spreadHomeOdds : GL.spreadAwayOdds });
+      }
+      if (GL.mlHome || GL.mlAway) out.push({ k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), o: W.favHome ? GL.mlHome : GL.mlAway });
+      return out;
+    })();
+
+    // ---------- Top 5 anotadores ----------
+    const scorers = L.pts.slice(0, 5).map((x) => {
+      const pl = x.c.p, bk = bookOf(pl.id, "PTS");
+      const line = bk && bk.main ? bk.main[0] : Math.max(0.5, Math.round(x.c.pts) - 0.5);
+      return { pl, team: x.c.team, pts: x.c.pts, pr: x.pr, line, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
+        hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => g[4] > line).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
+    });
+
     box.innerHTML = `
     ${hNow ? finalCardHTML(hNow) : ""}
-    <section class="card hwin">
-      <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
-      <div class="seg">${[5, 10, 15, 20].map((n) => `<button data-ain="${n}" aria-pressed="${W.N === n}">Últimos ${n}</button>`).join("")}</div>
-      <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span class="${W.favHome ? "" : "win"}">${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span class="${W.favHome ? "win" : ""}">${Math.round(W.h)}</span></div></div>
-      <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${Math.round((1 - W.pHome) * 100)} %</b></span><span>Gana ${esc(H)} <b>${Math.round(W.pHome * 100)} %</b></span></div>
-        <div class="wpb"><i style="width:${Math.round((1 - W.pHome) * 100)}%" class="${W.favHome ? "" : "on"}"></i><i style="width:${Math.round(W.pHome * 100)}%" class="${W.favHome ? "on" : ""}"></i></div></div>
-      <p class="hwp">Marcador esperado de AnálisisIA. Rara vez queda exacto: lo normal es que cada equipo termine hasta <b>10 puntos arriba o abajo</b>.</p>
+    <section class="card qcard">
+      <div class="ch"><div><h2>Predicción por cuartos</h2><small>${esc(when)}${when ? " · " : ""}ataque, defensa, ritmo, forma y H2H</small></div><span class="iatag">IA</span></div>
+      <div class="qt">
+        <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><em>Total</em></div>
+        ${qRow(P.away, qA, !W.favHome)}${qRow(P.home, qH, W.favHome)}
+      </div>
+      <div class="favbox">
+        <div class="fbt"><span>${esc(teamName(favT))}, favorito</span><b>${favPct}%</b></div>
+        <div class="fbar"><i style="width:${favPct}%"></i></div>
+        <div class="fbs"><span>Probabilidad de ganar</span><span>Total ≈ ${Math.round(W.T)}</span></div>
+      </div>
+      <div class="note">Cada equipo puede terminar unos 10 puntos arriba o abajo. Los cuartos se reparten según cómo anota cada equipo por cuarto esta temporada.</div>
+    </section>
+
+    <section class="card mcard">
+      <h2>Análisis del enfrentamiento</h2>
+      <div class="mhead"><b class="ta">${esc(A)}</b>
+        <label class="ddsel"><span class="sr">Partidos a usar</span><select id="aiN">${[5, 10, 15, 20].map((n) => `<option value="${n}"${n === N ? " selected" : ""}>Últimos ${n}</option>`).join("")}</select></label>
+        <b class="th">${esc(H)}</b></div>
+      ${cmpRow("Ataque · pts por 100 posesiones", fA.off, fH.off, f1)}
+      ${cmpRow("Defensa · pts permitidos por 100", fA.def, fH.def, f1, true)}
+      ${cmpRow("Ritmo · posesiones por partido", fA.pace, fH.pace, f1)}
+      ${cmpRow("Puntos por partido", fA.ppg, fH.ppg, f1)}
+      ${cmpRow(`Forma · ganados-perdidos`, fA.w, fH.w, String, false, `${fA.w}-${fA.l}`, `${fH.w}-${fH.l}`)}
+      ${h2.length ? cmpRow("H2H · victorias esta temporada", h2A, h2H, (x) => String(x)) : `<div class="mrow"><div class="mrl"><b>–</b><span>H2H · aún no se enfrentan</span><b>–</b></div></div>`}
+      ${claves.length ? `<div class="keys"><h3>Claves del partido</h3>${claves.slice(0, 4).map((c) => `<p>${c}</p>`).join("")}</div>` : ""}
+    </section>
+
+    ${cuotas.length ? `<section class="card ccard">
+      <h2>% Cuotas ${esc(bookName)}</h2>
+      ${cuotas.map((c) => `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b>${c.o ? `<small>cuota ${fmtDec(c.o)}</small>` : ""}</div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
+      <div class="note">Probabilidad según nuestras estadísticas para cada línea del casino · ${agoTxt(D.liveUpdated || D.updated)}.</div>
+    </section>` : ""}
+
+    <details class="card dd" open>
+      <summary><div><h2>Anotador del partido</h2><small>Top 5 más probables</small></div><i aria-hidden="true">▾</i></summary>
+      ${scorers.map((x, i) => `<button class="sc" data-goto="${x.pl.id}">
+        <span class="scn">${i + 1}</span>
+        <span class="sci"><b>${esc(x.pl.n)} <em>· ${esc(x.team)}</em></b><small>Esperamos ≈ ${r1(x.pts)} pts</small><small>${x.real ? esc(String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")) + ": " : "Línea estimada: "}Más de ${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : ""}</small></span>
+        <span class="scp"><b>${fmtP(x.pr)}</b><small>anotador</small></span>
+        <span class="hits">${x.hits.map((h) => `<span class="${h.c}"><small>Últ. ${h.k}</small><b>${h.h}/${h.n}</b></span>`).join("")}</span>
+      </button>`).join("")}
+      <div class="note">% = probabilidad de ser el máximo anotador (simulación de 4,000 partidos). Los cuadritos dicen cuántas veces pasó su línea de puntos. Toca un jugador para ver sus props.</div>
+    </details>
+
+    ${lineupsHTML(P.away, P.home, g)}
+    ${injuriesHTML()}
+
+    <details class="card dd more">
+      <summary><div><h2>Más detalles</h2><small>¿De dónde sale?, ¿quién gana y por cuánto?, total con tu línea</small></div><i aria-hidden="true">▾</i></summary>
       <h3>¿De dónde sale?</h3>
       <div class="aitab">${W.rows.map((r) => `<div class="air"><div><b>${r.k}</b><small>${r.s}</small></div><span>${r.a == null ? "—" : `${Math.round(r.a)}–${Math.round(r.h)}`}</span><em>${r.a == null ? "" : r.pct + "%"}</em></div>`).join("")}</div>
       <div class="note">Marcador ${esc(A)}–${esc(H)} según cada fuente, y cuánto pesa en el resultado final.</div>
@@ -922,7 +1079,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="hwb"><i style="width:${(o.p / W.max) * 100}%"></i></div>
         <small>${o.best ? "Lo más probable · " : ""}${esc(o.s)}</small></div>`).join("")}
       <h3>¿Cuántos puntos en total?</h3>
-      <p class="hwp">AnálisisIA espera unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
+      <p class="hwp">Esperamos unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
       <div class="sub"><label for="tline">Línea de total${W.mixed ? " (empieza con la del casino; pon la de tu casa)" : " de tu casa"}</label></div>
       <div class="stepper">
         <button id="tDown" aria-label="Bajar la línea 1">−</button>
@@ -930,28 +1087,19 @@ ${tabs.replace(/^        /gm, "    ")}
         <button id="tUp" aria-label="Subir la línea 1">+</button>
       </div>
       <div class="ou" id="ou"></div>
-      <div class="note">El modelo de ataque y defensa se probó con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales y acertó al ganador ${Math.round((T.winner || 0.67) * 100)} % de las veces. Revisa abajo el Historial de aciertos.</div>
-    </section>
-
-    ${linesHTML}
-    ${lineupsHTML(P.away, P.home, g)}
-    ${injuriesHTML()}
-
-    <section class="card">
-      <h2>Máximo anotador probable</h2>
-      <ul class="lead">${L.pts.map((x, i) => `<li><button data-goto="${x.c.p.id}">${photo(x.c.p.id, x.c.p.n, "ph")}
-        <span class="ln"><b>${esc(x.c.p.n)}</b><small>${esc(x.c.team)} · ≈ ${Math.round(x.c.pts)} pts</small><i class="lb"><i style="width:${(x.pr / L.pts[0].pr) * 100}%" class="${i === 0 ? "on" : ""}"></i></i></span>
-        <span class="lp">${fmtP(x.pr)}</span></button></li>`).join("")}</ul>
       <div class="gtiles">
         ${L.reb ? `<button class="tile lt" data-goto="${L.reb.c.p.id}" data-st="REB"><span class="k">Más rebotes</span><span class="v sm">${esc(L.reb.c.p.n)}</span><span class="s">≈ ${Math.round(L.reb.c.reb)} reb · ${fmtP(L.reb.pr)}</span></button>` : ""}
         ${L.ast ? `<button class="tile lt" data-goto="${L.ast.c.p.id}" data-st="AST"><span class="k">Más asistencias</span><span class="v sm">${esc(L.ast.c.p.n)}</span><span class="s">≈ ${Math.round(L.ast.c.ast)} ast · ${fmtP(L.ast.pr)}</span></button>` : ""}
       </div>
-      <div class="note">Toca un jugador para ver sus props. Simulación de 4,000 partidos con las proyecciones de cada jugador.</div>
-    </section>
+      <div class="note">El modelo de ataque y defensa se probó con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales y acertó al ganador ${Math.round((T.winner || 0.67) * 100)}% de las veces.</div>
+    </details>
 
     ${historyHTML()}`;
+    const aiSel = $("#aiN");
+    if (aiSel) aiSel.addEventListener("change", () => { st.aiN = +aiSel.value; keepScroll(renderGame); });
+    box.querySelectorAll("details.dd").forEach((d, i) => d.addEventListener("toggle", () => { st.ddOpen = st.ddOpen || {}; st.ddOpen[i] = d.open; }));
+    if (st.ddOpen) box.querySelectorAll("details.dd").forEach((d, i) => { if (i in st.ddOpen) d.open = st.ddOpen[i]; });
     bindHistory(box);
-    box.querySelectorAll("[data-ain]").forEach((b) => b.addEventListener("click", () => { st.aiN = +b.dataset.ain; keepScroll(renderGame); }));
 
     const ou = () => {
       const v = parseFloat(String(st.tLine).replace(",", "."));
@@ -959,8 +1107,8 @@ ${tabs.replace(/^        /gm, "    ")}
       if (!isFinite(v)) { el.innerHTML = `<div class="note">Escribe la línea de total (por ejemplo 221.5).</div>`; return; }
       const po = 1 - Phi((v - W.T) / W.sdT);
       const best = po >= 0.55 ? "over" : po <= 0.45 ? "under" : "";
-      el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)}<small>/100</small></b><small>probabilidad</small></div>
-        <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)}<small>/100</small></b><small>probabilidad</small></div>
+      el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)}%</b><small>probabilidad</small></div>
+        <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)}%</b><small>probabilidad</small></div>
         ${best ? "" : `<div class="ounote">Muy parejo con esta línea: las estadísticas no se inclinan claramente por ningún lado.</div>`}`;
     };
     ou();
@@ -1223,7 +1371,7 @@ ${tabs.replace(/^        /gm, "    ")}
   const liveBox = {};
   const gidOf = (l) => l.gid || ((D.today || []).find((g) => g.home === l.home && g.away === l.away) || {}).id;
   const loadB = () => { try { return JSON.parse(localStorage.getItem(BKEY) || "[]") || []; } catch (e) { return []; } };
-  const saveB = (list) => { try { localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 60))); return true; } catch (e) { return false; } };
+  const saveB = (list) => { try { localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 400))); return true; } catch (e) { return false; } };
   const ymdET = (iso) => { const t = new Date(new Date(iso).getTime() - 5 * 36e5); return t.getUTCFullYear() * 10000 + (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); };
   const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;
   // Resultado de una selección: win | loss | void | pend
@@ -1258,22 +1406,63 @@ ${tabs.replace(/^        /gm, "    ")}
     return { s, rs };
   }
   function boletosHTML() {
-    const list = loadB();
-    if (!list.length) return "";
-    const res = list.map((t) => ({ t, r: ticketResult(t) }));
-    const cnt = (s) => res.filter((x) => x.r.s === s || (s === "pend" && x.r.s === "live")).length;
-    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "🔒 En juego" };
+    const all = loadB();
+    if (!all.length) return "";
+    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "En juego" };
     const LEG = { win: "✓", loss: "✕", pend: "•", void: "–", live: "▸" };
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
+    const today = dayKey(Date.now());
+    const mode = st.ia.bMode || "hoy";
+    const sel = mode === "hoy" ? today : (st.ia.bDay || today);
+    const byDay = new Map();
+    all.forEach((t) => { const k = ticketDay(t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(t); });
+    const dayStatus = (k) => {
+      const rs = (byDay.get(k) || []).map((t) => ticketResult(t).s);
+      if (!rs.length) return "";
+      if (rs.some((x) => x === "live" || x === "pend")) return "live";
+      return rs.some((x) => x === "win") ? "win" : rs.every((x) => x === "void") ? "void" : "loss";
+    };
+    const list = (byDay.get(sel) || []).slice().sort((x, y) => (x.saved < y.saved ? 1 : -1));
+    const res = list.map((t) => ({ t, r: ticketResult(t) }));
+    const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); let x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const todayTxt = (() => { const d = new Date(); return d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })\.replace(/\./g, "").replace(",", "").replace(/ de /g, " "); })();
+
+    let cal = "";
+    if (mode === "cal") {
+      const ym = st.ia.calM || Math.floor(sel / 100);
+      const y = Math.floor(ym / 100), mo = ym % 100;
+      const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate();
+      const lead = (first.getDay() + 6) % 7;
+      let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " ");
+      mName = mName.charAt(0).toUpperCase() + mName.slice(1);
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push(`<span></span>`);
+      for (let d = 1; d <= days; d++) {
+        const k = ym * 100 + d, stt = dayStatus(k);
+        const cls = [k === sel ? "on" : "", k === today ? "today" : "", k > today ? "fut" : ""].join(" ");
+        cells.push(stt ? `<button class="${cls}" data-bday="${k}" aria-pressed="${k === sel}" aria-label="${fmtDay(k)}: ${(byDay.get(k) || []).length} boletos">${d}<i class="${stt}"></i></button>` : `<span class="${cls}">${d}<i></i></span>`);
+      }
+      cal = `<div class="cal">
+        <div class="calh"><button id="calPrev" aria-label="Mes anterior">‹</button><b>${esc(mName)}</b><button id="calNext" aria-label="Mes siguiente">›</button></div>
+        <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>
+        <div class="call"><span><i class="win"></i>Ganado</span><span><i class="loss"></i>Perdido</span><span><i class="live"></i>En juego</span></div>
+      </div>`;
+    }
+    const won = res.filter((x) => x.r.s === "win").length, live = res.filter((x) => x.r.s === "live" || x.r.s === "pend").length;
     return `<section class="card" id="misBoletos">
-      <div class="bhead"><h2>Mis boletos</h2><span>Cada selección se marca sola: ✅ al pasar su línea, ❌ si su partido termina sin llegar. Con una ❌ el boleto queda perdido.</span></div>
-      <div class="bsum"><div class="win"><b>${cnt("win")}</b>Ganados</div><div class="loss"><b>${cnt("loss")}</b>Perdidos</div><div class="pend"><b>${cnt("pend")}</b>Pendientes</div></div>
-      ${res.map(({ t, r }) => `<div class="bol ${r.s}">
-        <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
-        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
-        <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "🔒 Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
-      </div>`).join("")}
-      <div class="note">Los boletos se guardan solo en este celular o PC (en este navegador). Cada persona que abre la página ve únicamente los suyos. Si borras los datos del navegador, se pierden. Si un jugador no juega, la selección queda anulada, como en la mayoría de las casas.</div>
+      <h2>Mis boletos</h2>
+      <div class="bmode" role="group" aria-label="Ver boletos">
+        <button data-bm="hoy" aria-pressed="${mode === "hoy"}">Hoy · ${esc(todayTxt)}</button>
+        <button data-bm="cal" aria-pressed="${mode === "cal"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</button>
+      </div>
+      ${cal}
+      <div class="bday"><b>${mode === "hoy" ? "Hoy" : esc(fmtDay(sel))}</b><span>${list.length ? `${list.length} boleto${list.length === 1 ? "" : "s"} · ${won} ganado${won === 1 ? "" : "s"}${live ? ` · ${live} en juego` : ""}` : "sin boletos"}</span></div>
+      ${res.length ? res.map(({ t, r }) => `<div class="bol ${r.s}">
+        <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
+        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((q) => q.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
+        <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
+      </div>`).join("") : `<div class="empty">${mode === "hoy" ? "Todavía no guardas boletos hoy." : "No guardaste boletos ese día."}</div>`}
+      <div class="note">Cada selección se marca sola: ✓ al pasar su línea, ✕ si su partido termina sin llegar (con una ✕ el boleto queda perdido). Los boletos se guardan solo en este navegador.</div>
     </section>`;
   }
 
@@ -1329,8 +1518,8 @@ ${tabs.replace(/^        /gm, "    ")}
     const body = xs.length ? xs.map((x) => { const i = idx; return `<div class="vrow">
         <div class="vtop">${photo(x.p.id, x.p.n, "ph")}<div class="vname"><b>${esc(x.p.n)}</b><small>${esc(x.p.t)} ${x.home ? "vs" : "@"} ${esc(x.opp)} · ${new Date(x.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}</small></div><span class="vodd">${fmtDec(x.odd)}</span></div>
         <div class="vbet">${x.side === "over" ? "Más" : "Menos"} de ${r1(x.line)} ${esc(x.sd.unit)} <span>· esperamos ${r1(x.proj)}</span></div>
-        <div class="vcmp"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(x.pr * 100)}%"></i></div><b>${Math.round(x.pr * 100)}/100</b>
-          <span>Según el momio</span><div><i class="bk" style="width:${Math.round(x.fair * 100)}%"></i></div><b>${Math.round(x.fair * 100)}/100</b></div>
+        <div class="vcmp"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(x.pr * 100)}%"></i></div><b>${Math.round(x.pr * 100)}%</b>
+          <span>Según el momio</span><div><i class="bk" style="width:${Math.round(x.fair * 100)}%"></i></div><b>${Math.round(x.fair * 100)}%</b></div>
         <div class="vedge">Ventaja de <b>+${Math.round(x.edge * 100)} puntos</b> · ganancia esperada <b style="white-space:nowrap">+${Math.round(x.ev * 100)} %</b></div>
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
         ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
@@ -1453,6 +1642,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <section class="ticket">
         ${vt ? `<div class="tview"><span>Boleto guardado el ${new Date(vt.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${{ win: "Ganado", loss: "Perdido", pend: "Pendiente", void: "Anulado", live: "🔒 En juego" }[ticketResult(vt).s]}</span><button class="linkbtn" id="iaClose">Cerrar</button></div>` : ""}
         ${man ? `<div class="tview man"><span>Armando mi Props IA</span><span class="tvb"><button class="linkbtn" id="manBack">← Volver</button></span></div>` : ""}
+        ${!vt && !man ? `<div class="tview man"><span>Props IA generado</span><span class="tvb"><button class="linkbtn" id="genBack">← Volver</button></span></div>` : ""}
         ${lk ? `<div class="tlock top">🔒 Boleto cerrado: ya empezó el primer partido</div>` : ""}
         <div class="thead"><span>${vt ? "Boleto guardado" : man ? "Mi Props IA" : "Props IA"} · Parlay de ${best.pick.length}</span><b>${fmtDec(totalOdds)}</b></div>
         ${groups.map((g) => `<div class="tgame">
@@ -1464,12 +1654,12 @@ ${tabs.replace(/^        /gm, "    ")}
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input${lk} data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
-              <small>${l.sd.label} · pasó la línea en sus últimos partidos:</small>
-              <span class="tpass">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}">${h}/${gs.length}</span>`; }).join("")}</span>
+              <small>${l.sd.label} · veces que pasó la línea:</small>
+              <span class="hits">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b></span>`; }).join("")}</span>
               <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span>
               ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · ${l.res.live ? "lleva" : "hizo"} ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : l.res.s === "live" ? (l.res.v != null ? `▸ En juego · lleva ${r1(l.res.v)} de ${r1(l.line)}` : "▸ En juego") : "– Anulada: no jugó"}</span>` : ""}</div>
-            <div class="tlo"><span>${Math.round(l.p * 100)}/100</span>
+            <div class="tlo"><span>${Math.round(l.p * 100)}%</span>
               <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
             ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button><button class="tx sug" data-sug="${l.pl.id + l.sd.k}" data-o="${l.odds}">💡 Sugerir jugador</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
               <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>`}
@@ -1486,12 +1676,12 @@ ${tabs.replace(/^        /gm, "    ")}
           const hi = best.pick.filter((l) => l.p >= 0.75).length;
           const lvA = avgP >= 75 ? "hi" : avgP >= 60 ? "md" : "lo";
           return `<div class="green ${lvA}">
-            <div class="gl"><span>Confianza de las selecciones</span><b>${avgP}<small>/100</small></b></div>
+            <div class="gl"><span>Confianza de las selecciones</span><b>${avgP}%</b></div>
             <div class="gbar"><i style="width:${avgP}%"></i></div>
-            <p>Promedio de probabilidad de las ${best.pick.length} selecciones según sus estadísticas · ${hi} de ${best.pick.length} con 75/100 o más.</p>
+            <p>Promedio de probabilidad de las ${best.pick.length} selecciones según sus estadísticas · ${hi} de ${best.pick.length} con 75% o más.</p>
           </div>
           <div class="green sm ${lv}">
-            <div class="gl"><span>Probabilidad de acertar todo el boleto</span><b>${pct}<small>/100</small></b></div>
+            <div class="gl"><span>Probabilidad de acertar todo el boleto</span><b>${pct}%</b></div>
             <div class="gbar"><i style="width:${pct}%"></i></div>
             <p>Para ganar el parlay tienen que cumplirse todas a la vez; por eso este número es menor que el de cada selección.</p>
           </div>
@@ -1500,8 +1690,8 @@ ${tabs.replace(/^        /gm, "    ")}
             <div><span>Selecciones</span><b>${best.pick.length}</b></div>
           </div>
           <ul class="tips">
-            <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> más de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}/100).</span></li>
-            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}/100). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
+            <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> más de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}%).</span></li>
+            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}%). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
           </ul>`;
         })()}
         <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
@@ -1545,10 +1735,10 @@ ${tabs.replace(/^        /gm, "    ")}
     <section class="card">
       <h2>¿Cómo se calcula?</h2>
       <ul class="why">
-        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección tiene su probabilidad de acierto (de 1 a 100), calculada con sus últimos partidos, el rival, si juega de local o visitante, sus minutos y las lesiones.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>La probabilidad del boleto completo es la <b>multiplicación</b> de todas. Por ejemplo, 3 selecciones de 80/100 dan 51/100.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Cada selección tiene su probabilidad de acierto (en %), calculada con sus últimos partidos, el rival, si juega de local o visitante, sus minutos y las lesiones.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>La probabilidad del boleto completo es la <b>multiplicación</b> de todas. Por ejemplo, 3 selecciones de 80% dan 51%.</span></li>
         <li><span class="ic y" aria-hidden="true">✓</span><span>Para una probabilidad más alta, usa <b>menos selecciones</b> o <b>líneas más bajas</b>. Para un momio más alto, agrega selecciones o sube las líneas.</span></li>
-        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están revisadas con ~65,000 líneas de esta temporada: cuando marca 85/100, se acertó unas 86 de cada 100 veces.</span></li>
+        <li><span class="ic i" aria-hidden="true">i</span><span>Las probabilidades están revisadas con ~65,000 líneas de esta temporada: cuando marca 85%, se acertó unas 86 de cada 100 veces.</span></li>
       </ul>
     </section>`;
 
@@ -1667,6 +1857,13 @@ ${tabs.replace(/^        /gm, "    ")}
       if (!confirm("¿Borrar este boleto?")) return;
       saveB(loadB().filter((t) => t.id !== b.dataset.bdel)); re();
     }));
+    box.querySelectorAll("[data-bm]").forEach((b) => b.addEventListener("click", () => { st.ia.bMode = b.dataset.bm; st.ia.bDay = null; st.ia.calM = null; re(); }));
+    box.querySelectorAll("[data-bday]").forEach((b) => b.addEventListener("click", () => { st.ia.bDay = +b.dataset.bday; re(); }));
+    const cm = (d) => { const base = st.ia.calM || Math.floor((st.ia.bDay || dayKey(Date.now())) / 100); let y = Math.floor(base / 100), m = base % 100 + d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } st.ia.calM = y * 100 + m; re(); };
+    const cp = $("#calPrev"); if (cp) cp.addEventListener("click", () => cm(-1));
+    const cn = $("#calNext"); if (cn) cn.addEventListener("click", () => cm(1));
+    const gb = $("#genBack"); if (gb) gb.addEventListener("click", () => { st.ia.made = false; st.ia.swapOpen = null; re(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    showUpdated();
     const tt = $("#iaTotal"); if (tt) tt.addEventListener("change", () => { st.ia.total = tt.value; re(); });
     box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { st.ia.excl.push(b.dataset.ex); re(); }));
     box.querySelectorAll("[data-swap]").forEach((b) => b.addEventListener("click", () => {
@@ -1684,7 +1881,7 @@ ${tabs.replace(/^        /gm, "    ")}
         const ms = swapMatches(swIn.value, used);
         res.innerHTML = swIn.value.trim().length < 2 ? `<div class="note">Escribe al menos 2 letras. Solo jugadores de los partidos de hoy.</div>`
           : ms.length ? ms.map((p) => { const g = gameOf(p.t); const lg = legFor(p, st.ia.swapK);
-            return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}/100</b></em>` : ""}</button>`; }).join("")
+            return `<button class="swo" data-swpid="${p.id}">${photo(p.id, p.n, "ph")}<span><b>${esc(p.n)}</b><small>${esc(p.t)} · ${g ? esc(g.away + " @ " + g.home) : ""}</small></span>${lg ? `<em>Más de ${r1(lg.line)} ${esc(sd.unit)}<b>${Math.round(lg.p * 100)}%</b></em>` : ""}</button>`; }).join("")
           : `<div class="note">No encontré a ese jugador en los partidos de hoy. Puede estar fuera por lesión o ya estar en otro de tus boletos de hoy.</div>`;
         res.querySelectorAll("[data-swpid]").forEach((x) => x.addEventListener("click", () => {
           const f = swIn.dataset.for, pid = +x.dataset.swpid;
@@ -1725,10 +1922,23 @@ ${tabs.replace(/^        /gm, "    ")}
   // ---------- Inicio ----------
   function showUpdated() {
     const el = $("#updated");
-    const d = new Date(D.updated);
-    const txt = isNaN(d) ? "" : d.toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-    el.innerHTML = `Actualizado: ${esc(txt)}${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
+    const times = [D.updated, D.liveUpdated, D.oddsUpdated].map((x) => Date.parse(x)).filter((x) => isFinite(x));
+    const last = times.length ? new Date(Math.max(...times)) : null;
+    const now = new Date();
+    let day = now.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " ");
+    day = day.charAt(0).toUpperCase() + day.slice(1);
+    const n = (D.today || []).length;
+    const hr = last ? last.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
+    const sameDay = last && last.toDateString() === now.toDateString();
+    const upd = last ? `Actualizado ${sameDay ? hr : last.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " " + hr}` : "";
+    el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}<br><span class="upd">${esc(upd)}</span>${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
+    const tk = $("#tkN");
+    if (tk) tk.textContent = todayTickets().length;
   }
+  // Boletos guardados para los partidos de hoy
+  const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
+  const ticketDay = (t) => dayKey((t.legs[0] && t.legs[0].utc) || t.saved);
+  const todayTickets = () => loadB().filter((t) => ticketDay(t) === dayKey(Date.now()));
 
   async function start(saved) {
     try {
@@ -1748,16 +1958,7 @@ ${tabs.replace(/^        /gm, "    ")}
     } catch (e) { /* sin historial todavía */ }
     D.hist = D.hist || {};
     await loadResults();
-    try {
-      const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
-      if (r2.ok) {
-        const LV = await r2.json();
-        if (LV.injuries && LV.injUpdated && (!D.injUpdated || LV.injUpdated > D.injUpdated)) { D.injuries = LV.injuries; D.injUpdated = LV.injUpdated; }
-        (D.today || []).forEach((g) => { if (LV.lines && LV.lines[g.id]) g.lines = LV.lines[g.id]; });
-        D.starters = LV.starters || {};
-        D.liveUpdated = LV.updated;
-      }
-    } catch (e) { /* sin revisión rápida: se usa nba.json */ }
+    await loadLive();
     D.starters = D.starters || {};
     D.injuries = D.injuries || [];
     D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
@@ -1777,12 +1978,39 @@ ${tabs.replace(/^        /gm, "    ")}
     const hot = window.claude && window.claude.hot;
     if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(st)));
     setupSearch();
+    $("#tkBtn").addEventListener("click", () => {
+      st.tab = "ia"; st.ia.bDay = null; renderAll();
+      const b = $("#misBoletos"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     renderAll();
     liveStarters(); liveResults();
     setInterval(async () => {
       liveStarters(); liveResults();
+      if (await loadLive()) showUpdated();
       if (await loadResults() && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
     }, 3 * 60 * 1000);
+  }
+
+  // Revisión rápida de GitHub (cada ~4 min los días de partido): titulares, lesiones, líneas y cuotas
+  async function loadLive() {
+    try {
+      const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+      if (!r2.ok) return false;
+      const LV = await r2.json();
+      if (LV.injuries && LV.injUpdated && (!D.injUpdated || LV.injUpdated > D.injUpdated)) {
+        D.injuries = LV.injuries; D.injUpdated = LV.injUpdated;
+        D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
+      }
+      (D.today || []).forEach((g) => { if (LV.lines && LV.lines[g.id]) g.lines = LV.lines[g.id]; });
+      D.starters = LV.starters || D.starters || {};
+      if (LV.odds && LV.oddsUpdated && (!D.oddsUpdated || LV.oddsUpdated > D.oddsUpdated)) {
+        D.odds = Object.assign({}, D.odds || {}, LV.odds);
+        D.oddsUpdated = LV.oddsUpdated;
+        if (LV.oddsBook) D.oddsBook = LV.oddsBook;
+      }
+      D.liveUpdated = LV.updated;
+      return true;
+    } catch (e) { return false; }
   }
 
   // Estadísticas en vivo que guarda la revisión de GitHub (data/resultados.json)

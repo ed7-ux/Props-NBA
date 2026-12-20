@@ -421,6 +421,9 @@ class EspnSource(CdnSource):
             a = abbr(c["team"]["abbreviation"])
             out["home" if c.get("homeAway") == "home" else "away"] = a
             out["teams"][a] = {"pts": int(float(c.get("score") or 0))}
+            q = quarters(c)
+            if q:
+                out["teams"][a]["q"] = q
         for t in (data.get("boxscore") or {}).get("teams", []):
             a = abbr(t["team"]["abbreviation"])
             st = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
@@ -1028,6 +1031,11 @@ def build(src):
         log(f"   no se pudo calcular el modelo de partido ({e.__class__.__name__}: {e})")
     # Marcadores de cada equipo en la temporada (para AnálisisIA: últimos N, H2H y contra los demás)
     try:
+        if isinstance(src, EspnSource):
+            backfill_quarters(src, season)
+    except Exception as e:  # noqa: BLE001
+        log(f"   cuartos: error {e.__class__.__name__}")
+    try:
         with open(os.path.join(ROOT, "data", "cache", f"box_{season}.json"), encoding="utf-8") as f:
             sg = json.load(f).get("games", {})
         tg = {}
@@ -1037,8 +1045,12 @@ def build(src):
             if not th or not ta or not th.get("pts") or not ta.get("pts"):
                 continue
             ymd = int(str(g["date"]).replace("-", ""))
-            tg.setdefault(h, []).append([ymd, a, 1, th["pts"], ta["pts"]])
-            tg.setdefault(a, []).append([ymd, h, 0, ta["pts"], th["pts"]])
+            ps = lambda t: (t.get("fga") or 0) - (t.get("oreb") or 0) + (t.get("tov") or 0) + 0.44 * (t.get("fta") or 0)  # noqa: E731
+            poss = round((ps(th) + ps(ta)) / 2, 1) if th.get("fga") and ta.get("fga") else 0
+            qh = th.get("q") if th.get("q") and sum(th["q"]) else 0
+            qa = ta.get("q") if ta.get("q") and sum(ta["q"]) else 0
+            tg.setdefault(h, []).append([ymd, a, 1, th["pts"], ta["pts"], poss, qh])
+            tg.setdefault(a, []).append([ymd, h, 0, ta["pts"], th["pts"], poss, qa])
         out["tg"] = {k: sorted(v) for k, v in tg.items()}
         log(f"   marcadores por equipo: {sum(len(v) for v in tg.values()) // 2} partidos")
     except Exception as e:  # noqa: BLE001
@@ -1048,6 +1060,51 @@ def build(src):
     for i in injuries:
         i["t"] = team_of.get(i["id"]) or i["t"]
     return out
+
+
+def quarters(c):
+    """Puntos por cuarto de un competidor de ESPN (solo los 4 cuartos; el tiempo extra no cuenta)."""
+    out = []
+    for x in (c.get("linescores") or [])[:4]:
+        try:
+            out.append(int(float(x.get("value", x.get("displayValue")))))
+        except (TypeError, ValueError):
+            return None
+    return out if len(out) == 4 else None
+
+
+def backfill_quarters(src, season, limit=300):
+    """Agrega los puntos por cuarto a los partidos guardados que todavía no los tienen."""
+    from concurrent.futures import ThreadPoolExecutor
+    path = os.path.join(ROOT, "data", "cache", f"box_{season}.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        return
+    games = cache.get("games", {})
+    todo = [gid for gid, g in games.items() if not all("q" in t for t in (g.get("teams") or {}).values())][:limit]
+    if not todo:
+        return
+
+    def one(gid):
+        try:
+            data = src._get(f"{ESPN}/summary?event={gid}") or {}
+            comp = (data.get("header") or {}).get("competitions", [{}])[0]
+            return gid, {abbr(c["team"]["abbreviation"]): quarters(c) for c in comp.get("competitors", [])}
+        except Exception:  # noqa: BLE001
+            return gid, None
+    n = 0
+    with ThreadPoolExecutor(8) as ex:
+        for gid, qs in ex.map(one, todo):
+            for a, q in (qs or {}).items():
+                t = games[gid].get("teams", {}).get(a)
+                if t is not None:
+                    t["q"] = q or [0, 0, 0, 0]
+                    n += 1
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+    log(f"   cuartos: {n // 2} partidos completados ({len(todo)} revisados)")
 
 
 LIVE_FILE = os.path.join(ROOT, "data", "titulares.json")
@@ -1167,9 +1224,24 @@ def lineups_only():
         out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}
     except Exception as e:  # noqa: BLE001
         log(f"   líneas: error {e.__class__.__name__}")
+    # Cuotas de jugadores (DraftKings) de los partidos que aún no empiezan; las de partidos ya
+    # empezados se quedan como estaban antes del inicio.
+    team_of = {p["id"]: p["t"] for p in base.get("players", [])}
+    todays = {t for g in games for t in (g.get("home"), g.get("away"))}
+    up = [g for g in games if g.get("utc") and g["utc"][:16] > now.strftime("%Y-%m-%dT%H:%M")]
+    keep = {k: v for k, v in (live.get("odds") or {}).items() if team_of.get(int(k)) in todays}
+    out["odds"], out["oddsUpdated"], out["oddsBook"] = keep, live.get("oddsUpdated"), live.get("oddsBook")
+    if up:
+        try:
+            odds, book = src.player_odds(up)
+            if odds:
+                out["odds"] = {**keep, **{str(k): v for k, v in odds.items()}}
+                out["oddsUpdated"], out["oddsBook"] = out["updated"], book or out["oddsBook"]
+        except Exception as e:  # noqa: BLE001
+            log(f"   cuotas de jugadores: error {e.__class__.__name__}")
     with open(LIVE_FILE, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    log(f"Listo: titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
+    log(f"Listo: {len(out['odds'] or {})} jugadores con cuotas; titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
     # Marcador jugador por jugador de los partidos de hoy (en vivo y finales) para revisar los boletos
     try:
         live_results(src, games, now)

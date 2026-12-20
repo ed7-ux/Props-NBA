@@ -6,7 +6,7 @@
 <title>Props NBA</title>
 <meta name="claude:search" content="App oscura para analizar props de jugadores NBA antes del partido. Eliges partido, jugador, tipo de apuesta y línea, y muestra un semáforo con la probabilidad, el rival y los últimos partidos. Parecida a una calculadora de apuestas deportivas o player props.">
 <meta name="description" content="Análisis de props de jugadores NBA antes del partido">
-<meta name="theme-color" content="#0E1116">
+<meta name="theme-color" content="#0B0F17">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -20,21 +20,24 @@
   <header class="top">
     <div class="brand">
       <div class="logo" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0E1116" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B0F17" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/></svg>
       </div>
       <div>
         <h1>Props NBA</h1>
         <div class="updated" id="updated">Cargando datos…</div>
       </div>
     </div>
-    <div class="search">
-      <label for="q" class="sr">Buscar jugador</label>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA4B2" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input id="q" type="search" placeholder="Buscar jugador" autocomplete="off">
-      <div class="results" id="results" hidden></div>
-    </div>
+    <button class="tkbtn" id="tkBtn" aria-label="Mis boletos de hoy">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/></svg><span id="tkN">0</span>
+    </button>
   </header>
 
+  <div class="search" id="searchBox">
+    <label for="q" class="sr">Buscar jugador</label>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A97AB" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Buscar jugador…" autocomplete="off">
+    <div class="results" id="results" hidden></div>
+  </div>
   <div id="view"><div class="loading">Cargando estadísticas…</div></div>
 
   <div class="foot">Las probabilidades son estimaciones con estadísticas de la NBA (vía ESPN), no garantías. Apuesta con responsabilidad.</div>
