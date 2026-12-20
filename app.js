@@ -1557,6 +1557,17 @@ ${tabs.replace(/^        /gm, "    ")}
     const seen = new Set();
     return out.filter((x) => (seen.has(x.p.id) ? false : seen.add(x.p.id)));
   }
+  // Menú desplegable de partidos (Props IA y Cuotas con valor usan la misma selección)
+  function gamePicker(id) {
+    const today = D.today || [];
+    const open = id === "v" ? st.ia.vgOpen : st.ia.gOpen;
+    const tm = (g) => (g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "");
+    const one = st.ia.games && st.ia.games.length === 1 ? today[st.ia.games[0]] : null;
+    const opts = [`<button class="game${!st.ia.games ? " on" : ""}" data-iag="all" aria-pressed="${!st.ia.games}"><span class="m">Todos los partidos</span><span class="t">${today.filter((g) => !started(g)).length} juegos</span></button>`]
+      .concat(today.map((g, i) => `<button class="game${one === g ? " on" : ""}" data-iag="${i}" aria-pressed="${one === g}"${started(g) ? " disabled" : ""}><span class="m">${esc(teamName(g.away))} @ ${esc(teamName(g.home))}</span><span class="t">${started(g) ? "ya empezó" : tm(g)}</span></button>`));
+    return `<button class="gsel" data-gsel="${id}" aria-expanded="${!!open}" aria-controls="${id}GList"><span class="m">${one ? `${esc(teamName(one.away))} @ ${esc(teamName(one.home))}` : "Todos los partidos"}</span><span class="t">${one ? tm(one) : ""}</span><i aria-hidden="true">▾</i></button>
+        <div class="games" id="${id}GList"${open ? "" : " hidden"}>${opts.join("")}</div>`;
+  }
   function valueHTML() {
     const all = valueList();
     const idx = all.length ? (st.ia.vIdx || 0) % all.length : 0;
@@ -1575,6 +1586,8 @@ ${tabs.replace(/^        /gm, "    ")}
     st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
       <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
+      <div class="sub">Partidos</div>
+      ${gamePicker("v")}
       <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))}. Solo cuotas de <b>1.70 o más</b>.</p>
       ${body}
       <div class="note">Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y respeta la regla de no repetir jugadores.</div>
@@ -1764,14 +1777,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="sub">Tipos de apuesta</div>
       <div class="chips">${STATS.slice(0, 5).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
       <div class="sub">Partidos</div>
-      ${(() => {
-        const tm = (g) => (g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "");
-        const one = st.ia.games && st.ia.games.length === 1 ? today[st.ia.games[0]] : null;
-        const opts = [`<button class="game${!st.ia.games ? " on" : ""}" data-iag="all" aria-pressed="${!st.ia.games}"><span class="m">Todos los partidos</span><span class="t">${today.filter((g) => !started(g)).length} juegos</span></button>`]
-          .concat(today.map((g, i) => `<button class="game${one === g ? " on" : ""}" data-iag="${i}" aria-pressed="${one === g}"${started(g) ? " disabled" : ""}><span class="m">${esc(teamName(g.away))} @ ${esc(teamName(g.home))}</span><span class="t">${started(g) ? "ya empezó" : tm(g)}</span></button>`));
-        return `<button class="gsel" id="iaGSel" aria-expanded="${!!st.ia.gOpen}" aria-controls="iaGList"><span class="m">${one ? `${esc(teamName(one.away))} @ ${esc(teamName(one.home))}` : "Todos los partidos"}</span><span class="t">${one ? tm(one) : ""}</span><i aria-hidden="true">▾</i></button>
-        <div class="games" id="iaGList"${st.ia.gOpen ? "" : " hidden"}>${opts.join("")}</div>`;
-      })()}
+      ${gamePicker("ia")}
       <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar Props IA ✨"}</button>
       <button class="iabtn alt" id="iaMan">${!st.ia.manual && st.ia.mlegs.length ? `Seguir armando mi Props IA (${st.ia.mlegs.length})` : "Armar mi Props IA"}</button>
       <button class="iabtn val" id="iaVal">🔍 Buscar cuotas con valor</button>
@@ -1797,10 +1803,13 @@ ${tabs.replace(/^        /gm, "    ")}
       const k = b.dataset.ty, t = st.ia.types;
       st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; st.ia.made = false; re();
     }));
-    const igs = $("#iaGSel");
-    if (igs) igs.addEventListener("click", () => { st.ia.gOpen = !st.ia.gOpen; const y = window.scrollY; re(); window.scrollTo(0, y); });
+    box.querySelectorAll("[data-gsel]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.gsel === "v") st.ia.vgOpen = !st.ia.vgOpen; else st.ia.gOpen = !st.ia.gOpen;
+      const y = window.scrollY; re(); window.scrollTo(0, y);
+    }));
     box.querySelectorAll("[data-iag]").forEach((b) => b.addEventListener("click", () => {
-      st.ia.games = b.dataset.iag === "all" ? null : [+b.dataset.iag]; st.ia.gOpen = false; st.ia.seed = 0; st.ia.made = false;
+      st.ia.games = b.dataset.iag === "all" ? null : [+b.dataset.iag]; st.ia.gOpen = false; st.ia.vgOpen = false; st.ia.vIdx = 0; st.ia.seed = 0;
+      if (!st.ia.val) st.ia.made = false;
       const y = window.scrollY; re(); window.scrollTo(0, y);
     }));
     $("#iaVal").addEventListener("click", () => {
