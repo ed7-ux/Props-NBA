@@ -1229,11 +1229,11 @@ ${tabs.replace(/^        /gm, "    ")}
     const LEG = { win: "✓", loss: "✕", pend: "•", void: "–", live: "▸" };
     const shortN = (n) => { const w = n.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : n; };
     return `<section class="card" id="misBoletos">
-      <div class="bhead"><h2>Mis boletos</h2><span>Se revisan solos cuando terminan los partidos · actualizado ${agoTxt(D.updated)}</span></div>
+      <div class="bhead"><h2>Mis boletos</h2><span>Cada selección se marca sola: ✅ al pasar su línea, ❌ si su partido termina sin llegar. Con una ❌ el boleto queda perdido.</span></div>
       <div class="bsum"><div class="win"><b>${cnt("win")}</b>Ganados</div><div class="loss"><b>${cnt("loss")}</b>Perdidos</div><div class="pend"><b>${cnt("pend")}</b>Pendientes</div></div>
       ${res.map(({ t, r }) => `<div class="bol ${r.s}">
         <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
-        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `va ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
+        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((s) => s.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
         <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "🔒 Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
       </div>`).join("")}
       <div class="note">Los boletos se guardan solo en este celular o PC (en este navegador). Cada persona que abre la página ve únicamente los suyos. Si borras los datos del navegador, se pierden. Si un jugador no juega, la selección queda anulada, como en la mayoría de las casas.</div>
