@@ -1599,6 +1599,7 @@ ${tabs.replace(/^        /gm, "    ")}
       if (r3.ok) D.hist = (await r3.json()).games || {};
     } catch (e) { /* sin historial todavía */ }
     D.hist = D.hist || {};
+    await loadResults();
     try {
       const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
       if (r2.ok) {
@@ -1630,7 +1631,29 @@ ${tabs.replace(/^        /gm, "    ")}
     setupSearch();
     renderAll();
     liveStarters(); liveResults();
-    setInterval(() => { liveStarters(); liveResults(); }, 3 * 60 * 1000);
+    setInterval(async () => {
+      liveStarters(); liveResults();
+      if (await loadResults() && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
+    }, 3 * 60 * 1000);
+  }
+
+  // Estadísticas en vivo que guarda la revisión de GitHub (data/resultados.json)
+  async function loadResults() {
+    try {
+      const r = await fetch("data/resultados.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+      if (!r.ok) return false;
+      const j = await r.json();
+      let ch = false;
+      Object.entries(j.games || {}).forEach(([gid, g]) => {
+        const cur = liveBox[gid];
+        if (cur && cur.done && !g.done) return;
+        const ps = {};
+        Object.entries(g.ps || {}).forEach(([pid, v]) => { ps[+pid] = [0, "", 0, ...v]; });
+        liveBox[gid] = { done: !!g.done, state: g.state, ps };
+        ch = true;
+      });
+      return ch;
+    } catch (e) { return false; }
   }
 
   // Resultados en vivo / finales de los boletos guardados, directo de ESPN

@@ -1036,6 +1036,74 @@ def build(src):
 LIVE_FILE = os.path.join(ROOT, "data", "titulares.json")
 
 
+RES_FILE = os.path.join(ROOT, "data", "resultados.json")
+
+
+def live_results(src, games, now):
+    """data/resultados.json: estadísticas de cada jugador en los partidos de hoy ya empezados."""
+    try:
+        with open(RES_FILE, encoding="utf-8") as f:
+            old = json.load(f).get("games") or {}
+    except (OSError, ValueError):
+        old = {}
+    ids = {g["id"] for g in games if g.get("id")}
+    res = {k: v for k, v in old.items() if k in ids}
+    n = 0
+    for g in games:
+        try:
+            t0 = datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        if t0 > now or (res.get(g["id"]) or {}).get("done"):
+            continue
+        data = src._get(f"{ESPN}/summary?event={g['id']}") or {}
+        comp = ((data.get("header") or {}).get("competitions") or [{}])[0]
+        stt = (comp.get("status") or {}).get("type") or {}
+        ps = {}
+        for side in (data.get("boxscore") or {}).get("players", []):
+            block = (side.get("statistics") or [{}])[0]
+            idx = {k: i for i, k in enumerate(block.get("labels") or [])}
+            for ath in block.get("athletes", []):
+                vals = ath.get("stats") or []
+                if ath.get("didNotPlay") or not vals:
+                    continue
+
+                def gv(k):
+                    try:
+                        return float(str(vals[idx[k]]).split("-")[0]) if k in idx else 0.0
+                    except (ValueError, IndexError):
+                        return 0.0
+                pid = (ath.get("athlete") or {}).get("id")
+                if pid:
+                    ps[str(pid)] = [gv("MIN"), gv("PTS"), gv("REB"), gv("AST"), gv("3PT"), gv("STL"), gv("BLK")]
+        res[g["id"]] = {"done": bool(stt.get("completed")), "state": stt.get("state"), "ps": ps}
+        n += 1
+    with open(RES_FILE, "w", encoding="utf-8") as f:
+        json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "games": res}, f, separators=(",", ":"))
+    log(f"   resultados en vivo: {n} partidos revisados")
+
+
+def games_active(margin_before=80, margin_after=240):
+    """¿Hay partidos por empezar pronto, en juego o sin resultado? (para seguir revisando)"""
+    with open(OUT_FILE, encoding="utf-8") as f:
+        base = json.load(f)
+    try:
+        with open(RES_FILE, encoding="utf-8") as f:
+            res = json.load(f).get("games") or {}
+    except (OSError, ValueError):
+        res = {}
+    now = datetime.now(timezone.utc)
+    for g in base.get("today", []):
+        try:
+            t0 = datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        mins = (t0 - now).total_seconds() / 60
+        if -margin_after <= mins <= margin_before and not (res.get(g.get("id")) or {}).get("done"):
+            return True
+    return False
+
+
 def lineups_only():
     """Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas.
     Escribe data/titulares.json; la app lo mezcla con nba.json."""
@@ -1085,6 +1153,11 @@ def lineups_only():
     with open(LIVE_FILE, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     log(f"Listo: titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
+    # Marcador jugador por jugador de los partidos de hoy (en vivo y finales) para revisar los boletos
+    try:
+        live_results(src, games, now)
+    except Exception as e:  # noqa: BLE001
+        log(f"   resultados: error {e.__class__.__name__}")
     try:
         import historial
         historial.update(base, injuries=out.get("injuries"), lines=out.get("lines"), src=src, log=log)
@@ -1093,6 +1166,8 @@ def lineups_only():
 
 
 def main():
+    if "--active" in sys.argv:
+        sys.exit(0 if games_active() else 3)
     if "--lineups" in sys.argv:
         lineups_only()
         return
