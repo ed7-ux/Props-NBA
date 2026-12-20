@@ -1931,7 +1931,10 @@ ${tabs.replace(/^        /gm, "    ")}
     const hr = last ? last.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
     const sameDay = last && last.toDateString() === now.toDateString();
     const upd = last ? `Actualizado ${sameDay ? hr : last.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " " + hr}` : "";
-    el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}<br><span class="upd">${esc(upd)}</span>${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
+    const hm = (x) => { const d = new Date(x); return isNaN(d) ? "" : (d.toDateString() === now.toDateString() ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
+    const bookN = String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
+    const oc = D.oddsUpdated ? `Cuotas ${esc(bookN)} ${esc(hm(D.oddsUpdated))}${D.oddsChanged && hm(D.oddsChanged) !== hm(D.oddsUpdated) ? ` · cambiaron ${esc(hm(D.oddsChanged))}` : ""}` : "";
+    el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}<br><span class="upd">${esc(upd)}</span>${oc ? `<br><span class="updo">${oc}</span>` : ""}${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
     const tk = $("#tkN");
     if (tk) tk.textContent = todayTickets().length;
   }
@@ -2006,6 +2009,7 @@ ${tabs.replace(/^        /gm, "    ")}
       if (LV.odds && LV.oddsUpdated && (!D.oddsUpdated || LV.oddsUpdated > D.oddsUpdated)) {
         D.odds = Object.assign({}, D.odds || {}, LV.odds);
         D.oddsUpdated = LV.oddsUpdated;
+        D.oddsChanged = LV.oddsChanged || LV.oddsUpdated;
         if (LV.oddsBook) D.oddsBook = LV.oddsBook;
       }
       D.liveUpdated = LV.updated;

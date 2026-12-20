@@ -1231,12 +1231,15 @@ def lineups_only():
     up = [g for g in games if g.get("utc") and g["utc"][:16] > now.strftime("%Y-%m-%dT%H:%M")]
     keep = {k: v for k, v in (live.get("odds") or {}).items() if team_of.get(int(k)) in todays}
     out["odds"], out["oddsUpdated"], out["oddsBook"] = keep, live.get("oddsUpdated"), live.get("oddsBook")
+    out["oddsChanged"] = live.get("oddsChanged") or live.get("oddsUpdated")
     if up:
         try:
             odds, book = src.player_odds(up)
             if odds:
                 out["odds"] = {**keep, **{str(k): v for k, v in odds.items()}}
                 out["oddsUpdated"], out["oddsBook"] = out["updated"], book or out["oddsBook"]
+                if out["odds"] != (live.get("odds") or {}):      # alguna línea o cuota se movió
+                    out["oddsChanged"] = out["updated"]
         except Exception as e:  # noqa: BLE001
             log(f"   cuotas de jugadores: error {e.__class__.__name__}")
     with open(LIVE_FILE, "w", encoding="utf-8") as f:
