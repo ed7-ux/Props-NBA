@@ -1185,6 +1185,8 @@ def lineups_only():
 def main():
     if "--active" in sys.argv:
         sys.exit(0 if games_active() else 3)
+    if "--active-day" in sys.argv:          # ¿quedan partidos hoy (aunque falten horas)?
+        sys.exit(0 if games_active(margin_before=18 * 60) else 3)
     if "--lineups" in sys.argv:
         lineups_only()
         return

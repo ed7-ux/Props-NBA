@@ -1,19 +1,20 @@
-# Revisión rápida en horario de partidos: titulares confirmados, lesiones, líneas del casino
+# Revisión automática en días de partido: titulares confirmados, lesiones, líneas del casino
 # y estadísticas en vivo de cada jugador (para marcar ✅/❌ en Mis boletos).
 #
-# GitHub a veces retrasa o se salta los horarios programados, así que cada vez que arranca
-# se queda trabajando en un ciclo (cada 4 minutos) mientras haya partidos por empezar o en juego.
-# Al final actualiza también los datos completos (data/nba.json).
+# GitHub a veces retrasa o se salta los horarios programados. Por eso, en cuanto arranca una
+# vez en el día, se queda vigilando (cada 4 minutos) hasta que termina el último partido.
+# Antes del límite de 6 horas de GitHub se vuelve a lanzar a sí mismo para seguir vigilando.
 name: Titulares y lesiones
 
 on:
   schedule:
-    - cron: "5-59/15 16-23 * * *"   # cada 15 min, 8 a.m.–4 p.m. hora del Pacífico (UTC)
+    - cron: "5-59/15 13-23 * * *"   # cada 15 min, 5 a.m.–4 p.m. hora del Pacífico (UTC)
     - cron: "5-59/15 0-6 * * *"     # y de 4 p.m. a 11 p.m. del Pacífico
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: titulares
@@ -22,14 +23,16 @@ concurrency:
 jobs:
   titulares:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Revisar mientras haya partidos
+      - name: Vigilar mientras haya partidos hoy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
@@ -39,17 +42,22 @@ jobs:
             git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
             git push -q || echo "push rechazado: se reintenta en el siguiente ciclo"
           }
+          inicio=$(date +%s)
           ciclos=0
           while true; do
             git fetch -q origin main && git reset -q --hard origin/main
             python scripts/update_data.py --lineups || true
             guardar
             ciclos=$((ciclos+1))
-            python scripts/update_data.py --active || break
-            [ "$ciclos" -ge 80 ] && break
+            python scripts/update_data.py --active-day || break      # ya terminaron todos los partidos
+            if [ $(( $(date +%s) - inicio )) -gt 19800 ]; then        # 5.5 h: relevo antes del límite
+              echo "Relevo: se lanza otra revisión para seguir vigilando"
+              gh workflow run titulares.yml --ref main -R "$GITHUB_REPOSITORY" || true
+              exit 0
+            fi
             sleep 240
           done
-          # Al terminar: datos completos (box scores del día y la siguiente jornada)
+          # Al terminar la jornada: datos completos (box scores del día y la siguiente jornada)
           if [ "$ciclos" -gt 1 ]; then
             git fetch -q origin main && git reset -q --hard origin/main
             python scripts/update_data.py && git add data/ && { git diff --staged --quiet || { git commit -q -m "Datos NBA $(date -u +%F)"; git push -q || true; }; }
