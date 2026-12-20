@@ -1,5 +1,5 @@
 // Props NBA — funciona sin internet con la última copia guardada.
-const CACHE = "propsnba-v38";
+const CACHE = "propsnba-v39";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -8,7 +8,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-const dataKey = (u) => (u.includes("data/nba.json") ? "data/nba.json" : u.includes("data/titulares.json") ? "data/titulares.json" : null);
+const dataKey = (u) => (u.includes("data/nba.json") ? "data/nba.json" : u.includes("data/titulares.json") ? "data/titulares.json" : u.includes("data/historial.json") ? "data/historial.json" : null);
 // Primero internet (para tener datos nuevos); si no hay, la copia guardada.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;

@@ -1085,6 +1085,11 @@ def lineups_only():
     with open(LIVE_FILE, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     log(f"Listo: titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
+    try:
+        import historial
+        historial.update(base, injuries=out.get("injuries"), lines=out.get("lines"), src=src, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"   historial: error {e.__class__.__name__}: {e}")
 
 
 def main():
@@ -1101,6 +1106,12 @@ def main():
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     kb = os.path.getsize(OUT_FILE) / 1024
     log(f"\nListo: {len(data['players'])} jugadores, {len(data['today'])} partidos hoy -> data/nba.json ({kb:.0f} KB)")
+    if not demo:
+        try:
+            import historial
+            historial.update(data, src=src, log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"   historial: error {e.__class__.__name__}: {e}")
 
 
 if __name__ == "__main__":

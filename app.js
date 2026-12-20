@@ -36,6 +36,7 @@
     oddsAuto: true,
     tab: "player",
     ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS", manual: false, mlegs: [] },
+    hTab: "G", hSel: null,
     tLine: "",
     showAll: false,
     n: 10,
@@ -850,9 +851,12 @@ ${tabs.replace(/^        /gm, "    ")}
     const ic = { y: "✓", n: "!", i: "i" };
     const T = D.gm.test || {};
 
+    const gNow = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
+    const hNow = gNow && D.hist[gNow.id] && D.hist[gNow.id].res ? D.hist[gNow.id] : null;
     box.innerHTML = `
+    ${hNow ? finalCardHTML(hNow) : ""}
     <section class="card gsc">
-      <div class="gwhen">${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
+      <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
       <div class="gteams">
         <div class="gt">${photoTeam(P.away)}<b>${esc(A)}</b><small>visitante</small><span class="${fav === P.away ? "fav" : ""}">${Math.round(P.pa)}</span></div>
         <div class="gmid">marcador<br>esperado</div>
@@ -908,7 +912,9 @@ ${tabs.replace(/^        /gm, "    ")}
       <h2>¿De dónde sale?</h2>
       <ul class="why">${why.map(([k, h]) => `<li><span class="ic ${k}" aria-hidden="true">${ic[k]}</span><span>${h}</span></li>`).join("")}</ul>
       <div class="note">Probado con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales, prediciendo cada uno solo con información de antes: acertó al ganador ${Math.round((T.winner || 0.67) * 100)} % de las veces; la diferencia se equivocó en promedio ±${T.maeMargin || 11.6} pts y el total ±${T.maeTotal || 14.9} pts. Las probabilidades ya toman en cuenta ese margen de error.</div>
-    </section>`;
+    </section>
+    ${historyHTML()}`;
+    bindHistory(box);
 
     const ou = () => {
       const v = parseFloat(String(st.tLine).replace(",", "."));
@@ -932,6 +938,103 @@ ${tabs.replace(/^        /gm, "    ")}
       renderAll(); window.scrollTo(0, 0);
     }));
   }
+  // ---------- Verificación del pronóstico ----------
+  // Compara lo que dijo la app ANTES del partido (guardado en data/historial.json) con lo que pasó.
+  function histChecks(h) {
+    const p = h.pred, r = h.res, L = h.lines || {};
+    if (!p || !r) return null;
+    const nm = (t) => teamName(t);
+    const out = [];
+    const favH = p.pHome >= 0.5, won = r.hs > r.as ? h.home : h.away;
+    out.push({ k: "G", t: "Ganador", said: `gana ${nm(favH ? h.home : h.away)} (${Math.round((favH ? p.pHome : 1 - p.pHome) * 100)} %)`,
+      real: `ganó ${nm(won)}`, ok: (favH ? h.home : h.away) === won, conf: Math.max(p.pHome, 1 - p.pHome) });
+    const tot = p.ph + p.pa, real = r.hs + r.as;
+    if (L.total != null && real !== L.total) {
+      const over = tot > L.total, pr = 1 - Phi((L.total - tot) / p.sdT);
+      out.push({ k: "T", t: "Total de puntos", said: `${over ? "Más" : "Menos"} de ${r1(L.total)} (esperaba ${Math.round(tot)})`,
+        real: `hicieron ${real} entre los dos`, ok: over === real > L.total, conf: over ? pr : 1 - pr });
+    }
+    if (L.spreadHome != null) {
+      const S = +L.spreadHome, m = p.ph - p.pa, rm = r.hs - r.as;
+      if (rm + S !== 0) {
+        const homeCov = m + S > 0, pc = 1 - Phi((-S - m) / p.sdM);
+        const side = homeCov ? h.home : h.away, line = homeCov ? S : -S;
+        const lineTxt = line < 0 ? `gana por ${Math.ceil(-line)} o más` : `no pierde por ${Math.ceil(line)} o más`;
+        out.push({ k: "H", t: "Hándicap", said: `${nm(side)} ${lineTxt}`, real: `${nm(rm > 0 ? h.home : h.away)} ganó por ${Math.abs(rm)}`,
+          ok: homeCov === rm + S > 0, conf: homeCov ? pc : 1 - pc });
+      }
+    }
+    if (p.top && r.top) {
+      const ok = p.top.id === r.top.id;
+      out.push({ k: "A", t: "Máximo anotador", said: p.top.n, real: ok ? `${r.top.n}, ${r.top.pts} pts` : `${r.top.n}, ${r.top.pts} pts`, ok, conf: null });
+    }
+    return out;
+  }
+
+  function finalCardHTML(h) {
+    const cs = histChecks(h) || [], hit = cs.filter((c) => c.ok).length;
+    const homeWon = h.res.hs > h.res.as;
+    const SH = { G: "ganador", T: "total", H: "hándicap", A: "máximo anotador" };
+    const okTxt = cs.filter((c) => c.ok).map((c) => SH[c.k]);
+    const verdict = hit === cs.length ? "¡La app acertó todo!" : `La app acertó ${hit} de ${cs.length}`;
+    const sub = hit === 0 ? "Esta vez no se dio el pronóstico" : hit === cs.length ? "Todo el pronóstico se dio" : `Se dio: ${okTxt.join(", ")}`;
+    const good = hit / Math.max(1, cs.length) >= 0.5;
+    return `<section class="card fin">
+      <div class="finhead"><span class="fintag">TERMINÓ</span><span>${new Date(h.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
+      <div class="finteams">
+        <div class="ft ${homeWon ? "lost" : ""}">${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><span>${h.res.as}</span><small>esperado ${Math.round(h.pred.pa)}</small></div>
+        <div class="fdash">–</div>
+        <div class="ft ${homeWon ? "" : "lost"}">${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><span>${h.res.hs}</span><small>esperado ${Math.round(h.pred.ph)}</small></div>
+      </div>
+      <div class="finverd ${good ? "ok" : "no"}"><i>${good ? "✓" : "✕"}</i><div><b>${verdict}</b><small>${sub}</small></div></div>
+      ${cs.map((c) => `<div class="fchk"><div><b>${c.t}</b><span><em>La app dijo:</em> ${esc(c.said)}</span><span><em>Pasó:</em> ${esc(c.real)}</span></div>
+        <span class="fseal ${c.ok ? "ok" : "no"}">${c.ok ? "✓<br>Acertó" : "✕<br>Falló"}</span></div>`).join("")}
+    </section>`;
+  }
+
+  function historyHTML() {
+    const all = Object.entries(D.hist || {}).filter(([, h]) => h.res && h.pred).sort((a, b) => Date.parse(a[1].utc) - Date.parse(b[1].utc));
+    const head = `<div class="hhead"><h2>Historial de aciertos</h2></div>`;
+    if (!all.length) {
+      return `<section class="card hist">${head}<p class="iaintro">La app guarda su pronóstico antes de cada partido y, cuando termina, revisa si se dio. Aquí vas a ver qué tanto acierta en cuanto terminen los primeros partidos guardados.</p></section>`;
+    }
+    const TABS = { G: "Ganador", T: "Total", H: "Hándicap", A: "Anotador" };
+    const NAME = { G: "al ganador", T: "al total (Más o Menos)", H: "al hándicap", A: "al máximo anotador" };
+    const k = st.hTab;
+    const rows = all.map(([id, h]) => ({ id, h, c: (histChecks(h) || []).find((x) => x.k === k) })).filter((x) => x.c).slice(-30);
+    const n = rows.length, hits = rows.filter((x) => x.c.ok).length, pct = n ? Math.round(hits / n * 100) : 0;
+    let streak = 0; for (let i = rows.length - 1; i >= 0 && rows[i].c.ok; i--) streak++;
+    const l10 = rows.slice(-10), h10 = l10.filter((x) => x.c.ok).length;
+    const buckets = [[0.5, 0.6, "50–60 %"], [0.6, 0.7, "60–70 %"], [0.7, 1.01, "70 % o más"]].map(([a, b, l]) => {
+      const xs = rows.filter((x) => x.c.conf != null && x.c.conf >= a && x.c.conf < b), w = xs.filter((x) => x.c.ok).length;
+      return { l, n: xs.length, w, p: xs.length ? Math.round(w / xs.length * 100) : null };
+    });
+    const sel = st.hSel && D.hist[st.hSel] && D.hist[st.hSel].res ? D.hist[st.hSel] : null;
+    const recent = all.slice(-8).reverse();
+    return `<section class="card hist" id="histCard">${head}
+      <div class="htabs">${Object.keys(TABS).map((t) => `<button data-htab="${t}" aria-pressed="${t === k}">${TABS[t]}</button>`).join("")}</div>
+      ${n ? `<div class="hring"><div class="ring" style="--p:${pct * 3.6}deg"><span>${pct}%</span></div>
+        <div><b>La app le atinó ${NAME[k]} en ${hits} de ${n}</b><small>últimos ${n} partido${n === 1 ? "" : "s"} verificado${n === 1 ? "" : "s"}</small></div></div>
+      <div class="hsq" aria-label="${hits} aciertos de ${n}">${rows.map((x) => `<i class="${x.c.ok ? "ok" : ""}" title="${esc(x.h.away + " @ " + x.h.home)}"></i>`).join("")}</div>
+      <div class="hsqk"><span>← más antiguos</span><span>más recientes →</span></div>
+      <div class="hmini"><div><small>Últimos ${l10.length}</small><b>${h10} de ${l10.length}</b></div><div><small>Racha actual</small><b class="${streak ? "ok" : ""}">${streak ? `${streak} seguido${streak === 1 ? "" : "s"}` : "falló el último"}</b></div></div>
+      ${k !== "A" && buckets.some((b) => b.n) ? `<div class="hconf"><b>Mientras más segura está la app, más acierta</b><small>Probabilidad que daba la app · % de aciertos</small>
+        ${buckets.map((b) => `<div class="hbar"><span>${b.l}</span><div><i style="width:${b.p || 0}%" class="${b.p == null ? "" : b.p >= 65 ? "ok" : b.p >= 50 ? "mid" : "low"}"></i></div><span>${b.p == null ? "—" : `<b>${b.p}%</b> ${b.w}/${b.n}`}</span></div>`).join("")}</div>` : ""}`
+      : `<p class="iaintro">Todavía no hay partidos con este dato.</p>`}
+      <div class="hrec"><div class="hrect">PARTIDOS RECIENTES</div>
+      ${recent.map(([id, h]) => { const cs = histChecks(h) || [];
+        return `<button class="hgame" data-hsel="${id}" aria-expanded="${st.hSel === id}"><span class="hgm"><b>${esc(teamName(h.away))} ${h.res.as} – ${h.res.hs} ${esc(teamName(h.home))}</b><small>${new Date(h.utc).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}</small></span>
+          <span class="hchips">${cs.map((c) => `<i class="${c.ok ? "ok" : "no"}">${c.ok ? "✓" : "✕"} ${c.t.split(" ")[0] === "Máximo" ? "Anotador" : c.t.split(" ")[0]}</i>`).join("")}</span></button>
+          ${st.hSel === id ? finalCardHTML(h) : ""}`; }).join("")}</div>
+    </section>`;
+  }
+
+  function bindHistory(box) {
+    box.querySelectorAll("[data-htab]").forEach((b) => b.addEventListener("click", () => { st.hTab = b.dataset.htab; keepScroll(renderGame); }));
+    box.querySelectorAll("[data-hsel]").forEach((b) => b.addEventListener("click", () => { st.hSel = st.hSel === b.dataset.hsel ? null : b.dataset.hsel; keepScroll(renderGame); }));
+  }
+  const keepScroll = (fn) => { const y = window.scrollY; fn(); window.scrollTo(0, y); };
+
   const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
   const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;
 
@@ -1489,6 +1592,11 @@ ${tabs.replace(/^        /gm, "    ")}
       return;
     }
     // Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas más recientes
+    try {
+      const r3 = await fetch("data/historial.json?h=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+      if (r3.ok) D.hist = (await r3.json()).games || {};
+    } catch (e) { /* sin historial todavía */ }
+    D.hist = D.hist || {};
     try {
       const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
       if (r2.ok) {
