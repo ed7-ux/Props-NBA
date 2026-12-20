@@ -1299,9 +1299,9 @@ ${tabs.replace(/^        /gm, "    ")}
     return ids;
   }
 
-  function iaCandidates() {
+  function iaCandidates(recycle) {
     const games = (D.today || []).filter((g, i) => (!st.ia.games || st.ia.games.includes(i)) && !started(g));
-    const used = usedElsewhere();
+    const used = recycle ? new Set() : usedElsewhere();       // en "Armar mi Props IA" sí se pueden repetir jugadores
     const key = JSON.stringify([games.map((g) => g.home + g.away), st.ia.types, D.updated, D.oddsUpdated, D.liveUpdated, [...used.keys()].sort()]);
     if (iaCache.key === key) return iaCache.cand;
     const cand = [];
@@ -1642,7 +1642,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const qq = n(q.trim());
     if (qq.length < 2) return [];
     const teams = new Set((D.today || []).filter((g) => !started(g)).flatMap((g) => [g.home, g.away]));
-    const used = usedElsewhere();
+    const used = st.ia.manual && !st.ia.view ? new Set() : usedElsewhere();
     return D.players.filter((p) => teams.has(p.t) && !skip.has(p.id) && !used.has(p.id) && !inactive(p) && !isOut(p) && n(p.n).includes(qq)).slice(0, 6);
   };
 
@@ -1721,7 +1721,7 @@ ${tabs.replace(/^        /gm, "    ")}
           <div class="tgh"><b>${esc(teamName(g.gm.away))} @ ${esc(teamName(g.gm.home))}</b>${g.legs.length > 1 ? `<i class="sgp">SGP</i>` : ""}<span>${g.gm.utc ? new Date(g.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>
           ${g.legs.map((l) => `<div class="tleg">
             ${photo(l.pl.id, l.pl.n, "ph")}
-            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}${!lk && usedNow.has(l.pl.id) ? `<span class="tst"><i class="inj dtd">Ya está en otro boleto</i></span>` : ""}
+            <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}${!lk && usedNow.has(l.pl.id) ? `<span class="tst"><i class="inj dtd">${st.ia.manual && !st.ia.view ? "También en otro boleto" : "Ya está en otro boleto"}</i></span>` : ""}
               <span class="tline"><span>${l.side === "u" ? "Menos de" : "Más de"}</span>
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input${lk} data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
@@ -1780,7 +1780,7 @@ ${tabs.replace(/^        /gm, "    ")}
     <section class="card">
       <h2>Props IA</h2>
       <p class="iaintro">Arma una apuesta combinada con los jugadores más sólidos de hoy según sus estadísticas, el rival y las lesiones.</p>
-      <p class="iarule">🔁 Regla: no repite jugadores que ya están en tus otros boletos de hoy, para que un solo jugador no tumbe varios boletos.</p>
+      <p class="iarule">🔁 Regla: Generar y Cuotas con valor no repiten jugadores que ya están en tus otros boletos de hoy, para que un solo jugador no tumbe varios boletos. En <b>Armar mi Props IA</b> sí puedes repetirlos.</p>
       <div class="sub">Momio total que buscas</div>
       <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
       <div class="sub">Número de selecciones</div>
@@ -1864,7 +1864,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const seen = (st.ia.sugSeen = st.ia.sugSeen || {})[i] || (st.ia.sugSeen[i] = []);
       seen.push(key);
       const opts = [];
-      iaCandidates().forEach((c) => {
+      iaCandidates(true).forEach((c) => {
         if (used.has(c.pl.id) || seen.includes(c.pl.id + c.sd.k) || started(c.gm)) return;
         const ok = c.ladder.filter((x) => x.odds >= o0 * 0.9);
         const x = ok.length ? ok.reduce((p, q) => (q.p > p.p ? q : p)) : c.ladder.reduce((p, q) => (q.odds > p.odds ? q : p));
@@ -1909,7 +1909,7 @@ ${tabs.replace(/^        /gm, "    ")}
     if (sv) sv.addEventListener("click", () => {
       const c = st.ia.cur; if (!c) return;
       const used = usedElsewhere(), rep = c.legs.filter((l) => used.has(l.pid));
-      if (rep.length) {
+      if (rep.length && !(st.ia.manual && !st.ia.view)) {
         alert(`No se puede guardar: ${rep.map((l) => l.n).join(", ")} ya ${rep.length > 1 ? "están" : "está"} en otro boleto de hoy. Cámbialo por otro jugador para no repetir jugadores entre boletos.`);
         return;
       }
