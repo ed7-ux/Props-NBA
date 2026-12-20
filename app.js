@@ -1534,7 +1534,7 @@ ${tabs.replace(/^        /gm, "    ")}
             const fo = (1 / o) / (1 / o + 1 / u);
             [["over", po, fo, o], ["under", 1 - po, 1 - fo, u]].forEach(([side, pr, fair, odd]) => {
               const edge = pr - fair, ev = pr * odd - 1;
-              if (pr < 0.5 || edge < 0.06 || ev < 0.05) return;
+              if (odd < 1.7 || pr < 0.5 || edge < 0.06 || ev < 0.05) return;   // cuota mínima 1.70
               const why = [];
               const l5 = avg(p.g.slice(-5).map((x) => val(x, sd)));
               if (side === "over" ? l5 > line : l5 < line) why.push(`últimos 5: ${r1(l5)} de promedio`);
@@ -1571,7 +1571,7 @@ ${tabs.replace(/^        /gm, "    ")}
     st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
       <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
-      <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(D.oddsBook || "la casa")}.</p>
+      <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(D.oddsBook || "la casa")}. Solo cuotas de <b>1.70 o más</b>.</p>
       ${body}
       <div class="note">Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y respeta la regla de no repetir jugadores.</div>
     </section>`;
