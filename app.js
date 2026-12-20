@@ -1066,43 +1066,39 @@ ${tabs.replace(/^        /gm, "    ")}
       const Tf = h1 + T2, Mf = m1 + M2;
       const sdT2 = P.sdT * 0.72, sdM2 = P.sdM * 0.72;
       const frozen = !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
-      // Líneas: las que escribas tú, si no las del casino
+      // ESPN no publica líneas en vivo: se usan las que escribas de tu casa (si no, las de antes del partido como referencia)
       st.hl = st.hl || {}; const my = st.hl[g.id] || {};
-      const L = hf.lines || {};
-      const tLine = my.t !== undefined && my.t !== "" ? +my.t : L.total != null ? +L.total : null;
-      const sLine = my.s !== undefined && my.s !== "" ? +my.s : L.spreadHome != null ? +L.spreadHome : null;
-      const fromBook = (my.t === undefined || my.t === "") && L.total != null;
+      const PRE = hf.pre || GL || {};
+      const has = (x) => x !== undefined && x !== "" && isFinite(+x);
+      const tLine = has(my.t) ? +my.t : PRE.total != null ? +PRE.total : null;
+      const sLine = has(my.s) ? +my.s : PRE.spreadHome != null ? +PRE.spreadHome : null;
       const rows = [];
-      if (tLine != null && isFinite(tLine)) {
-        const po = 1 - Phi((tLine - Tf) / sdT2), fo = fair(+L.over, +L.under);
-        const ov = po >= 0.5, p = ov ? po : 1 - po, fb = fromBook && fo != null ? (ov ? fo : 1 - fo) : null;
-        rows.push({ k: `Total del partido · ${r1(tLine)}`, v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, p, fb, o: fromBook ? (ov ? L.over : L.under) : null });
+      if (tLine != null) {
+        const po = 1 - Phi((tLine - Tf) / sdT2), ov = po >= 0.5, p = ov ? po : 1 - po;
+        rows.push({ k: `Total del partido · ${r1(tLine)}${has(my.t) ? " (tu casa)" : " (antes del partido)"}`, v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, p });
       }
-      if (sLine != null && isFinite(sLine)) {
-        const pc = 1 - Phi((-sLine - Mf) / sdM2);           // local cubre
-        const homeSide = pc >= 0.5, p = homeSide ? pc : 1 - pc;
-        const fc = fromBook ? fair(+L.spreadHomeOdds, +L.spreadAwayOdds) : null;
+      if (sLine != null) {
+        const pc = 1 - Phi((-sLine - Mf) / sdM2), homeSide = pc >= 0.5, p = homeSide ? pc : 1 - pc;
         const ln = homeSide ? sLine : -sLine;
-        rows.push({ k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, v: ln < 0 ? `${esc(homeSide ? H : A)} gana por más de ${r1(Math.abs(ln))}` : `${esc(homeSide ? H : A)} gana o pierde por menos de ${r1(Math.abs(ln))}`, p, fb: fc != null ? (homeSide ? fc : 1 - fc) : null, o: fromBook ? (homeSide ? L.spreadHomeOdds : L.spreadAwayOdds) : null });
+        rows.push({ k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${has(my.s) ? " (tu casa)" : " (antes del partido)"}`, v: ln < 0 ? `${esc(homeSide ? H : A)} gana por más de ${r1(Math.abs(ln))}` : `${esc(homeSide ? H : A)} gana o pierde por menos de ${r1(Math.abs(ln))}`, p });
       }
       const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
-      const fml = fair(+L.mlHome, +L.mlAway);
-      rows.push({ k: "Ganador", v: `${esc(favH ? H : A)} gana`, p: favH ? pH : 1 - pH, fb: fml != null && fromBook ? (favH ? fml : 1 - fml) : null, o: fromBook ? (favH ? L.mlHome : L.mlAway) : null });
+      rows.push({ k: "Ganador", v: `${esc(favH ? H : A)} gana`, p: favH ? pH : 1 - pH });
       const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
       return `<section class="card htcard">
         <div class="ch"><div><h2>Análisis al medio tiempo</h2><small>${frozen ? "Congelado al empezar el 3er cuarto" : "En el descanso · se actualiza cada ~4 min"} · ${esc(t0)}</small></div><span class="iatag">EN VIVO</span></div>
         <div class="qt">
           <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>1er T</span><span>2º T*</span><em>Final*</em></div>
-          <div class="qr${Mf < 0 ? " fav" : ""}"><b>${esc(P.away)}</b><span>${tA.q[0] ?? "–"}</span><span>${tA.q[1] ?? "–"}</span><span>${as}</span><span>${Math.round((T2 - M2) / 2)}</span><em>${Math.round(as + (T2 - M2) / 2)}</em></div>
-          <div class="qr${Mf > 0 ? " fav" : ""}"><b>${esc(P.home)}</b><span>${tH.q[0] ?? "–"}</span><span>${tH.q[1] ?? "–"}</span><span>${hs}</span><span>${Math.round((T2 + M2) / 2)}</span><em>${Math.round(hs + (T2 + M2) / 2)}</em></div>
+          <div class="qr${Mf < 0 ? " fav" : ""}"><b>${esc(P.away)}</b><span>${tA.q && tA.q[0] ? tA.q[0] : "–"}</span><span>${tA.q && tA.q[1] ? tA.q[1] : "–"}</span><span>${as}</span><span>${Math.round((T2 - M2) / 2)}</span><em>${Math.round(as + (T2 - M2) / 2)}</em></div>
+          <div class="qr${Mf > 0 ? " fav" : ""}"><b>${esc(P.home)}</b><span>${tH.q && tH.q[0] ? tH.q[0] : "–"}</span><span>${tH.q && tH.q[1] ? tH.q[1] : "–"}</span><span>${hs}</span><span>${Math.round((T2 + M2) / 2)}</span><em>${Math.round(hs + (T2 + M2) / 2)}</em></div>
         </div>
         <div class="note">* Esperado. Primer tiempo: ${h1} pts (esperábamos ${Math.round(exp1)})${rPace ? ` · ritmo ${r1(poss1)} posesiones (esperábamos ${r1(P.poss / 2)})` : ""}. Total final esperado ≈ <b>${Math.round(Tf)}</b>.</div>
-        ${rows.map((c) => `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b>${c.fb != null ? `<small>casino ${Math.round(c.fb * 100)}%${c.o ? ` · cuota ${fmtDec(c.o)}` : ""}${c.p - c.fb >= 0.06 ? ` · <span class="vok">con valor +${Math.round((c.p - c.fb) * 100)}</span>` : ""}</small>` : ""}</div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
+        ${rows.map((c) => `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b><small>Tiene valor si tu casa paga <b class="vok">más de ${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
         <div class="hlin">
-          <label>Total en vivo de tu casa<input inputmode="decimal" data-hl="t" placeholder="${L.total != null ? r1(+L.total) : "ej. 221.5"}" value="${esc(my.t ?? "")}"></label>
-          <label>Hándicap de ${esc(P.home)} en vivo<input inputmode="decimal" data-hl="s" placeholder="${L.spreadHome != null ? r1(+L.spreadHome) : "ej. −3.5"}" value="${esc(my.s ?? "")}"></label>
+          <label>Total en vivo de tu casa<input inputmode="decimal" data-hl="t" placeholder="ej. ${Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"></label>
+          <label>Hándicap de ${esc(P.home)} en vivo<input inputmode="decimal" data-hl="s" placeholder="ej. ${Mf > 0 ? "−" : "+"}${Math.max(0.5, Math.round(Math.abs(Mf)) - 0.5)}" value="${esc(my.s ?? "")}"></label>
         </div>
-        <div class="note">${fromBook ? `Líneas de ${esc(String(L.book || D.oddsBook || "el casino").replace(/^Draft Kings$/i, "DraftKings"))} tomadas en el descanso.` : "Escribe las líneas en vivo de tu casa para calcular."} El segundo tiempo usa lo que esperábamos antes del partido, ajustado por cómo fue el primer tiempo. Cada equipo puede variar unos 7 puntos en el segundo tiempo.</div>
+        <div class="note"><b>Escribe las líneas en vivo de tu casa</b> (ESPN solo publica las de antes del partido) y se recalcula al momento. "Tiene valor si paga más de…" es la cuota justa según nuestra probabilidad. El segundo tiempo usa lo que esperábamos antes del partido, ajustado por cómo fue el primer tiempo. Cada equipo puede variar unos 7 puntos en el segundo tiempo.</div>
       </section>`;
     }
     box.innerHTML = `

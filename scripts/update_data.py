@@ -1122,14 +1122,20 @@ RES_FILE = os.path.join(ROOT, "data", "resultados.json")
 def halftime(src, g, data, comp, stt):
     """Datos del medio tiempo (solo mientras el partido está en el 2º cuarto terminado / descanso)."""
     period = int((comp.get("status") or {}).get("period") or 0)
-    clock = float((comp.get("status") or {}).get("clock") or 0)
     name = stt.get("name") or ""
-    if not (name == "STATUS_HALFTIME" or (period == 2 and clock <= 0.0) or (period == 2 and name == "STATUS_END_PERIOD")):
+    # Solo en el descanso (o el instante en que termina el 2º cuarto)
+    if not (name == "STATUS_HALFTIME" or (period == 2 and name == "STATUS_END_PERIOD")):
         return None
     teams = {}
     for c in comp.get("competitors", []):
         a = abbr(c["team"]["abbreviation"])
-        teams[a] = {"pts": int(float(c.get("score") or 0)), "q": [int(float(x.get("value", 0) or 0)) for x in (c.get("linescores") or [])[:2]]}
+        qs = []
+        for x in (c.get("linescores") or [])[:2]:
+            try:
+                qs.append(int(float(x.get("value") if x.get("value") is not None else x.get("displayValue"))))
+            except (TypeError, ValueError):
+                qs.append(None)
+        teams[a] = {"pts": int(float(c.get("score") or 0)), "q": qs}
     for t in (data.get("boxscore") or {}).get("teams", []):
         a = abbr(t["team"]["abbreviation"])
         st = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
@@ -1165,8 +1171,9 @@ def halftime(src, g, data, comp, stt):
         src.game_lines([gg])
     except Exception:  # noqa: BLE001
         pass
+    # ESPN da las líneas de ANTES del partido (no en vivo); se guardan solo como referencia
     out = {"t": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "status": name, "teams": teams,
-           "lines": gg.get("lines"), "pc": pc}
+           "pre": gg.get("lines"), "pc": pc[:1]}
     log(f"   MEDIO TIEMPO {g['away']}@{g['home']}: {json.dumps(out, ensure_ascii=False)[:900]}")
     return out
 
