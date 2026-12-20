@@ -891,47 +891,16 @@ ${tabs.replace(/^        /gm, "    ")}
       const max = Math.max(...outs.map((x) => x.p));
       outs.forEach((x) => { x.best = x.p === max; });
       const line = GL && GL.total != null ? Number(GL.total) : Math.round(T) + 0.5;
-      return { N, rows, outs, max, T, a: ea, h: eh, favHome: M > 0, mixed, line, pHome: 1 - c(0),
+      return { N, rows, outs, max, T, sdT, a: ea, h: eh, favHome: M > 0, mixed, line, pHome: 1 - c(0),
         pOver: 1 - Phi((line - T) / sdT), in10: Math.round((2 * Phi(10 / sdT) - 1) * 10) };
     })();
     const gNow = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
     const hNow = gNow && D.hist[gNow.id] && D.hist[gNow.id].res ? D.hist[gNow.id] : null;
     box.innerHTML = `
     ${hNow ? finalCardHTML(hNow) : ""}
-    <section class="card gsc">
-      <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
-      <div class="gteams">
-        <div class="gt">${photoTeam(P.away)}<b>${esc(A)}</b><small>visitante</small><span class="${fav === P.away ? "fav" : ""}">${Math.round(P.pa)}</span></div>
-        <div class="gmid">marcador<br>esperado</div>
-        <div class="gt">${photoTeam(P.home)}<b>${esc(H)}</b><small>local</small><span class="${fav === P.home ? "fav" : ""}">${Math.round(P.ph)}</span></div>
-      </div>
-      <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${100 - pctH} %</b></span><span>Gana ${esc(H)} <b>${pctH} %</b></span></div>
-        <div class="wpb"><i style="width:${100 - pctH}%" class="${fav === P.away ? "on" : ""}"></i><i style="width:${pctH}%" class="${fav === P.home ? "on" : ""}"></i></div></div>
-      <div class="gtiles">
-        <div class="tile"><span class="k">Total esperado</span><span class="v">${Math.round(P.total)}</span><span class="s">70 % de las veces entre ${Math.round(P.total - 1.04 * P.sdT)} y ${Math.round(P.total + 1.04 * P.sdT)}</span></div>
-        <div class="tile"><span class="k">Diferencia esperada</span><span class="v">${esc(fav)} −${r1(Math.abs(P.margin))}</span><span class="s">hándicap justo para ${esc(teamName(fav))}</span></div>
-      </div>
-    </section>
-
-    ${linesHTML}
-    ${lineupsHTML(P.away, P.home, g)}
-    ${injuriesHTML()}
-
-    <section class="card">
-      <h2>Total de puntos</h2>
-      <div class="sub"><label for="tline">Línea de total de tu casa</label></div>
-      <div class="stepper">
-        <button id="tDown" aria-label="Bajar la línea 1">−</button>
-        <input id="tline" inputmode="decimal" value="${esc(st.tLine)}">
-        <button id="tUp" aria-label="Subir la línea 1">+</button>
-      </div>
-      <div class="ou" id="ou"></div>
-      <div class="sub">Probabilidad del total por rango</div>
-      <ul class="bars">${bins.map((b) => `<li class="${b.mid ? "top" : ""}"><span>${b.l}</span><div><i style="width:${(b.p / maxBin) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
-    </section>
-
     <section class="card hwin">
-      <div class="aihead"><h2>AnálisisIA ✨</h2><span>con sus últimos partidos</span></div>
+      <div class="gwhen">${hNow ? "<b>Pronóstico actual</b> · " : ""}${esc(when)}${when ? " · " : ""}en casa de ${esc(H)}</div>
+      <div class="aihead"><h2>AnálisisIA ✨</h2><span>ataque, defensa, forma y H2H</span></div>
       <div class="seg">${[5, 10, 15, 20].map((n) => `<button data-ain="${n}" aria-pressed="${W.N === n}">Últimos ${n}</button>`).join("")}</div>
       <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span class="${W.favHome ? "" : "win"}">${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span class="${W.favHome ? "win" : ""}">${Math.round(W.h)}</span></div></div>
       <div class="wp"><div class="wpl"><span>Gana ${esc(A)} <b>${Math.round((1 - W.pHome) * 100)} %</b></span><span>Gana ${esc(H)} <b>${Math.round(W.pHome * 100)} %</b></span></div>
@@ -947,9 +916,19 @@ ${tabs.replace(/^        /gm, "    ")}
         <small>${o.best ? "Lo más probable · " : ""}${esc(o.s)}</small></div>`).join("")}
       <h3>¿Cuántos puntos en total?</h3>
       <p class="hwp">AnálisisIA espera unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
-      <div class="hwmm"><div><small>Más de ${r1(W.line)}</small><b class="${W.pOver >= 0.5 ? "on" : ""}">${Math.round(W.pOver * 100)}/100</b></div><div><small>Menos de ${r1(W.line)}</small><b class="${W.pOver < 0.5 ? "on" : ""}">${100 - Math.round(W.pOver * 100)}/100</b></div></div>
-      ${W.mixed ? `<div class="note">${r1(W.line)} es la línea del casino.</div>` : ""}
+      <div class="sub"><label for="tline">Línea de total${W.mixed ? " (empieza con la del casino; pon la de tu casa)" : " de tu casa"}</label></div>
+      <div class="stepper">
+        <button id="tDown" aria-label="Bajar la línea 1">−</button>
+        <input id="tline" inputmode="decimal" value="${esc(st.tLine)}">
+        <button id="tUp" aria-label="Subir la línea 1">+</button>
+      </div>
+      <div class="ou" id="ou"></div>
+      <div class="note">El modelo de ataque y defensa se probó con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales y acertó al ganador ${Math.round((T.winner || 0.67) * 100)} % de las veces. Revisa abajo el Historial de aciertos.</div>
     </section>
+
+    ${linesHTML}
+    ${lineupsHTML(P.away, P.home, g)}
+    ${injuriesHTML()}
 
     <section class="card">
       <h2>Máximo anotador probable</h2>
@@ -963,11 +942,6 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="note">Toca un jugador para ver sus props. Simulación de 4,000 partidos con las proyecciones de cada jugador.</div>
     </section>
 
-    <section class="card">
-      <h2>¿De dónde sale?</h2>
-      <ul class="why">${why.map(([k, h]) => `<li><span class="ic ${k}" aria-hidden="true">${ic[k]}</span><span>${h}</span></li>`).join("")}</ul>
-      <div class="note">Probado con ${T.games ? T.games.toLocaleString("es-MX") : "1,343"} partidos reales, prediciendo cada uno solo con información de antes: acertó al ganador ${Math.round((T.winner || 0.67) * 100)} % de las veces; la diferencia se equivocó en promedio ±${T.maeMargin || 11.6} pts y el total ±${T.maeTotal || 14.9} pts. Las probabilidades ya toman en cuenta ese margen de error.</div>
-    </section>
     ${historyHTML()}`;
     bindHistory(box);
     box.querySelectorAll("[data-ain]").forEach((b) => b.addEventListener("click", () => { st.aiN = +b.dataset.ain; keepScroll(renderGame); }));
@@ -976,7 +950,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const v = parseFloat(String(st.tLine).replace(",", "."));
       const el = $("#ou");
       if (!isFinite(v)) { el.innerHTML = `<div class="note">Escribe la línea de total (por ejemplo 221.5).</div>`; return; }
-      const po = 1 - Phi((v - P.total) / P.sdT);
+      const po = 1 - Phi((v - W.T) / W.sdT);
       const best = po >= 0.55 ? "over" : po <= 0.45 ? "under" : "";
       el.innerHTML = `<div class="${best === "over" ? "on" : ""}"><span>MÁS de ${r1(v)}</span><b>${Math.round(po * 100)}<small>/100</small></b><small>probabilidad</small></div>
         <div class="${best === "under" ? "on" : ""}"><span>MENOS de ${r1(v)}</span><b>${Math.round((1 - po) * 100)}<small>/100</small></b><small>probabilidad</small></div>
@@ -985,7 +959,7 @@ ${tabs.replace(/^        /gm, "    ")}
     ou();
     const tIn = $("#tline");
     tIn.addEventListener("input", () => { st.tLine = tIn.value; ou(); });
-    const tb = (d) => { const v = parseFloat(String(st.tLine).replace(",", ".")); st.tLine = (isFinite(v) ? v + d : Math.round(P.total) + 0.5).toFixed(1); tIn.value = st.tLine; ou(); };
+    const tb = (d) => { const v = parseFloat(String(st.tLine).replace(",", ".")); st.tLine = (isFinite(v) ? v + d : Math.round(W.T) + 0.5).toFixed(1); tIn.value = st.tLine; ou(); };
     $("#tDown").addEventListener("click", () => tb(-1));
     $("#tUp").addEventListener("click", () => tb(1));
     box.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => {
