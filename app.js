@@ -1462,11 +1462,15 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="seg wide" role="group" aria-label="Selecciones">${[0, 2, 3, 4, 5, 6].map((n) => `<button data-lg="${n}" aria-pressed="${n === st.ia.legs}">${n || "Auto"}</button>`).join("")}</div>
       <div class="sub">Tipos de apuesta</div>
       <div class="chips">${STATS.slice(0, 5).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
-      <div class="sub"><label for="iaGame">Partidos</label></div>
-      <div class="selw"><select id="iaGame">
-        <option value="all"${!st.ia.games ? " selected" : ""}>Todos los partidos</option>
-        ${today.map((g, i) => `<option value="${i}"${st.ia.games && st.ia.games.length === 1 && st.ia.games[0] === i ? " selected" : ""}${started(g) ? " disabled" : ""}>${esc(teamName(g.away))} @ ${esc(teamName(g.home))} · ${g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : ""}${started(g) ? " (ya empezó)" : ""}</option>`).join("")}
-      </select></div>
+      <div class="sub">Partidos</div>
+      ${(() => {
+        const tm = (g) => (g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "");
+        const one = st.ia.games && st.ia.games.length === 1 ? today[st.ia.games[0]] : null;
+        const opts = [`<button class="game${!st.ia.games ? " on" : ""}" data-iag="all" aria-pressed="${!st.ia.games}"><span class="m">Todos los partidos</span><span class="t">${today.filter((g) => !started(g)).length} juegos</span></button>`]
+          .concat(today.map((g, i) => `<button class="game${one === g ? " on" : ""}" data-iag="${i}" aria-pressed="${one === g}"${started(g) ? " disabled" : ""}><span class="m">${esc(teamName(g.away))} @ ${esc(teamName(g.home))}</span><span class="t">${started(g) ? "ya empezó" : tm(g)}</span></button>`));
+        return `<button class="gsel" id="iaGSel" aria-expanded="${!!st.ia.gOpen}" aria-controls="iaGList"><span class="m">${one ? `${esc(teamName(one.away))} @ ${esc(teamName(one.home))}` : "Todos los partidos"}</span><span class="t">${one ? tm(one) : ""}</span><i aria-hidden="true">▾</i></button>
+        <div class="games" id="iaGList"${st.ia.gOpen ? "" : " hidden"}>${opts.join("")}</div>`;
+      })()}
       <button class="iabtn" id="iaGen">${st.ia.made && !st.ia.manual ? "✨ Generar otra opción" : "Generar Props IA ✨"}</button>
       <button class="iabtn alt" id="iaMan">${!st.ia.manual && st.ia.mlegs.length ? `Seguir armando mi Props IA (${st.ia.mlegs.length})` : "Armar mi Props IA"}</button>
       <p class="iaor">Generar: la app elige las selecciones · Armar: tú eliges a los jugadores</p>
@@ -1491,10 +1495,12 @@ ${tabs.replace(/^        /gm, "    ")}
       const k = b.dataset.ty, t = st.ia.types;
       st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; st.ia.made = false; re();
     }));
-    const ig = $("#iaGame");
-    if (ig) ig.addEventListener("change", () => {
-      st.ia.games = ig.value === "all" ? null : [+ig.value]; st.ia.seed = 0; st.ia.made = false; re();
-    });
+    const igs = $("#iaGSel");
+    if (igs) igs.addEventListener("click", () => { st.ia.gOpen = !st.ia.gOpen; const y = window.scrollY; re(); window.scrollTo(0, y); });
+    box.querySelectorAll("[data-iag]").forEach((b) => b.addEventListener("click", () => {
+      st.ia.games = b.dataset.iag === "all" ? null : [+b.dataset.iag]; st.ia.gOpen = false; st.ia.seed = 0; st.ia.made = false;
+      const y = window.scrollY; re(); window.scrollTo(0, y);
+    }));
     $("#iaMan").addEventListener("click", () => {
       const resume = !st.ia.manual && st.ia.mlegs.length > 0;
       st.ia.manual = true; st.ia.view = null; st.ia.made = false;

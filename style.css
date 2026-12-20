@@ -642,3 +642,4 @@ button { cursor: pointer; }
 .selw select { appearance: none; -webkit-appearance: none; width: 100%; height: 54px; background: var(--card2); border: 2px solid var(--brand); border-radius: 14px; padding: 0 44px 0 16px; font-size: 16px; font-weight: 700; color: var(--txt); cursor: pointer; }
 .selw::after { content: "▾"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 16px; }
 .selw select option { background: var(--card); color: var(--txt); }
+.game:disabled { opacity: .5; cursor: not-allowed; }
