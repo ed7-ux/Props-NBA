@@ -307,6 +307,11 @@
         <span class="t">${esc(g.status && /final|q\d|half/i.test(g.status) ? g.status : time)}</span></button>`;
     }).join("");
 
+    const selG = st.game ? today.find((g) => !st.manual && g.home === st.game.home && g.away === st.game.away) : null;
+    const selTime = selG && selG.utc ? new Date(selG.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
+    const gSel = `<button class="gsel" id="gSel" aria-expanded="${!!st.gOpen}" aria-controls="gamesList">
+        <span class="m">${st.game ? `${esc(teamName(st.game.away))} @ ${esc(teamName(st.game.home))}` : "Elige un partido"}</span>
+        <span class="t">${st.manual ? "a mano" : esc(selTime)}</span><i aria-hidden="true">▾</i></button>`;
     const manualForm = st.manual ? `<div class="manual">
         <label for="mAway">Visitante</label><select id="mAway">${teamsSorted.map((a) => opt(a, st.game.away)).join("")}</select>
         <label for="mHome">Local</label><select id="mHome">${teamsSorted.map((a) => opt(a, st.game.home)).join("")}</select>
@@ -341,7 +346,8 @@ ${tabs.replace(/^        /gm, "    ")}
     <div class="layout">
       <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
         <div class="step"><b>1</b>Elige el partido</div>
-        <div class="games">
+        ${gSel}
+        <div class="games" id="gamesList"${st.gOpen ? "" : " hidden"}>
           ${gameBtns || `<div class="empty">No hay partidos hoy. Elige los equipos a mano.</div>`}
           <button class="linkbtn" id="manualBtn" aria-expanded="${st.manual}">${st.manual ? "Partido elegido a mano" : "Otro partido…"}</button>
         </div>
@@ -385,7 +391,9 @@ ${tabs.replace(/^        /gm, "    ")}
     </div>`;
 
     // Eventos
-    view.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => { setGame(today[+b.dataset.game], false); renderAll(); }));
+    view.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => { st.gOpen = false; setGame(today[+b.dataset.game], false); renderAll(); }));
+    const gs = $("#gSel");
+    if (gs) gs.addEventListener("click", () => { st.gOpen = !st.gOpen; const y = window.scrollY; renderAll(); window.scrollTo(0, y); });
     $("#manualBtn").addEventListener("click", () => {
       if (!st.manual) { st.manual = true; } else if (today.length) { setGame(today[0], false); }
       renderAll();

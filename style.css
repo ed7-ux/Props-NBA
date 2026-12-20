@@ -629,3 +629,11 @@ button { cursor: pointer; }
 .air b { font-size: 14px; } .air small { font-size: 12px; color: var(--muted); line-height: 1.35; }
 .air > span { font-family: var(--display); font-weight: 700; font-size: 16px; white-space: nowrap; }
 .air em { font-style: normal; font-size: 12px; color: var(--muted); text-align: right; }
+/* Elige el partido: menú desplegable */
+.gsel { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--card2); border: 2px solid var(--brand); border-radius: 14px; padding: 14px 16px; color: var(--txt); cursor: pointer; min-height: 60px; }
+.gsel .m { font-weight: 700; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gsel .t { color: var(--brand); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.gsel i { font-style: normal; font-size: 16px; color: var(--muted); transition: transform .2s; }
+.gsel[aria-expanded="true"] i { transform: rotate(180deg); }
+.gsel + .games { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .gsel i { transition: none; } }
