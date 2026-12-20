@@ -1592,12 +1592,13 @@ ${tabs.replace(/^        /gm, "    ")}
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
         ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
         <button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>
-      </div>`; }).join("") + (all.length > 1 ? `<button class="iabtn alt" id="valNext">🔍 Buscar otra (${idx + 1} de ${all.length})</button>` : "") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.vGames ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
+      </div>`; }).join("") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.vGames ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
     st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
       <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
       <div class="sub">Partidos</div>
       ${gamePicker("v")}
+      ${all.length > 1 ? `<button class="iabtn alt" id="valNext">🔍 Buscar otra (${idx + 1} de ${all.length})</button>` : all.length === 1 ? `<button class="iabtn alt" disabled>Es la única opción (1 de 1)</button>` : `<button class="iabtn val" id="valGo">🔍 Buscar de nuevo</button>`}
       <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))}. Solo cuotas de <b>1.70 o más</b>.</p>
       ${body}
       <div class="note">Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y respeta la regla de no repetir jugadores.</div>
