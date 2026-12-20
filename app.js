@@ -1421,10 +1421,11 @@ ${tabs.replace(/^        /gm, "    ")}
   function legResult(l) {
     const p = byId.get(l.pid), sd = STATS.find((s) => s.k === l.k);
     if (!sd) return { s: "pend" };
+    const u = l.side === "u";
     const opp = l.team === l.home ? l.away : l.home;
     const day = ymdET(l.utc);
     const g = p && p.g.find((x) => x[1] === opp && ymdNear(x[0], day));
-    if (g && g[3] > 0) { const v = val(g, sd); return { s: v > l.line ? "win" : "loss", v }; }
+    if (g && g[3] > 0) { const v = val(g, sd); return { s: (u ? v < l.line : v > l.line) ? "win" : "loss", v }; }
     // ¿El partido ya terminó? (algún compañero tiene ese partido en sus datos)
     const done = (byTeam.get(l.team) || []).some((x) => x.g.some((y) => y[1] === opp && ymdNear(y[0], day)));
     if (done || (g && g[3] === 0)) return { s: "void" };
@@ -1434,6 +1435,10 @@ ${tabs.replace(/^        /gm, "    ")}
       const ps = lb.ps[l.pid];
       if (ps && ps[3] > 0) {
         const v = val(ps, sd);
+        if (u) {                                   // "Menos de": pierde en cuanto la pasa; gana al terminar debajo
+          if (v > l.line) return { s: "loss", v };
+          return lb.done ? { s: "win", v } : { s: "live", v };
+        }
         if (v > l.line) return { s: "win", v, live: !lb.done };
         return lb.done ? { s: "loss", v } : { s: "live", v };
       }
@@ -1502,10 +1507,10 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="bday"><b>${mode === "hoy" ? "Hoy" : esc(fmtDay(sel))}</b><span>${list.length ? `${list.length} boleto${list.length === 1 ? "" : "s"} · ${won} ganado${won === 1 ? "" : "s"}${live ? ` · ${live} en juego` : ""}` : "sin boletos"}</span></div>
       ${res.length ? res.map(({ t, r }) => `<div class="bol ${r.s}">
         <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
-        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> más de ${r1(l.line)} ${esc((STATS.find((q) => q.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
+        <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> ${l.side === "u" ? "menos" : "más"} de ${r1(l.line)} ${esc((STATS.find((q) => q.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
         <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
       </div>`).join("") : `<div class="empty">${mode === "hoy" ? "Todavía no guardas boletos hoy." : "No guardaste boletos ese día."}</div>`}
-      <div class="note">Cada selección se marca sola: ✓ al pasar su línea, ✕ si su partido termina sin llegar (con una ✕ el boleto queda perdido). Los boletos se guardan solo en este navegador.</div>
+      <div class="note">Cada selección se marca sola. "Más de": ✓ al pasar su línea, ✕ si su partido termina sin llegar. "Menos de": ✕ en cuanto pasa la línea, ✓ si su partido termina debajo. Con una ✕ el boleto queda perdido. Los boletos se guardan solo en este navegador.</div>
     </section>`;
   }
 
@@ -1565,7 +1570,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="vhits"><small>Veces que ${x.side === "over" ? "pasó" : "quedó debajo de"} la línea de ${r1(x.line)}:</small><div class="hits">${[5, 10, 15, 20].map((k) => { const gs = x.p.g.slice(-k); const h = gs.filter((g) => (x.side === "over" ? val(g, x.sd) > x.line : val(g, x.sd) < x.line)).length; const avgK = avg(gs.map((g) => val(g, x.sd))); return `<span class="${gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b><small>prom. ${r1(avgK)}</small></span>`; }).join("")}</div></div>
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
         ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
-        ${x.side === "over" ? `<button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>` : `<div class="note">Las selecciones de "Menos" se apuestan directo en tu casa.</div>`}
+        <button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>
       </div>`; }).join("") + (all.length > 1 ? `<button class="iabtn alt" id="valNext">🔍 Buscar otra (${idx + 1} de ${all.length})</button>` : "") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.games ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
     st.ia.vals = all;
     return `<section class="card vcard" id="iaValCard">
@@ -1578,12 +1583,12 @@ ${tabs.replace(/^        /gm, "    ")}
 
   // Armar mi Props IA: selecciones elegidas por el usuario
   function manualBest() {
-    const pick = st.ia.mlegs.map((m) => { const pl = byId.get(m.pid); return pl ? legFor(pl, m.k, m.line) : null; }).filter(Boolean);
+    const pick = st.ia.mlegs.map((m) => { const pl = byId.get(m.pid); return pl ? legFor(pl, m.k, m.line, m.side) : null; }).filter(Boolean);
     return pick.length ? { n: pick.length, pick, odds: 0, prob: 0 } : null;
   }
   const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
   // Cambiar jugador de una selección: arma la selección nueva con el jugador y el tipo elegidos
-  function legFor(pl, k, line) {
+  function legFor(pl, k, line, side) {
     const sd = STATS.find((s) => s.k === k), g = gameOf(pl.t);
     if (!sd || !g) return null;
     const home = g.home === pl.t, opp = home ? g.away : g.home;
@@ -1591,8 +1596,9 @@ ${tabs.replace(/^        /gm, "    ")}
       const b = bookOf(pl.id, k);
       line = b && b.main ? b.main[0] : Math.max(0.5, Math.floor(avg(pl.g.slice(-10).map((x) => val(x, sd)))) - 0.5);
     }
-    const m = model(pl, sd, opp, home, line), bo = bookAt(pl.id, k, line);
-    return { pl, sd, line, p: m.pOver, proj: m.proj, odds: bo && bo.over ? bo.over : estOdds(m.pOver), real: !!(bo && bo.over),
+    const m = model(pl, sd, opp, home, line), bo = bookAt(pl.id, k, line), u = side === "u";
+    const p = u ? 1 - m.pOver : m.pOver, bk = bo && (u ? bo.under : bo.over);
+    return { pl, sd, line, side: u ? "u" : "o", p, proj: m.proj, odds: bk || estOdds(p), real: !!bk,
       team: pl.t, gm: { home: g.home, away: g.away, utc: g.utc }, opp, home, swapped: true };
   }
   function applySwaps(pick) {
@@ -1622,8 +1628,8 @@ ${tabs.replace(/^        /gm, "    ")}
       const pl = byId.get(l.pid), sd = STATS.find((s) => s.k === l.k);
       if (!pl || !sd) return null;
       const home = l.team === l.home, opp = home ? l.away : l.home;
-      const m = model(pl, sd, opp, home, l.line);
-      return { pl, sd, line: l.line, p: m.pOver, proj: m.proj, odds: l.odds || estOdds(m.pOver), real: false,
+      const m = model(pl, sd, opp, home, l.line), p = l.side === "u" ? 1 - m.pOver : m.pOver;
+      return { pl, sd, line: l.line, side: l.side === "u" ? "u" : "o", p, proj: m.proj, odds: l.odds || estOdds(p), real: false,
         team: l.team, gm: { home: l.home, away: l.away, utc: l.utc }, opp, home, res: legResult(l) };
     }).filter(Boolean);
     return pick.length ? { n: pick.length, pick, odds: 0, prob: 0, saved: t } : null;
@@ -1657,9 +1663,9 @@ ${tabs.replace(/^        /gm, "    ")}
       best.pick = best.pick.map((l) => {
         const v = parseFloat(String(st.ia.lines[l.pl.id + l.sd.k] || "").replace(",", "."));
         if (!isFinite(v) || v <= 0 || v === l.line) return l;
-        const m = model(l.pl, l.sd, l.opp, l.home, v);
-        const bo = bookAt(l.pl.id, l.sd.k, v);
-        return { ...l, line: v, p: m.pOver, odds: bo && bo.over ? bo.over : estOdds(m.pOver), real: !!(bo && bo.over), l10: l.pl.g.slice(-10).filter((g) => val(g, l.sd) > v).length, changed: true };
+        const m = model(l.pl, l.sd, l.opp, l.home, v), u = l.side === "u";
+        const bo = bookAt(l.pl.id, l.sd.k, v), p = u ? 1 - m.pOver : m.pOver, bk = bo && (u ? bo.under : bo.over);
+        return { ...l, line: v, p, odds: bk || estOdds(p), real: !!bk, l10: l.pl.g.slice(-10).filter((g) => (u ? val(g, l.sd) < v : val(g, l.sd) > v)).length, changed: true };
       });
       best.prob = best.pick.reduce((t, l) => t * l.p, 1);
       // agrupar por partido, como en el boleto
@@ -1692,18 +1698,18 @@ ${tabs.replace(/^        /gm, "    ")}
           ${g.legs.map((l) => `<div class="tleg">
             ${photo(l.pl.id, l.pl.n, "ph")}
             <div class="tli"><b>${esc(shortN(l.pl.n))} (${esc(l.team)})</b>${starterTag(l.pl) ? `<span class="tst">${starterTag(l.pl)}</span>` : ""}${!lk && usedNow.has(l.pl.id) ? `<span class="tst"><i class="inj dtd">Ya está en otro boleto</i></span>` : ""}
-              <span class="tline"><span>Más de</span>
+              <span class="tline"><span>${l.side === "u" ? "Menos de" : "Más de"}</span>
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="-1" data-cur="${l.line}" aria-label="Bajar línea">−</button>
                 <input${lk} data-line="${l.pl.id + l.sd.k}" inputmode="decimal" value="${r1(l.line)}" aria-label="Línea de tu casa para ${esc(l.pl.n)}" class="${l.changed ? "chg" : ""}">
                 <button${lk} data-lstep="${l.pl.id + l.sd.k}" data-d="1" data-cur="${l.line}" aria-label="Subir línea">+</button></span>
-              <small>${l.sd.label} · veces que pasó la línea:</small>
-              <span class="hits">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => val(g, l.sd) > l.line).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b></span>`; }).join("")}</span>
+              <small>${l.sd.label} · veces que ${l.side === "u" ? "quedó debajo de" : "pasó"} la línea:</small>
+              <span class="hits">${[5, 10, 15, 20].map((k) => { const gs = l.pl.g.slice(-k); const h = gs.filter((g) => (l.side === "u" ? val(g, l.sd) < l.line : val(g, l.sd) > l.line)).length; return `<span class="${h / gs.length >= 0.7 ? "hi" : h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b></span>`; }).join("")}</span>
               <span class="texp">Esperamos ≈ <b>${r1(l.proj)}</b> ${esc(l.sd.unit)}</span>
               <span class="tprob"><i style="width:${Math.round(l.p * 100)}%"></i></span>
-              ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · ${l.res.live ? "lleva" : "hizo"} ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : l.res.s === "live" ? (l.res.v != null ? `▸ En juego · lleva ${r1(l.res.v)} de ${r1(l.line)}` : "▸ En juego") : "– Anulada: no jugó"}</span>` : ""}</div>
+              ${l.res && l.res.s !== "pend" ? `<span class="tres ${l.res.s}">${l.res.s === "win" ? `✓ Acertó · ${l.res.live ? "lleva" : "hizo"} ${r1(l.res.v)}` : l.res.s === "loss" ? `✕ Falló · hizo ${r1(l.res.v)}` : l.res.s === "live" ? (l.res.v != null ? (l.side === "u" ? `▸ En juego · lleva ${r1(l.res.v)}, debe quedar debajo de ${r1(l.line)}` : `▸ En juego · lleva ${r1(l.res.v)} de ${r1(l.line)}`) : "▸ En juego") : "– Anulada: no jugó"}</span>` : ""}</div>
             <div class="tlo"><span>${Math.round(l.p * 100)}%</span>
               <input${lk} data-odd="${l.pl.id + l.sd.k}" inputmode="decimal" placeholder="${fmtDec(l.odds)}" value="${esc(st.ia.odds[l.pl.id + l.sd.k] || "")}" aria-label="Momio de tu casa para ${esc(l.pl.n)}"></div>
-            ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button><button class="tx sug" data-sug="${l.pl.id + l.sd.k}" data-o="${l.odds}">💡 Sugerir jugador</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
+            ${lk ? "" : `<div class="tacts">${vt ? "" : man ? `<button class="tx" data-rm="${l.pl.id + l.sd.k}">✕ Quitar</button><button class="tx" data-flip="${l.pl.id + l.sd.k}">⇅ Cambiar a ${l.side === "u" ? "Más" : "Menos"}</button><button class="tx sug" data-sug="${l.pl.id + l.sd.k}" data-o="${l.odds}">💡 Sugerir jugador</button>` : `<button class="tx" data-ex="${l.pl.id + l.sd.k}">↻ Cambiar por otra selección estable</button>`}
               <button class="tx" data-swap="${l.pl.id + l.sd.k}" aria-expanded="${st.ia.swapOpen === l.pl.id + l.sd.k}">⇄ Cambiar jugador</button></div>`}
             ${!lk && st.ia.swapOpen === l.pl.id + l.sd.k ? swapPanel(l.pl.id + l.sd.k, "Escribe el jugador que quieres poner") : ""}
           </div>`).join("")}
@@ -1728,12 +1734,12 @@ ${tabs.replace(/^        /gm, "    ")}
             <p>Para ganar el parlay tienen que cumplirse todas a la vez; por eso este número es menor que el de cada selección.</p>
           </div>
           <div class="tfoot two">
-            <div><span>Momio total ${userTotal ? "(tu casa)" : typed ? "(multiplicado)" : best.pick.every((l) => l.real) ? `(${esc(D.oddsBook || "casa")})` : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
+            <div><span>Momio total ${userTotal ? "(tu casa)" : typed ? "(multiplicado)" : best.pick.every((l) => l.real) ? `(${esc(String(D.oddsBook || "casa").replace(/^Draft Kings$/i, "DraftKings"))})` : "(estimado)"}</span><b>${fmtDec(totalOdds)}</b></div>
             <div><span>Selecciones</span><b>${best.pick.length}</b></div>
           </div>
           <ul class="tips">
-            <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> más de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}%).</span></li>
-            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> más de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}%). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
+            <li><span class="ic y" aria-hidden="true">✓</span><span>La más sólida: <b>${esc(shortN(strongest.pl.n))}</b> ${strongest.side === "u" ? "menos" : "más"} de ${r1(strongest.line)} ${strongest.sd.unit} (${Math.round(strongest.p * 100)}%).</span></li>
+            ${best.pick.length > 1 ? `<li><span class="ic n" aria-hidden="true">!</span><span>La que más baja la probabilidad: <b>${esc(shortN(weakest.pl.n))}</b> ${weakest.side === "u" ? "menos" : "más"} de ${r1(weakest.line)} (${Math.round(weakest.p * 100)}%). Si bajas su línea o la cambias, sube la probabilidad del boleto.</span></li>` : ""}
           </ul>`;
         })()}
         <div class="ttotal"><label for="iaTotal">Momio total que te da tu casa <span>(opcional)</span></label>
@@ -1741,7 +1747,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="note">El total se calcula multiplicando los momios de cada selección. En las SGP cada casa ajusta el total a su manera (puede quedar un poco arriba o abajo), así que si tu casa muestra otro, escríbelo arriba.</div>
         ${lk ? `<div class="tlock">🔒 Ya empezó el primer partido del boleto: ya no se puede modificar. Se revisa solo al terminar.</div>` : vt ? `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Cambios guardados" : "Guardar cambios del boleto"}</button>` : `<button class="iabtn save" id="iaSave"${st.ia.savedSig === sig ? " disabled" : ""}>${st.ia.savedSig === sig ? "✓ Boleto guardado" : "Guardar boleto"}</button>`}
       </section>`;
-      st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString(), gid: l.gm.id || ((D.today || []).find((g) => g.home === l.gm.home && g.away === l.gm.away) || {}).id })) };
+      st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, side: l.side === "u" ? "u" : "o", odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString(), gid: l.gm.id || ((D.today || []).find((g) => g.home === l.gm.home && g.away === l.gm.away) || {}).id })) };
     } else {
       ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
@@ -1808,7 +1814,7 @@ ${tabs.replace(/^        /gm, "    ")}
     box.querySelectorAll("[data-vadd]").forEach((b) => b.addEventListener("click", () => {
       const x = (st.ia.vals || [])[+b.dataset.vadd]; if (!x) return;
       if (!st.ia.manual) { st.ia.mlegs = st.ia.mlegs || []; }
-      if (!st.ia.mlegs.some((m) => m.pid === x.p.id)) st.ia.mlegs.push({ pid: x.p.id, k: x.sd.k, line: x.line });
+      if (!st.ia.mlegs.some((m) => m.pid === x.p.id)) st.ia.mlegs.push({ pid: x.p.id, k: x.sd.k, line: x.line, side: x.side === "under" ? "u" : "o" });
       st.ia.val = false; st.ia.manual = true; st.ia.view = null; st.ia.made = false; st.ia.swapOpen = null; re();
       const t = box.querySelector(".ticket"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
     }));
@@ -1854,6 +1860,10 @@ ${tabs.replace(/^        /gm, "    ")}
       st.ia.manual = false; st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {};
       st.ia.total = ""; st.ia.swapOpen = null; re(); window.scrollTo({ top: 0, behavior: "smooth" });
     });
+    box.querySelectorAll("[data-flip]").forEach((b) => b.addEventListener("click", () => {
+      const m = st.ia.mlegs.find((x) => x.pid + x.k === b.dataset.flip); if (!m) return;
+      m.side = m.side === "u" ? "o" : "u"; delete st.ia.odds[b.dataset.flip]; st.ia.savedSig = null; re();
+    }));
     box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
       st.ia.mlegs = st.ia.mlegs.filter((m) => m.pid + m.k !== b.dataset.rm); re();
     }));
