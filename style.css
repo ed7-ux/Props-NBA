@@ -807,3 +807,11 @@ details.dd:not([open]) { gap: 0; }
 .vhits { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .vhits > small { font-size: 13px; color: var(--muted); }
 .vrow .hits > * { background: var(--card); }
+.hlin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hlin label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.hlin input { height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--txt); text-align: center; font-weight: 600; font-size: 16px; }
+.vok { color: var(--good); font-weight: 700; }
+.htcard { border-color: #3A2A12; }
+.hlin label { min-width: 0; }
+.hlin input { width: 100%; box-sizing: border-box; min-width: 0; }
+.iatag { white-space: nowrap; }

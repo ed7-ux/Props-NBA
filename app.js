@@ -1049,6 +1049,62 @@ ${tabs.replace(/^        /gm, "    ")}
         hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => g[4] > line).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
     });
 
+    // ---------- Análisis al medio tiempo ----------
+    function halfHTML() {
+      const hf = g && D.half && D.half[g.id];
+      if (!hf || !hf.teams || !hf.teams[P.home] || !hf.teams[P.away]) return "";
+      const tH = hf.teams[P.home], tA = hf.teams[P.away];
+      const hs = tH.pts, as = tA.pts, h1 = hs + as, m1 = hs - as;
+      const tot = QM ? QM.tot : [0.25, 0.25, 0.25, 0.25], mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
+      const exp1 = QP.T * (tot[0] + tot[1]), exp2 = QP.T * (tot[2] + tot[3]);
+      const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
+      const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
+      const rPts = exp1 ? h1 / exp1 : 1, rPace = poss1 ? poss1 / (P.poss / 2) : null;
+      const carry = 0.3 * (rPts - 1) + (rPace ? 0.2 * (rPace - 1) : 0);
+      const T2 = exp2 * (1 + carry);
+      const M2 = QP.M * (mar[2] + mar[3]) + 0.1 * (m1 - QP.M * (mar[0] + mar[1]));
+      const Tf = h1 + T2, Mf = m1 + M2;
+      const sdT2 = P.sdT * 0.72, sdM2 = P.sdM * 0.72;
+      const frozen = !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
+      // Líneas: las que escribas tú, si no las del casino
+      st.hl = st.hl || {}; const my = st.hl[g.id] || {};
+      const L = hf.lines || {};
+      const tLine = my.t !== undefined && my.t !== "" ? +my.t : L.total != null ? +L.total : null;
+      const sLine = my.s !== undefined && my.s !== "" ? +my.s : L.spreadHome != null ? +L.spreadHome : null;
+      const fromBook = (my.t === undefined || my.t === "") && L.total != null;
+      const rows = [];
+      if (tLine != null && isFinite(tLine)) {
+        const po = 1 - Phi((tLine - Tf) / sdT2), fo = fair(+L.over, +L.under);
+        const ov = po >= 0.5, p = ov ? po : 1 - po, fb = fromBook && fo != null ? (ov ? fo : 1 - fo) : null;
+        rows.push({ k: `Total del partido · ${r1(tLine)}`, v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, p, fb, o: fromBook ? (ov ? L.over : L.under) : null });
+      }
+      if (sLine != null && isFinite(sLine)) {
+        const pc = 1 - Phi((-sLine - Mf) / sdM2);           // local cubre
+        const homeSide = pc >= 0.5, p = homeSide ? pc : 1 - pc;
+        const fc = fromBook ? fair(+L.spreadHomeOdds, +L.spreadAwayOdds) : null;
+        const ln = homeSide ? sLine : -sLine;
+        rows.push({ k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, v: ln < 0 ? `${esc(homeSide ? H : A)} gana por más de ${r1(Math.abs(ln))}` : `${esc(homeSide ? H : A)} gana o pierde por menos de ${r1(Math.abs(ln))}`, p, fb: fc != null ? (homeSide ? fc : 1 - fc) : null, o: fromBook ? (homeSide ? L.spreadHomeOdds : L.spreadAwayOdds) : null });
+      }
+      const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
+      const fml = fair(+L.mlHome, +L.mlAway);
+      rows.push({ k: "Ganador", v: `${esc(favH ? H : A)} gana`, p: favH ? pH : 1 - pH, fb: fml != null && fromBook ? (favH ? fml : 1 - fml) : null, o: fromBook ? (favH ? L.mlHome : L.mlAway) : null });
+      const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+      return `<section class="card htcard">
+        <div class="ch"><div><h2>Análisis al medio tiempo</h2><small>${frozen ? "Congelado al empezar el 3er cuarto" : "En el descanso · se actualiza cada ~4 min"} · ${esc(t0)}</small></div><span class="iatag">EN VIVO</span></div>
+        <div class="qt">
+          <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>1er T</span><span>2º T*</span><em>Final*</em></div>
+          <div class="qr${Mf < 0 ? " fav" : ""}"><b>${esc(P.away)}</b><span>${tA.q[0] ?? "–"}</span><span>${tA.q[1] ?? "–"}</span><span>${as}</span><span>${Math.round((T2 - M2) / 2)}</span><em>${Math.round(as + (T2 - M2) / 2)}</em></div>
+          <div class="qr${Mf > 0 ? " fav" : ""}"><b>${esc(P.home)}</b><span>${tH.q[0] ?? "–"}</span><span>${tH.q[1] ?? "–"}</span><span>${hs}</span><span>${Math.round((T2 + M2) / 2)}</span><em>${Math.round(hs + (T2 + M2) / 2)}</em></div>
+        </div>
+        <div class="note">* Esperado. Primer tiempo: ${h1} pts (esperábamos ${Math.round(exp1)})${rPace ? ` · ritmo ${r1(poss1)} posesiones (esperábamos ${r1(P.poss / 2)})` : ""}. Total final esperado ≈ <b>${Math.round(Tf)}</b>.</div>
+        ${rows.map((c) => `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b>${c.fb != null ? `<small>casino ${Math.round(c.fb * 100)}%${c.o ? ` · cuota ${fmtDec(c.o)}` : ""}${c.p - c.fb >= 0.06 ? ` · <span class="vok">con valor +${Math.round((c.p - c.fb) * 100)}</span>` : ""}</small>` : ""}</div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
+        <div class="hlin">
+          <label>Total en vivo de tu casa<input inputmode="decimal" data-hl="t" placeholder="${L.total != null ? r1(+L.total) : "ej. 221.5"}" value="${esc(my.t ?? "")}"></label>
+          <label>Hándicap de ${esc(P.home)} en vivo<input inputmode="decimal" data-hl="s" placeholder="${L.spreadHome != null ? r1(+L.spreadHome) : "ej. −3.5"}" value="${esc(my.s ?? "")}"></label>
+        </div>
+        <div class="note">${fromBook ? `Líneas de ${esc(String(L.book || D.oddsBook || "el casino").replace(/^Draft Kings$/i, "DraftKings"))} tomadas en el descanso.` : "Escribe las líneas en vivo de tu casa para calcular."} El segundo tiempo usa lo que esperábamos antes del partido, ajustado por cómo fue el primer tiempo. Cada equipo puede variar unos 7 puntos en el segundo tiempo.</div>
+      </section>`;
+    }
     box.innerHTML = `
     ${hNow ? finalCardHTML(hNow) : ""}
     <section class="card qcard">
@@ -1068,6 +1124,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="note">${QP.casino ? `Base: total, hándicap y ganador de ${esc(String(GL.book || "el casino").replace(/^Draft Kings$/i, "DraftKings"))} (las cuotas de los dos lados, sin el margen de la casa) con 30% de nuestras estadísticas, repartidos por cuarto como pasa de verdad en la NBA. Las líneas por cuarto son estimadas. Se ajusta antes del partido y se congela al empezar.` : "Sin líneas del casino todavía: se usan solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.</div>
     </section>
 
+    ${halfHTML()}
     <section class="card mcard">
       <h2>Análisis del enfrentamiento</h2>
       <div class="mhead"><b class="ta">${esc(A)}</b>
@@ -1129,6 +1186,9 @@ ${tabs.replace(/^        /gm, "    ")}
     </details>
 
     ${historyHTML()}`;
+    box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => {
+      st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); keepScroll(renderGame);
+    }));
     const aiSel = $("#aiN");
     if (aiSel) aiSel.addEventListener("change", () => { st.aiN = +aiSel.value; keepScroll(renderGame); });
     box.querySelectorAll("details.dd").forEach((d, i) => d.addEventListener("toggle", () => { st.ddOpen = st.ddOpen || {}; st.ddOpen[i] = d.open; }));
@@ -2103,12 +2163,14 @@ ${tabs.replace(/^        /gm, "    ")}
       if (!r.ok) return false;
       const j = await r.json();
       let ch = false;
+      D.resUpdated = j.updated;
       Object.entries(j.games || {}).forEach(([gid, g]) => {
         const cur = liveBox[gid];
         if (cur && cur.done && !g.done) return;
         const ps = {};
         Object.entries(g.ps || {}).forEach(([pid, v]) => { ps[+pid] = [0, "", 0, ...v]; });
         liveBox[gid] = { done: !!g.done, state: g.state, ps };
+        if (g.half) { D.half = D.half || {}; D.half[gid] = g.half; }
         ch = true;
       });
       return ch;
