@@ -851,6 +851,25 @@ ${tabs.replace(/^        /gm, "    ")}
     const ic = { y: "✓", n: "!", i: "i" };
     const T = D.gm.test || {};
 
+    // ¿Cómo puede terminar? Mezcla estadísticas + líneas del casino cuando existen
+    const W = (() => {
+      let M = P.margin, T = P.total, sdM = P.sdM, sdT = P.sdT, mixed = false;
+      if (GL && GL.spreadHome != null && GL.total != null) {
+        M = (P.margin - Number(GL.spreadHome)) / 2; T = (P.total + Number(GL.total)) / 2; sdM *= 0.92; sdT *= 0.92; mixed = true;
+      }
+      const c = (x) => Phi((x - M) / sdM);
+      const outs = [
+        { t: `${A} gana por 6 o más`, s: `Victoria clara de ${A}`, p: c(-5.5), home: false },
+        { t: `${A} gana por 1 a 5`, s: `${A} gana un partido cerrado`, p: c(0) - c(-5.5), home: false },
+        { t: `${H} gana por 1 a 5`, s: `${H} gana un partido cerrado`, p: c(5.5) - c(0), home: true },
+        { t: `${H} gana por 6 o más`, s: `Victoria clara de ${H}`, p: 1 - c(5.5), home: true },
+      ];
+      const max = Math.max(...outs.map((o) => o.p));
+      outs.forEach((o) => { o.best = o.p === max; });
+      const line = GL && GL.total != null ? Number(GL.total) : Math.round(T) + 0.5;
+      return { outs, max, T, a: (T - M) / 2, h: (T + M) / 2, favHome: M > 0, mixed, line,
+        pOver: 1 - Phi((line - T) / sdT), in10: Math.round((2 * Phi(10 / sdT) - 1) * 10) };
+    })();
     const gNow = (D.today || []).find((x) => x.home === P.home && x.away === P.away);
     const hNow = gNow && D.hist[gNow.id] && D.hist[gNow.id].res ? D.hist[gNow.id] : null;
     box.innerHTML = `
@@ -887,13 +906,19 @@ ${tabs.replace(/^        /gm, "    ")}
       <ul class="bars">${bins.map((b) => `<li class="${b.mid ? "top" : ""}"><span>${b.l}</span><div><i style="width:${(b.p / maxBin) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
     </section>
 
-    <section class="card">
-      <h2>¿Quién gana y por cuánto?</h2>
-      <div class="note">Resaltado: el rango donde cae el pronóstico. Los partidos de la NBA varían mucho: hasta los extremos tienen buena probabilidad.</div>
-      <ul class="bars">${mb.map((b) => `<li class="${b.mid ? "top" : ""}"><span><b>${esc(b.t)}</b> ${b.l}</span><div><i style="width:${(b.p / maxMb) * 100}%"></i></div><b>${fmtP(b.p)}</b></li>`).join("")}</ul>
-      <div class="sub">Marcadores exactos más probables</div>
-      <ul class="exact">${ex.map((e) => `<li><span>${esc(A)} <b>${e.b}</b> – <b>${e.a}</b> ${esc(H)}</span><small>${(e.p * 100).toFixed(2)} %</small></li>`).join("")}</ul>
-      <div class="note">Cada marcador exacto tiene muy poca probabilidad (menos de 0.2 %) porque hay cientos de combinaciones posibles. Para apostar es mucho más útil el ganador, la diferencia o el total.</div>
+    <section class="card hwin">
+      <h2>¿Cómo puede terminar el partido?</h2>
+      <div class="hwsc"><div>${photoTeam(P.away)}<b>${esc(A)}</b><span>${Math.round(W.a)}</span></div><i>–</i><div>${photoTeam(P.home)}<b>${esc(H)}</b><span>${Math.round(W.h)}</span></div></div>
+      <p class="hwp">Este es el marcador <b>esperado</b>. Rara vez queda exacto: lo normal es que cada equipo termine hasta <b>10 puntos arriba o abajo</b>.</p>
+      <h3>¿Quién gana y por cuánto?</h3>
+      ${W.outs.map((o) => `<div class="hwo ${o.best ? "best" : ""} ${o.home === W.favHome ? "fav" : ""}">
+        <div class="hwt"><span>${esc(o.t)}</span><b>${Math.round(o.p * 100)}%</b></div>
+        <div class="hwb"><i style="width:${(o.p / W.max) * 100}%"></i></div>
+        <small>${o.best ? "Lo más probable · " : ""}${esc(o.s)}</small></div>`).join("")}
+      <h3>¿Cuántos puntos en total?</h3>
+      <p class="hwp">Esperamos unos <b>${Math.round(W.T)} puntos</b> entre los dos equipos. En ${W.in10} de cada 10 partidos así, el total queda <b>entre ${Math.round(W.T) - 10} y ${Math.round(W.T) + 10}</b>.</p>
+      <div class="hwmm"><div><small>Más de ${r1(W.line)}</small><b class="${W.pOver >= 0.5 ? "on" : ""}">${Math.round(W.pOver * 100)}/100</b></div><div><small>Menos de ${r1(W.line)}</small><b class="${W.pOver < 0.5 ? "on" : ""}">${100 - Math.round(W.pOver * 100)}/100</b></div></div>
+      <div class="note">${W.mixed ? `Combina las estadísticas de la app con la línea de total y el hándicap de ${esc(GL.book || D.oddsBook || "la casa")}. ${r1(W.line)} es la línea del casino.` : "Calculado con las estadísticas de la app (todavía no hay línea del casino para este partido)."}</div>
     </section>
 
     <section class="card">
