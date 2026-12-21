@@ -774,22 +774,28 @@ ${tabs.replace(/^        /gm, "    ")}
         cand.push({ p, team, pts: mp[i].proj + boost, sdp: mp[i].sdv, reb: mr.proj, sdr: mr.sdv, ast: ma.proj, sda: ma.sdv, play: dtd ? 0.5 : 1 });
       });
     });
-    const N = 4000, win = { pts: new Map(), reb: new Map(), ast: new Map() };
+    const N = 4000, win = { pts: new Map(), reb: new Map(), ast: new Map() }, twin = new Map();
     const tPred = { [P.home]: P.ph, [P.away]: P.pa };
     for (let s = 0; s < N; s++) {
       const z = randn(), z2 = randn();
       const dev = { [P.home]: P.sigma * z, [P.away]: P.sigma * (P.rho * z + Math.sqrt(1 - P.rho * P.rho) * z2) };
       let best = { pts: [-1, null], reb: [-1, null], ast: [-1, null] };
+      const tb = { [P.home]: [-1, null], [P.away]: [-1, null] };
       cand.forEach((c) => {
         if (c.play < 1 && Math.random() > c.play) return;
         const f = 1 + dev[c.team] / tPred[c.team];
         const v = { pts: c.pts * f + randn() * c.sdp * 0.85, reb: c.reb + randn() * c.sdr, ast: c.ast + randn() * c.sda };
         for (const k of ["pts", "reb", "ast"]) if (v[k] > best[k][0]) best[k] = [v[k], c];
+        if (v.pts > tb[c.team][0]) tb[c.team] = [v.pts, c];
       });
+      Object.values(tb).forEach(([, c]) => { if (c) twin.set(c, (twin.get(c) || 0) + 1); });
       for (const k of ["pts", "reb", "ast"]) if (best[k][1]) win[k].set(best[k][1], (win[k].get(best[k][1]) || 0) + 1);
     }
     const top = (k, n) => [...win[k].entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([c, w]) => ({ c, pr: w / N }));
-    return { pts: top("pts", 5), reb: top("reb", 1)[0], ast: top("ast", 1)[0] };
+    // Top 4 de cada equipo: % de ser el que más anota de su equipo (y % de ser el máximo del partido)
+    const byTeam = (t) => cand.filter((c) => c.team === t).map((c) => ({ c, pr: (twin.get(c) || 0) / N, prG: (win.pts.get(c) || 0) / N }))
+      .sort((x, y) => y.pr - x.pr).slice(0, 4);
+    return { pts: top("pts", 5), reb: top("reb", 1)[0], ast: top("ast", 1)[0], team: { [P.home]: byTeam(P.home), [P.away]: byTeam(P.away) } };
   }
 
   function renderGame() {
@@ -1042,10 +1048,11 @@ ${tabs.replace(/^        /gm, "    ")}
     })();
 
     // ---------- Top 5 anotadores ----------
-    const scorers = L.pts.slice(0, 5).map((x) => {
+    const scT = st.scT && (st.scT === P.home || st.scT === P.away) ? st.scT : P.away;
+    const scorers = (L.team[scT] || []).map((x) => {
       const pl = x.c.p, bk = bookOf(pl.id, "PTS");
       const line = bk && bk.main ? bk.main[0] : Math.max(0.5, Math.round(x.c.pts) - 0.5);
-      return { pl, team: x.c.team, pts: x.c.pts, pr: x.pr, line, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
+      return { pl, team: x.c.team, pts: x.c.pts, pr: x.pr, prG: x.prG, line, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
         hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => g[4] > line).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
     });
 
@@ -1142,14 +1149,15 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>` : ""}
 
     <details class="card dd" open>
-      <summary><div><h2>Anotador del partido</h2><small>Top 5 más probables</small></div><i aria-hidden="true">▾</i></summary>
+      <summary><div><h2>Anotadores por equipo</h2><small>Top 4 más probables de cada equipo</small></div><i aria-hidden="true">▾</i></summary>
+      <div class="bmode" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${esc(teamName(t))}</button>`).join("")}</div>
       ${scorers.map((x, i) => `<button class="sc" data-goto="${x.pl.id}">
         <span class="scn">${i + 1}</span>
         <span class="sci"><b>${esc(x.pl.n)} <em>· ${esc(x.team)}</em></b><small>Esperamos ≈ ${r1(x.pts)} pts</small><small>${x.real ? esc(String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")) + ": " : "Línea estimada: "}Más de ${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : ""}</small></span>
-        <span class="scp"><b>${fmtP(x.pr)}</b><small>anotador</small></span>
+        <span class="scp ${x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo"}"><b>${fmtP(x.pr)}</b><small>de su equipo</small><small>${fmtP(x.prG)} del partido</small></span>
         <span class="hits">${x.hits.map((h) => `<span class="${h.c}"><small>Últ. ${h.k}</small><b>${h.h}/${h.n}</b></span>`).join("")}</span>
       </button>`).join("")}
-      <div class="note">% = probabilidad de ser el máximo anotador (simulación de 4,000 partidos). Los cuadritos dicen cuántas veces pasó su línea de puntos. Toca un jugador para ver sus props.</div>
+      <div class="note">% grande = probabilidad de ser el que más anota de su equipo; abajo, de ser el máximo anotador de todo el partido (simulación de 4,000 partidos). Los cuadritos dicen cuántas veces pasó su línea de puntos. Toca un jugador para ver sus props.</div>
     </details>
 
     ${lineupsHTML(P.away, P.home, g)}
@@ -1185,6 +1193,7 @@ ${tabs.replace(/^        /gm, "    ")}
     box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => {
       st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); keepScroll(renderGame);
     }));
+    box.querySelectorAll("[data-sct]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); st.scT = b.dataset.sct; keepScroll(renderGame); }));
     const aiSel = $("#aiN");
     if (aiSel) aiSel.addEventListener("change", () => { st.aiN = +aiSel.value; keepScroll(renderGame); });
     box.querySelectorAll("details.dd").forEach((d, i) => d.addEventListener("toggle", () => { st.ddOpen = st.ddOpen || {}; st.ddOpen[i] = d.open; }));
