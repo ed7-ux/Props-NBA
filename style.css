@@ -817,3 +817,10 @@ details.dd:not([open]) { gap: 0; }
 .iatag { white-space: nowrap; }
 .qr.qh2 > * { font-size: 11px; line-height: 1.2; align-self: end; }
 .scp.md b { color: var(--warn); } .scp.lo b { color: var(--txt2); }
+.sc { grid-template-columns: 48px minmax(0, 1fr) auto; }
+.scph { position: relative; width: 44px; height: 44px; align-self: start; margin-top: 2px; }
+.scph .pa { width: 44px; height: 44px; border-radius: 50%; background: #222C3B; display: grid; place-items: center; overflow: hidden; font-family: var(--display); font-weight: 700; font-size: 13px; color: var(--txt2); }
+.scph .pa img { width: 100%; height: 100%; object-fit: cover; }
+.scph i { position: absolute; left: -4px; top: -4px; width: 18px; height: 18px; border-radius: 9px; background: var(--brand); color: var(--bg); font: 700 11px/18px Inter, sans-serif; text-align: center; font-style: normal; }
+.scph .pa { position: relative; } .scph .pa img { position: absolute; inset: 0; }
+.sc .hits { grid-column: 1 / 4; } .sci small { white-space: normal; }
