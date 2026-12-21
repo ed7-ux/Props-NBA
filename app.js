@@ -1153,7 +1153,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="bmode" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${esc(teamName(t))}</button>`).join("")}</div>
       ${scorers.map((x, i) => `<button class="sc" data-goto="${x.pl.id}">
         <span class="scph">${photo(x.pl.id, x.pl.n, "pa")}<i>${i + 1}</i></span>
-        <span class="sci"><b>${esc(x.pl.n)} <em>· ${esc(x.team)}</em></b><small>Esperamos ≈ ${r1(x.pts)} pts</small><small>${x.real ? esc(String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")) + ": " : "Línea estimada: "}+${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : ""}</small></span>
+        <span class="sci"><b>${esc(x.pl.n)} <em>· ${esc(x.team)}</em></b><small>Esperamos ≈ ${r1(x.pts)} pts</small><small>${x.real ? esc(String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")) + ": " : "Línea estimada: "}Más de ${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : ""}</small></span>
         <span class="scp ${x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo"}"><b>${fmtP(x.pr)}</b><small>de su equipo</small><small>${fmtP(x.prG)} del partido</small></span>
         <span class="hits">${x.hits.map((h) => `<span class="${h.c}"><small>Últ. ${h.k}</small><b>${h.h}/${h.n}</b></span>`).join("")}</span>
       </button>`).join("")}
