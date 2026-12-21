@@ -958,3 +958,29 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .wbox2 .fbar { display: block; height: 6px; }
 .qr.q5 { grid-template-columns: 46px repeat(2, minmax(0, 1fr)) 52px repeat(2, minmax(0, 1fr)) 48px; }
 .qr.q5.ql > span { font-size: 10px; white-space: nowrap; letter-spacing: -0.2px; }
+
+/* ===== v82 · tarjeta de cuartos rediseñada ===== */
+.qr.qc > b { display: flex; align-items: center; gap: 6px; background: none !important; color: var(--txt) !important; }
+.qr.qc > b i { width: 8px; height: 8px; border-radius: 4px; flex: none; }
+.qr.qc > span { border-radius: 8px; font-family: var(--display); font-weight: 700; color: var(--txt2); }
+.qr.qc > span.w { color: #fff; }
+.qr.qc > span.mt { background: #26203A; color: var(--txt2); } .qr.qc > span.mt.w { color: #C4B5FD; }
+.qr.qc > em { border-radius: 8px; background: #172033; color: var(--txt2); font-family: var(--display); }
+.qr.qc > em.w { color: #fff; }
+.qnote { font-size: 11px; color: var(--muted); padding-top: 2px; }
+.wbox2 p b { display: flex; align-items: center; gap: 6px; } .wbox2 p b i { width: 8px; height: 8px; border-radius: 4px; flex: none; }
+.bkbox { background: var(--bg); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.bktog { padding: 3px; border-radius: 10px; background: var(--card); display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.bktog button { height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-weight: 700; font-size: 13px; }
+.bktog button[aria-pressed="true"] { background: #222C3B; color: var(--txt); } .bktog button.k[aria-pressed="true"] { color: #A78BFA; }
+.bkone { font-size: 12px; font-weight: 700; color: var(--txt2); }
+.bkh { text-align: right; font-size: 11px; color: var(--muted); margin-bottom: -4px; }
+.bkr { display: flex; flex-direction: column; gap: 6px; }
+.bkr > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .bkr > div:first-child b { font-size: 13px; }
+.bkr i { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.bkr i.up { background: var(--goodbg); color: var(--good); } .bkr i.dn { background: var(--badbg); color: var(--bad); }
+.bks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bks > span { border-radius: 10px; padding: 8px 10px; background: #172033; border: 1px solid transparent; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.bks > span span { font-size: 13px; font-weight: 600; color: var(--txt2); white-space: nowrap; }
+.bks > span b { font: 700 18px var(--display); color: var(--muted); }
+.bks > span.on { background: var(--goodbg); border-color: var(--good); } .bks > span.on span { color: var(--txt); } .bks > span.on b { color: var(--good); }

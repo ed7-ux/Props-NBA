@@ -1052,7 +1052,9 @@ ${tabs.replace(/^        /gm, "    ")}
       return { t: half(t), m, h: m === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(m))}` };
     }) : null;
     const ins = (arr, x) => [arr[0], arr[1], x, arr[2], arr[3]];
-    const qRow = (t, q, fav) => `<div class="qr q5${fav ? " fav" : ""}"><b>${esc(t)}</b>${ins(q.map((v) => `<span>${v}</span>`), `<span class="mt">${q[0] + q[1]}</span>`).join("")}<em>${sum(q)}</em></div>`;
+    // Cada cuarto se pinta con el color del equipo que lo gana; Final con el color del ganador
+    const qRow = (t, q, oq) => { const c = tcol(t), won = (a, b) => a > b;
+      return `<div class="qr q5 qc"><b><i style="background:${c}"></i>${esc(t)}</b>${ins(q.map((v, i) => `<span${won(v, oq[i]) ? ` class="w" style="background:${c}40"` : ""}>${v}</span>`), `<span class="mt${won(q[0] + q[1], oq[0] + oq[1]) ? " w" : ""}">${q[0] + q[1]}</span>`).join("")}<em${won(sum(q), sum(oq)) ? ` class="w" style="background:${c}"` : ""}>${sum(q)}</em></div>`; };
     // Medio tiempo: marcador esperado al descanso y % de ir ganando (puede haber empate)
     const htM = (qH[0] + qH[1]) - (qA[0] + qA[1]);
     const htMr = QM ? QP.M * (QM.mar[0] + QM.mar[1]) : QP.M / 2;
@@ -1216,16 +1218,50 @@ ${tabs.replace(/^        /gm, "    ")}
     <section class="card qcard">
       <div class="ch"><div><h2>Predicción por cuartos</h2><small>${esc(when)}</small></div><span class="iatag">IA</span></div>
       <div class="qt">
-        <div class="qr q5 qh"><b></b><span>Q1</span><span>Q2</span><span class="mt">MT</span><span>Q3</span><span>Q4</span><em>Total</em></div>
-        ${qRow(P.away, qA, !qFavHome)}${qRow(P.home, qH, qFavHome)}
-        ${qLines ? `<div class="qr q5 ql"><b>Total</b>${ins(qLines.map((x) => `<span>${r1(x.t)}</span>`), `<span class="mt">${r1(htT)}</span>`).join("")}<em></em></div>
-        <div class="qr q5 ql"><b>Hánd.</b>${ins(qLines.map((x) => `<span>${esc(x.h)}</span>`), `<span class="mt">${htH === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(htH))}`}</span>`).join("")}<em></em></div>` : ""}
+        <div class="qr q5 qh"><b></b><span>Q1</span><span>Q2</span><span class="mt">MT</span><span>Q3</span><span>Q4</span><em>Final</em></div>
+        ${qRow(P.away, qA, qH)}${qRow(P.home, qH, qA)}
+        <small class="qnote">El color marca quién gana cada cuarto</small>
       </div>
       <div class="wbox2">
-        <div><small>Gana al descanso</small><p><b>${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
-        <div><small>Gana el partido</small><p><b>${esc(teamName(favT))}</b><em>${favPct}%</em></p><span class="fbar"><i style="width:${favPct}%"></i></span><small>Esperado ${sum(qA)}–${sum(qH)}</small></div>
+        <div><small>Gana al descanso</small><p><b><i style="background:${tcol(htFavHome ? P.home : P.away)}"></i>${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
+        <div><small>Gana el partido</small><p><b><i style="background:${tcol(favT)}"></i>${esc(teamName(favT))}</b><em>${favPct}%</em></p><span class="fbar"><i style="width:${favPct}%"></i></span><small>Esperado ${sum(qA)}–${sum(qH)}</small></div>
       </div>
-      <div class="pills">${chip("Total", Math.round(QP.T))}${chip("Hándicap", Math.abs(QP.M) < 0.25 ? "Parejo" : `${esc(qFavHome ? P.home : P.away)} −${r1(Math.abs(QP.M))}`)}${QP.casino ? chip("Líneas " + esc(String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings")), `${r1(+GL.total)} · ${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}`) : ""}${qLines ? chip("Líneas Q", kqT ? "Kalshi" : "estimadas", kqT ? "k" : "") : ""}</div>
+      ${(() => {
+        // Líneas de cada casa con el % de la Predicción IA para cada lado (el lado con más % en verde)
+        const dkName = String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
+        const KS3 = g ? kalshiOf(g.id, P.home, P.away) : null;
+        const books = [];
+        if (GL && (GL.total != null || GL.spreadHome != null)) {
+          const OP = (D.linesOpen || {})[g && g.id] || {};
+          books.push({ k: "dk", n: dkName, t: GL.total != null ? +GL.total : null, m: GL.spreadHome != null ? -GL.spreadHome : null, ot: OP.total != null ? +OP.total : null, om: OP.spreadHome != null ? -OP.spreadHome : null });
+        }
+        if (KS3 && (KS3.tot.length || KS3.mar.length)) {
+          const near = (pts) => (pts.length ? pts.reduce((b, x) => (Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b))[0] : null);
+          const OK = (D.kalshiOpen || {})[g.id] || {};
+          books.push({ k: "k", n: "Kalshi", t: near(KS3.tot), m: near(KS3.mar), ot: OK.t != null ? OK.t : null, om: OK.m != null ? OK.m : null });
+        }
+        if (!books.length) return "";
+        const cur = books.find((b) => b.k === st.qBook) || books[0];
+        const side = (lbl, p) => `<span class="${p >= 50 ? "on" : ""}"><span>${lbl}</span><b>${p}%</b></span>`;
+        const mv = (a, b) => { if (a == null || b == null || Math.abs(a - b) < 0.01) return ""; const d = b - a; return `<i class="${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${r1(Math.abs(d))} desde ${r1(a)}</i>`; };
+        let rows = "";
+        if (cur.t != null) {
+          const po = Math.round((1 - Phi((cur.t - W.T) / W.sdT)) * 100);
+          rows += `<div class="bkr"><div><b>Total ${r1(cur.t)}</b>${mv(cur.ot, cur.t)}</div><div class="bks">${side("Más", po)}${side("Menos", 100 - po)}</div></div>`;
+        }
+        if (cur.m != null) {
+          const hf = cur.m >= 0, ft = hf ? P.home : P.away, L = Math.abs(cur.m);   // favorito y su línea
+          const pHc = Math.round((1 - Phi((cur.m - W.M) / W.sdM)) * 100);         // local gana por más de m
+          const pf = hf ? pHc : 100 - pHc, dt = hf ? P.away : P.home;
+          const om = cur.om != null ? (hf ? cur.om : -cur.om) : null;
+          rows += `<div class="bkr"><div><b>Hándicap ${esc(ft)} −${r1(L)}</b>${om == null || Math.abs(om - L) < 0.01 ? "" : `<i class="${L > om ? "up" : "dn"}">${L > om ? "▲" : "▼"} ${r1(Math.abs(L - om))} desde ${om >= 0 ? "−" : "+"}${r1(Math.abs(om))}</i>`}</div><div class="bks">${side(`${esc(ft)} −${r1(L)}`, pf)}${side(`${esc(dt)} +${r1(L)}`, 100 - pf)}</div></div>`;
+        }
+        return `<div class="bkbox">
+          ${books.length > 1 ? `<div class="bktog" role="group" aria-label="Casa">${books.map((b) => `<button data-qbook="${b.k}" aria-pressed="${b === cur}" class="${b.k}">${esc(b.n)}</button>`).join("")}</div>` : `<div class="bkone">${esc(cur.n)}</div>`}
+          <small class="bkh">% Predicción IA</small>
+          ${rows}
+        </div>`;
+      })()}
       ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (65%) + nuestras estadísticas (35%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
     </section>
 
@@ -1304,6 +1340,7 @@ ${tabs.replace(/^        /gm, "    ")}
     box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => {
       st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); keepScroll(renderGame);
     }));
+    box.querySelectorAll("[data-qbook]").forEach((b) => b.addEventListener("click", () => { st.qBook = b.dataset.qbook; keepScroll(renderGame); }));
     box.querySelectorAll("[data-sck]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); st.scK = b.dataset.sck; keepScroll(renderGame); }));
     box.querySelectorAll("[data-sct]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); st.scT = b.dataset.sct; keepScroll(renderGame); }));
     const aiSel = $("#aiN");
@@ -2329,6 +2366,7 @@ ${tabs.replace(/^        /gm, "    ")}
       D.liveUpdated = LV.updated;
       if (LV.linesOpen) D.linesOpen = LV.linesOpen;
       if (LV.kalshi) { D.kalshi = LV.kalshi; D.kalshiUpdated = LV.kalshiUpdated; }
+      if (LV.kalshiOpen) D.kalshiOpen = LV.kalshiOpen;
       try {
         const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
         if (r3.ok) D.oddsHist = await r3.json();

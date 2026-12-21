@@ -1404,6 +1404,22 @@ def lineups_only():
             out["kalshiUpdated"] = out["updated"]
         except Exception as e:  # noqa: BLE001  (incluye 429: se reintenta en la siguiente vuelta)
             log(f"   Kalshi: sin datos esta vez ({e.__class__.__name__})")
+    # Apertura de Kalshi: primera línea principal vista de cada partido (total y diferencia local−visitante)
+    ko = {k: v for k, v in (live.get("kalshiOpen") or {}).items() if k in out["kalshi"]}
+    for g in games:
+        K = out["kalshi"].get(g.get("id"))
+        if not K or g["id"] in ko:
+            continue
+        o = {}
+        tot = K.get("total") or []
+        if tot:
+            o["t"] = min(tot, key=lambda x: abs(x[1] - 0.5))[0]
+        mar = [(x, p) if t == g["home"] else (-x, 1 - p) for t, x, p in (K.get("spread") or []) if t in (g["home"], g["away"])]
+        if mar:
+            o["m"] = min(mar, key=lambda x: abs(x[1] - 0.5))[0]
+        if o:
+            ko[g["id"]] = o
+    out["kalshiOpen"] = ko
     # Sin cambios (y hace menos de 4 min de la última escritura): no se reescribe, para no subir el archivo cada minuto
     same = {k: v for k, v in out.items() if k != "updated"} == {k: v for k, v in live.items() if k != "updated"}
     if same and _age(live.get("updated")) < 240:
