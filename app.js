@@ -1242,7 +1242,7 @@ ${tabs.replace(/^        /gm, "    ")}
         }
         if (!books.length) return "";
         const cur = books.find((b) => b.k === st.qBook) || books[0];
-        const side = (lbl, p) => `<span class="${p >= 50 ? "on" : ""}"><span>${lbl}</span><b>${p}%</b></span>`;
+        const side = (lbl, p) => `<span class="${p > 50 ? "on" : ""}"><span>${lbl}</span><b>${p}%</b></span>`;   // 50-50: ninguno en verde
         const mv = (a, b) => { if (a == null || b == null || Math.abs(a - b) < 0.01) return ""; const d = b - a; return `<i class="${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${r1(Math.abs(d))} desde ${r1(a)}</i>`; };
         let rows = "";
         if (cur.t != null) {
