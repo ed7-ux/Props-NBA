@@ -2415,7 +2415,20 @@ ${tabs.replace(/^        /gm, "    ")}
     const hm = (x) => { const d = new Date(x); return isNaN(d) ? "" : (d.toDateString() === now.toDateString() ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
     const bookN = String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
     const oc = D.oddsUpdated ? `Cuotas ${esc(bookN)} ${esc(hm(D.oddsUpdated))}${D.oddsChanged && hm(D.oddsChanged) !== hm(D.oddsUpdated) ? ` · cambiaron ${esc(hm(D.oddsChanged))}` : ""}` : "";
-    el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}<br><span class="upd">${esc(upd)}</span>${oc ? `<br><span class="updo">${oc}</span>` : ""}${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
+    el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
+    // Última actualización de cada fuente, con un punto de color según qué tan reciente es
+    const sb = $("#srcs");
+    if (sb) {
+      const upcoming = (D.today || []).some((g) => !started(g));
+      const box = (name, iso, cls, live) => {
+        const t = Date.parse(iso), age = isFinite(t) ? (Date.now() - t) / 60000 : null;
+        const dot = age == null ? "na" : !live ? "na" : age > 60 ? "lo" : age > 15 ? "md" : "ok";
+        return `<div class="src ${cls}"><span><i class="${dot}"></i>${name}</span><b>${age == null ? "—" : esc(hm(iso))}</b></div>`;
+      };
+      const espn = [D.updated, D.liveUpdated, D.resUpdated].filter(Boolean).sort().pop();
+      sb.innerHTML = `<div class="srow">${box("Datos ESPN", espn, "", true)}${box(esc(bookN), D.oddsUpdated, "", upcoming)}${box("Kalshi", D.kalshiUpdated, "kz", upcoming)}</div>
+        <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div>`;
+    }
     const tk = $("#tkN");
     if (tk) tk.textContent = todayTickets().length;
   }
