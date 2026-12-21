@@ -1217,7 +1217,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="fbar"><i style="width:${favPct}%"></i></div>
 
       </div>
-      <div class="pills">${chip("Total", Math.round(QP.T))}${chip("Hándicap", `${esc(qFavHome ? P.home : P.away)} −${r1(Math.abs(QP.M))}`)}${QP.casino ? chip("Casino", `${r1(+GL.total)} · ${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}`) : ""}${qLines ? chip("Líneas Q", kqT ? "Kalshi" : "estimadas", kqT ? "k" : "") : ""}</div>
+      <div class="pills">${chip("Total", Math.round(QP.T))}${chip("Hándicap", `${esc(qFavHome ? P.home : P.away)} −${r1(Math.abs(QP.M))}`)}${QP.casino ? chip(esc(String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings")), `${r1(+GL.total)} · ${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}`) : ""}${qLines ? chip("Líneas Q", kqT ? "Kalshi" : "estimadas", kqT ? "k" : "") : ""}</div>
       ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (65%) + nuestras estadísticas (35%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
     </section>
 
