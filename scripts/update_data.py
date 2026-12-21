@@ -1344,6 +1344,12 @@ def lineups_only():
             if g.get("utc") and g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M") and g.get("id") in old_lines:
                 g["lines"] = old_lines[g["id"]]
         out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}
+        # Primera línea que vimos de cada partido (apertura), para mostrar el movimiento
+        lo = {k: v for k, v in (live.get("linesOpen") or {}).items() if k in out["lines"]}
+        for k, v in out["lines"].items():
+            lo.setdefault(k, {x: v.get(x) for x in ("total", "spreadHome", "t") if x in v} or v)
+            lo[k].setdefault("t", out.get("updated"))
+        out["linesOpen"] = lo
     except Exception as e:  # noqa: BLE001
         log(f"   líneas: error {e.__class__.__name__}")
     # Cuotas de jugadores (DraftKings) de los partidos que aún no empiezan; las de partidos ya

@@ -7,7 +7,7 @@ import json
 from statistics import NormalDist
 
 _N = NormalDist()
-W_CASINO = 0.7          # peso de las líneas del casino frente a nuestras estadísticas
+W_CASINO = 0.65         # peso de las líneas del casino frente a nuestras estadísticas
 W_ML = 0.3              # dentro del casino: peso del ganador frente al hándicap
 TEAM_TILT = 0.5         # cuánto pesa la costumbre de cada equipo por cuarto
 

@@ -33,6 +33,9 @@ SD_MARGIN = 14.5    # error típico de la diferencia de puntos
 SD_TOTAL = 18.7     # error típico del total de puntos
 BIAS_TOTAL = -0.7   # el modelo sobreestimaba el total en ~0.7 pts
 K_MISSING = 0.18    # cada punto por partido de un jugador ausente mueve la diferencia 0.18 pts
+# Medidos con 1,292 partidos (oct 2025 – dic 2026, cada uno con lo que se sabía antes):
+B2B = 1.5           # jugar en días seguidos (back-to-back) cuesta ~1.5 pts de diferencia
+M_SCALE = 1.1       # el ajuste se quedaba corto en la diferencia de puntos: se amplía 10 %
 ITERS = 40
 
 
@@ -128,7 +131,7 @@ def export(cache_files, ref_date):
         return None
     r = lambda x: round(x, 2)  # noqa: E731
     return {"L": r(m["L"]), "Lp": r(m["Lp"]), "h": r(m["h"]), "sdM": SD_MARGIN, "sdT": SD_TOTAL,
-            "biasT": BIAS_TOTAL, "kMiss": K_MISSING,
+            "biasT": BIAS_TOTAL, "kMiss": K_MISSING, "b2b": B2B, "mScale": M_SCALE,
             "test": {"games": 1343, "winner": 0.67, "maeMargin": 11.6, "maeTotal": 14.9},
             "teams": {t: {k: r(v) for k, v in x.items()} for t, x in m["teams"].items()}}
 

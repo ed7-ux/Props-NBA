@@ -98,7 +98,19 @@ def predict(base, g, injuries):
             pts += sum(x[4] for x in rec) / n * (1 if lvl == "out" else 0.5)
         return pts
 
-    swing = G["kMiss"] * (missing(away) - missing(home))
+    # Diferencia del modelo ampliada (se quedaba corta) y cansancio por partido el día anterior
+    mid, half = (ph + pa) / 2, (ph - pa) / 2 * G.get("mScale", 1)
+    ph, pa = mid + half, mid - half
+    try:
+        from datetime import datetime as _dt, timedelta as _td
+        gday = (_dt.fromisoformat(g["utc"].replace("Z", "+00:00")) - _td(hours=5)).date()
+        prev = int((gday - _td(days=1)).strftime("%Y%m%d"))
+        tg = base.get("tg") or {}
+        b2b = lambda t: any(r[0] == prev for r in tg.get(t, []))  # noqa: E731
+        rest = G.get("b2b", 0) * ((1 if b2b(away) else 0) - (1 if b2b(home) else 0))
+    except Exception:  # noqa: BLE001
+        rest = 0
+    swing = G["kMiss"] * (missing(away) - missing(home)) + rest
     ph += swing / 2 + G["biasT"] / 2
     pa -= swing / 2 - G["biasT"] / 2
     sdM, sdT = G["sdM"], G["sdT"]
