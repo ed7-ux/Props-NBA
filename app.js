@@ -2503,10 +2503,24 @@ ${tabs.replace(/^        /gm, "    ")}
     const rerender = () => { if (typing()) return; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
     const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
     let busy = false, lastRefresh = Date.now();
+    // Versión de la app: si se publicó una nueva, se recarga sola (sin perder lo que tenías elegido)
+    let myVer = null;
+    const verOf = async () => { try { const r = await fetch("sw.js?v=" + Date.now(), { cache: "no-store" }); const m = r.ok && (await r.text()).match(/propsnba-v\d+/); return m ? m[0] : null; } catch (e) { return null; } };
+    verOf().then((v) => { myVer = v; });
+    const newVersion = async () => {
+      const v = await verOf();
+      if (!v || !myVer || v === myVer || typing()) return false;
+      try { sessionStorage.setItem("propsnba-st", JSON.stringify({ tab: st.tab, game: st.game, pid: st.pid, stat: st.stat, n: st.n, team: st.team })); } catch (e) { /* sin almacenamiento */ }
+      const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+      if (reg) { try { await reg.update(); } catch (e) { /* sigue */ } }
+      location.reload();
+      return true;
+    };
     const refresh = async (force) => {
       if (busy) return;
       busy = true;
       try {
+        if (await newVersion()) return;                 // hay versión nueva de la app: se recarga sola
         const sbChanged = await liveScoreboard();
         liveStarters(); liveResults();
         let ch = false;
@@ -2521,8 +2535,7 @@ ${tabs.replace(/^        /gm, "    ")}
     setInterval(() => {
       tick++;
       if (document.hidden) return;                     // en segundo plano no gasta: al volver se actualiza al momento
-      if (!liveWindow() && tick % 3) { showUpdated(); return; }   // al menos se recalcula la antigüedad (colores)
-      refresh(false);
+      refresh(false);                                   // cada minuto mientras la app está abierta
     }, 60 * 1000);
     // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
     const onBack = () => { if (!document.hidden && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
@@ -2718,5 +2731,10 @@ ${tabs.replace(/^        /gm, "    ")}
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.ready) hot.ready((d) => start(d || {}));
-  else start((hot && hot.data) || {});
+  else {
+    // Tras recargarse sola por una versión nueva, vuelve a lo que tenías elegido
+    let prev = null;
+    try { prev = JSON.parse(sessionStorage.getItem("propsnba-st") || "null"); sessionStorage.removeItem("propsnba-st"); } catch (e) { /* sin almacenamiento */ }
+    start((hot && hot.data) || prev || {});
+  }
 })();
