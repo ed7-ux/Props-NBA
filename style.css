@@ -854,3 +854,41 @@ details.dd:not([open]) { gap: 0; }
 .osum .down { background: var(--badbg); } .osum .down b { color: var(--bad); }
 .osum .flat { background: #222C3B; }
 .cmpr i.kz { background: #A78BFA; }
+
+/* ===== v78 · diseño limpio: chips cortos y explicaciones escondidas ===== */
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { padding: 5px 9px; border-radius: 8px; background: var(--bg); font-size: 12px; color: var(--muted); white-space: nowrap; line-height: 1.3; }
+.pill b { color: var(--txt2); font-weight: 700; }
+.pill.g b { color: var(--good); } .pill.y b { color: var(--warn); } .pill.k b { color: #A78BFA; }
+.pill.val { background: var(--goodbg); color: var(--good); font-weight: 700; }
+.pill b.up { color: var(--good); } .pill b.dn { color: var(--bad); }
+.crow .pills { margin-top: 6px; } .crow .pill { background: var(--card); }
+.ccard .ch, .ocard + .ch { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card > .ch > small, .card .ch > small { font-size: 12px; color: var(--muted); }
+details.info { font-size: 12px; color: var(--muted); }
+details.info > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
+details.info > summary::-webkit-details-marker { display: none; }
+details.info > summary i { width: 18px; height: 18px; border-radius: 9px; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; }
+details.info[open] > summary { color: var(--txt2); }
+details.info > div { margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; line-height: 1.45; color: var(--txt2); }
+details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { margin: 0; }
+.pcard .pcp small { display: none; }
+.keys p { margin: 0; padding-left: 14px; position: relative; font-size: 13px; color: var(--txt2); }
+.keys p::before { content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 3px; background: var(--brand); }
+.keys { display: flex; flex-direction: column; gap: 6px; }
+.iabtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.iabtns .iabtn { margin: 0; min-height: 64px; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; }
+.iabtns .iabtn i { font-style: normal; font-size: 18px; line-height: 1; }
+.iabtns .iabtn.alt { border-width: 1px; border-color: var(--line2); }
+.tsum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 8px 0; }
+.tsum > div { background: var(--bg); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.tsum small { font-size: 11px; color: var(--muted); }
+.tsum b { font-family: var(--display); font-size: 26px; line-height: 1.1; }
+.tsum .hi b { color: var(--good2); } .tsum .md b { color: var(--warn); } .tsum .lo b { color: var(--brand2); }
+.ticket > .pills, .ticket > details.info { margin: 8px 8px 0; }
+.obig { display: flex; align-items: baseline; gap: 8px; font-family: var(--display); font-weight: 700; }
+.obig span { font-size: 18px; color: var(--muted); } .obig i { font-style: normal; color: var(--muted); }
+.obig b { font-size: 26px; } .obig b.up { color: var(--good); } .obig b.down { color: var(--bad); }
+.obig small { margin-left: auto; font-family: var(--body, inherit); font-weight: 500; font-size: 11px; color: var(--muted); }
+#gview > details.info { padding: 0 4px; }
+.sc .sci small { font-size: 12px; }
