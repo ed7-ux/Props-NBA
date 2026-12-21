@@ -2487,17 +2487,34 @@ ${tabs.replace(/^        /gm, "    ")}
     const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
     const rerender = () => { if (typing()) return; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
     const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
-    setInterval(async () => {
+    let busy = false, lastRefresh = Date.now();
+    const refresh = async (force) => {
+      if (busy) return;
+      busy = true;
+      try {
+        const sbChanged = await liveScoreboard();
+        liveStarters(); liveResults();
+        let ch = false;
+        if (await loadLive()) { ch = st.tab !== "player"; }
+        if (await loadResults()) ch = true;
+        lastRefresh = Date.now();
+        showUpdated();
+        if ((ch || sbChanged || force) && st.tab !== "player") rerender();
+        else if (ch && st.tab === "player") renderResult();
+      } finally { busy = false; }
+    };
+    setInterval(() => {
       tick++;
-      const fast = liveWindow();
-      if (!fast && tick % 3) return;
-      const sbChanged = await liveScoreboard();
-      liveStarters(); liveResults();
-      let ch = false;
-      if (await loadLive()) { showUpdated(); ch = st.tab === "odds" || st.tab === "game"; }
-      if (await loadResults()) ch = true;
-      if ((ch || sbChanged) && st.tab !== "player") rerender();
+      if (document.hidden) return;                     // en segundo plano no gasta: al volver se actualiza al momento
+      if (!liveWindow() && tick % 3) { showUpdated(); return; }   // al menos se recalcula la antigüedad (colores)
+      refresh(false);
     }, 60 * 1000);
+    // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
+    const onBack = () => { if (!document.hidden && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("pageshow", onBack);
+    window.addEventListener("focus", onBack);
+    window.addEventListener("online", onBack);
   }
 
   // Revisión rápida de GitHub (cada ~4 min los días de partido): titulares, lesiones, líneas y cuotas
