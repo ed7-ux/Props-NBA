@@ -1049,9 +1049,18 @@ ${tabs.replace(/^        /gm, "    ")}
     const half = (x) => Math.round(x - 0.5) + 0.5;
     const qLines = QM ? [0, 1, 2, 3].map((i) => {
       const t = kqT ? KQ.q[i].t : QT[i], m = Math.round((kqM ? KQ.q[i].m : QP.M * QM.mar[i]) * 2) / 2;
-      return { t: half(t), h: m === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(m))}` };
+      return { t: half(t), m, h: m === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(m))}` };
     }) : null;
-    const qRow = (t, q, fav) => `<div class="qr${fav ? " fav" : ""}"><b>${esc(t)}</b>${q.map((v) => `<span>${v}</span>`).join("")}<em>${sum(q)}</em></div>`;
+    const ins = (arr, x) => [arr[0], arr[1], x, arr[2], arr[3]];
+    const qRow = (t, q, fav) => `<div class="qr q5${fav ? " fav" : ""}"><b>${esc(t)}</b>${ins(q.map((v) => `<span>${v}</span>`), `<span class="mt">${q[0] + q[1]}</span>`).join("")}<em>${sum(q)}</em></div>`;
+    // Medio tiempo: marcador esperado al descanso y % de ir ganando (puede haber empate)
+    const htM = (qH[0] + qH[1]) - (qA[0] + qA[1]);
+    const htMr = QM ? QP.M * (QM.mar[0] + QM.mar[1]) : QP.M / 2;
+    const sdH = P.sdM * 0.72, aM = Math.abs(htMr);
+    const htFavHome = htMr === 0 ? qFavHome : htMr > 0;
+    const htTie = Phi((0.5 - aM) / sdH) - Phi((-0.5 - aM) / sdH);
+    const htP = Math.round((1 - Phi((0.5 - aM) / sdH)) * 100);
+    const htT = qLines ? qLines[0].t + qLines[1].t : null, htH = qLines ? qLines[0].m + qLines[1].m : null;
 
     // ---------- Análisis del enfrentamiento (últimos N) ----------
     const N = st.aiN || 10;
@@ -1207,17 +1216,16 @@ ${tabs.replace(/^        /gm, "    ")}
     <section class="card qcard">
       <div class="ch"><div><h2>Predicción por cuartos</h2><small>${esc(when)}</small></div><span class="iatag">IA</span></div>
       <div class="qt">
-        <div class="qr qh"><b></b><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><em>Total</em></div>
+        <div class="qr q5 qh"><b></b><span>Q1</span><span>Q2</span><span class="mt">MT</span><span>Q3</span><span>Q4</span><em>Total</em></div>
         ${qRow(P.away, qA, !qFavHome)}${qRow(P.home, qH, qFavHome)}
-        ${qLines ? `<div class="qr ql"><b>Total</b>${qLines.map((x) => `<span>${r1(x.t)}</span>`).join("")}<em></em></div>
-        <div class="qr ql"><b>Hándicap</b>${qLines.map((x) => `<span>${esc(x.h)}</span>`).join("")}<em></em></div>` : ""}
+        ${qLines ? `<div class="qr q5 ql"><b>Total</b>${ins(qLines.map((x) => `<span>${r1(x.t)}</span>`), `<span class="mt">${r1(htT)}</span>`).join("")}<em></em></div>
+        <div class="qr q5 ql"><b>Hánd.</b>${ins(qLines.map((x) => `<span>${esc(x.h)}</span>`), `<span class="mt">${htH === 0 ? "Parejo" : `${qFavHome ? P.home : P.away} −${r1(Math.abs(htH))}`}</span>`).join("")}<em></em></div>` : ""}
       </div>
-      <div class="favbox">
-        <div class="fbt"><span>${esc(teamName(favT))}, favorito</span><b>${favPct}%</b></div>
-        <div class="fbar"><i style="width:${favPct}%"></i></div>
-
+      <div class="wbox2">
+        <div><small>Gana al descanso</small><p><b>${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
+        <div><small>Gana el partido</small><p><b>${esc(teamName(favT))}</b><em>${favPct}%</em></p><span class="fbar"><i style="width:${favPct}%"></i></span><small>Esperado ${sum(qA)}–${sum(qH)}</small></div>
       </div>
-      <div class="pills">${chip("Total", Math.round(QP.T))}${chip("Hándicap", `${esc(qFavHome ? P.home : P.away)} −${r1(Math.abs(QP.M))}`)}${QP.casino ? chip(esc(String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings")), `${r1(+GL.total)} · ${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}`) : ""}${qLines ? chip("Líneas Q", kqT ? "Kalshi" : "estimadas", kqT ? "k" : "") : ""}</div>
+      <div class="pills">${chip("Total", Math.round(QP.T))}${chip("Hándicap", Math.abs(QP.M) < 0.25 ? "Parejo" : `${esc(qFavHome ? P.home : P.away)} −${r1(Math.abs(QP.M))}`)}${QP.casino ? chip("Líneas " + esc(String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings")), `${r1(+GL.total)} · ${GL.spreadHome != null ? `${esc(+GL.spreadHome <= 0 ? P.home : P.away)} −${r1(Math.abs(+GL.spreadHome))}` : "—"}`) : ""}${qLines ? chip("Líneas Q", kqT ? "Kalshi" : "estimadas", kqT ? "k" : "") : ""}</div>
       ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (65%) + nuestras estadísticas (35%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
     </section>
 

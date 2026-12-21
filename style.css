@@ -943,3 +943,18 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lhits .hi b { color: var(--good); } .lhits .md b { color: var(--warn); } .lhits .lo b { color: var(--txt2); }
 .lres { grid-column: 1 / 5; border-radius: 9px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
 .lres.ok { background: var(--goodbg); color: var(--good); } .lres.no { background: var(--badbg); color: var(--bad); } .lres.nd { background: var(--bg); color: var(--muted); }
+
+/* ===== v81 · columna de medio tiempo y "Gana al descanso" ===== */
+.qr.q5 { grid-template-columns: 52px repeat(2, minmax(0, 1fr)) 44px repeat(2, minmax(0, 1fr)) 52px; }
+.qr.q5 > span.mt { background: #26203A; color: #C4B5FD; font-weight: 700; }
+.qr.q5.qh > span.mt, .qr.q5.ql > span.mt { background: none; color: #C4B5FD; }
+.qr.q5 > b { padding-left: 6px; }
+.wbox2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wbox2 > div { background: var(--bg); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wbox2 small { font-size: 11px; color: var(--muted); }
+.wbox2 p { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.wbox2 p b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wbox2 p em { font: 700 24px var(--display); color: var(--warn); font-style: normal; }
+.wbox2 .fbar { display: block; height: 6px; }
+.qr.q5 { grid-template-columns: 46px repeat(2, minmax(0, 1fr)) 52px repeat(2, minmax(0, 1fr)) 48px; }
+.qr.q5.ql > span { font-size: 10px; white-space: nowrap; letter-spacing: -0.2px; }
