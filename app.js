@@ -2027,6 +2027,21 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="obig"><span>${r1(r.first[1])}</span><i>→</i><b class="${tr}">${r1(r.last[1])}</b><small>${esc(tm(r.first[0]))} → ${esc(tm(r.last[0]))}</small></div>
         <svg viewBox="0 0 ${W} 56" class="osvg" role="img" aria-label="Movimiento de la línea de ${esc(r.pl.n)}"><line x1="0" y1="55" x2="${W}" y2="55" stroke="#222C3B"/>${chart(lines, 56, col, true, lo, hi)}</svg>
         <div class="pills">${chg("Más", ov[0], ov[ov.length - 1])}${chg("Menos", un[0], un[un.length - 1])}</div>
+        ${(() => {
+          // Qué significa: la línea dice cuántos puntos espera la casa; la cuota que baja es el lado al que le está entrando dinero
+          const o0 = ov[0], o1 = ov[ov.length - 1], u0 = un[0], u1 = un[un.length - 1], dO = o1 - o0, dU = u1 - u0;
+          const parts = [];
+          if (tr === "up") parts.push(`La casa ahora espera <b>más puntos</b> (${r1(r.first[1])} → ${r1(r.last[1])}).`);
+          else if (tr === "down") parts.push(`La casa ahora espera <b>menos puntos</b> (${r1(r.first[1])} → ${r1(r.last[1])}).`);
+          if (o0 != null && u0 != null && (Math.abs(dO) >= 0.03 || Math.abs(dU) >= 0.03)) {
+            if (dU < 0 && dO >= 0) parts.push(`Está entrando dinero al <b class="dn">Menos</b>: su cuota bajó y la del Más subió.`);
+            else if (dO < 0 && dU >= 0) parts.push(`Está entrando dinero al <b class="up">Más</b>: su cuota bajó y la del Menos subió.`);
+            else if (dO < 0 && dU < 0) parts.push("Bajaron las dos cuotas: la casa subió su margen.");
+            else parts.push("Subieron las dos cuotas: la casa bajó su margen.");
+          }
+          if (!parts.length) parts.push("Sin movimiento importante: la casa no ha cambiado de opinión.");
+          return `<p class="omean"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><span>${parts.join(" ")}</span></p>`;
+        })()}
       </article>`;
     }).join("");
     box.innerHTML = `<section class="card">
