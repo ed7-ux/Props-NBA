@@ -2073,8 +2073,8 @@ ${tabs.replace(/^        /gm, "    ")}
       const cut = st.ia.vRange === "all" ? 0 : Date.now() - 7 * 864e5;
       const xs = all.filter((g) => Date.parse(g.utc) >= cut).flatMap((g) => (g.picks || []).map((p) => ({ ...p, utc: g.utc, home: g.home, away: g.away })))
         .filter((p) => p.r === "win" || p.r === "loss");
-      const open = st.ia.vOpen !== false;
-      const head = `<div class="vph"><b>Rendimiento · Cuotas con valor</b><div class="vpr">${[["7", "7 días"], ["all", "Todo"]].map(([k, l]) => `<button data-vr="${k}" aria-pressed="${(st.ia.vRange || "7") === k}">${l}</button>`).join("")}</div></div>`;
+      const open = true;
+      const head = `<div class="vph"><b>Cuotas con valor</b><div class="vpr">${[["7", "7 días"], ["all", "Todo"]].map(([k, l]) => `<button data-vr="${k}" aria-pressed="${(st.ia.vRange || "7") === k}">${l}</button>`).join("")}</div></div>`;
       if (!open) return "";
       if (!xs.length) return `<div class="vperf">${head}<p class="vpe">Se guardan solas al empezar cada partido y se califican al terminar. Aquí verás qué tan acertadas fueron en cuanto termine el primer partido medido.</p></div>`;
       const n = xs.length, w = xs.filter((p) => p.r === "win").length, pct = Math.round(w / n * 100);
@@ -2099,10 +2099,19 @@ ${tabs.replace(/^        /gm, "    ")}
       </div>`;
     })();
 
+    const iaSeg = `<div class="bktog iaseg" role="tablist" aria-label="Sección">${[["gen", "Props IA"], ["perf", "Rendimiento"]].map(([k, l]) => `<button role="tab" data-iaseg="${k}" aria-pressed="${(st.ia.sec || "gen") === k}">${l}</button>`).join("")}</div>`;
+    if (st.ia.sec === "perf") {
+      box.innerHTML = `<section class="card">${iaSeg}${perf}
+        ${info("Al empezar cada partido se guardan todas sus cuotas con valor (Puntos, Rebotes y Asistencias, con la línea y la cuota finales de DraftKings) y al terminar se marcan solas. Ganancia = si se apostara 1 unidad a cada una. Cuota media: el % que hace falta acertar para no perder.", "¿Cómo se cuenta?")}</section>`;
+      box.querySelectorAll("[data-iaseg]").forEach((b) => b.addEventListener("click", () => { st.ia.sec = b.dataset.iaseg; keepScroll(renderIA); }));
+      box.querySelectorAll("[data-vr]").forEach((b) => b.addEventListener("click", () => { st.ia.vRange = b.dataset.vr; keepScroll(renderIA); }));
+      const va2 = $("#vpAll"); if (va2) va2.addEventListener("click", () => { st.ia.vAll = !st.ia.vAll; keepScroll(renderIA); });
+      return;
+    }
+
     box.innerHTML = `
     <section class="card">
-      <div class="iah"><h2>Props IA</h2><button class="linkbtn" id="vpTog">${st.ia.vOpen !== false ? "▴ ocultar" : "▾ rendimiento"}</button></div>
-      ${perf}
+      ${iaSeg}
       <div class="sub">Momio total</div>
       <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
       <div class="sub">Selecciones</div>
@@ -2124,9 +2133,7 @@ ${tabs.replace(/^        /gm, "    ")}
     ${info("<p>Cada selección tiene su % de acierto: sus últimos partidos, el rival, local o visitante, minutos, lesiones y la línea de DraftKings.</p><p>El boleto completo es la <b>multiplicación</b>: 3 selecciones de 80% dan 51%.</p><p>Más % = menos selecciones o líneas más bajas. Más momio = más selecciones o líneas más altas.</p>", "¿Cómo funciona Props IA?")}`;
 
     const re = () => { const y = window.scrollY; renderIA(); window.scrollTo(0, y); };
-    const vpt = $("#vpTog"); if (vpt) vpt.addEventListener("click", () => { st.ia.vOpen = st.ia.vOpen === false; re(); });
-    box.querySelectorAll("[data-vr]").forEach((b) => b.addEventListener("click", () => { st.ia.vRange = b.dataset.vr; re(); }));
-    const va = $("#vpAll"); if (va) va.addEventListener("click", () => { st.ia.vAll = !st.ia.vAll; re(); });
+    box.querySelectorAll("[data-iaseg]").forEach((b) => b.addEventListener("click", () => { st.ia.sec = b.dataset.iaseg; re(); }));
     box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; st.ia.made = false; re(); }));
     box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; st.ia.made = false; re(); }));
     box.querySelectorAll("[data-ty]").forEach((b) => b.addEventListener("click", () => {
