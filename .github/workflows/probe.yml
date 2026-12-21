@@ -1,0 +1,35 @@
+name: probe-quarters
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, urllib.request, collections
+          def get(u):
+              try: return json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"}), timeout=20))
+              except Exception as e: print("ERR", u, e); return {}
+          sb = get("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261221")
+          ev = sb.get("events", [])[:2]
+          for e in ev:
+              gid = e["id"]; print("=== game", gid, e.get("shortName"))
+              core = f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{gid}/competitions/{gid}/odds"
+              od = get(core)
+              for it in od.get("items", []):
+                  prov = it.get("provider", {}); print("provider", prov.get("id"), prov.get("name"), sorted(it.keys()))
+                  pid = prov.get("id")
+                  types = collections.Counter(); samples = {}
+                  for page in range(1, 6):
+                      j = get(f"{core}/{pid}/propBets?limit=1000&page={page}")
+                      for x in j.get("items", []):
+                          t = (x.get("type") or {}).get("name") or str(x.get("type"))
+                          types[t] += 1; samples.setdefault(t, {k: x.get(k) for k in ("type","athlete","current","odds") if k in x})
+                      if page >= j.get("pageCount", 1): break
+                  for t, n in types.most_common(): print("  ", n, t)
+                  for t in types:
+                      if any(w in t.lower() for w in ("quarter", "1st", "half", "q1", "period")): print("SAMPLE", t, json.dumps(samples[t])[:600])
+              sm = get(f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={gid}")
+              for k in ("pickcenter", "odds", "againstTheSpread"):
+                  if k in sm: print("summary", k, json.dumps(sm[k])[:500])
+          PY
