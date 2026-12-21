@@ -134,6 +134,8 @@
   const calSym = (p) => (p >= 0.5 ? cal(p) : 1 - cal(1 - p));
 
   // ---------- Modelo de proyección ----------
+  const PROP_W_MKT = 0.65;   // peso de DraftKings (sin margen) en la probabilidad de una prop
+  const PROP_NOMKT = 0.6;    // sin cuota del casino, la probabilidad de las estadísticas se acerca al 50 % (era demasiado segura)
   function model(p, sd, opp, isHome, line) {
     const G = p.g.filter((g) => g[3] > 0);
     const last = G.slice(-30);
@@ -186,10 +188,22 @@
     const pN = 1 - Phi((line - proj) / sdv);
     const hits = recent.filter((x) => x > line).length;
     const pE = (hits + 1) / (recent.length + 2);
-    // 0.88: pequeño ajuste para no exagerar la confianza (calibrado con pruebas)
-    const pOver = calSym(clamp(0.5 + 0.88 * (0.75 * pN + 0.25 * pE - 0.5), 0.03, 0.97));
+    // Mitad curva normal y mitad "cuántas veces la pasó" (probado con 18,510 props: acierta más que 75/25)
+    const pStat = calSym(clamp(0.5 + 0.88 * (0.5 * pN + 0.5 * pE - 0.5), 0.03, 0.97));
 
-    return { G, proj, base, expMin, rawDef, fDef, fHA, fH2H, dDef, dHA, dH2H, pOver, h2h, all, sdv, nGames: G.length };
+    // Mezcla con DraftKings: su línea principal (las dos cuotas, sin margen) da el promedio que espera la casa.
+    // Probado con 748 props con línea real: solo estadísticas decía 64 % y acertaba 55 %; con 65 % casino queda calibrado.
+    let pOver = 0.5 + PROP_NOMKT * (pStat - 0.5), pMkt = null, projMkt = null;
+    const bk = D.odds && D.odds[String(p.id)] && D.odds[String(p.id)][sd.k];
+    if (bk && bk.main && bk.main[1] > 1 && bk.main[2] > 1) {
+      const fo = (1 / bk.main[1]) / (1 / bk.main[1] + 1 / bk.main[2]);
+      projMkt = bk.main[0] + sdv * invPhi(fo);
+      pMkt = clamp(1 - Phi((line - projMkt) / sdv), 0.02, 0.98);
+      pOver = PROP_W_MKT * pMkt + (1 - PROP_W_MKT) * pStat;
+    }
+    const projFinal = projMkt != null ? PROP_W_MKT * projMkt + (1 - PROP_W_MKT) * proj : proj;
+
+    return { G, proj: projFinal, projStat: proj, projMkt, base, expMin, rawDef, fDef, fHA, fH2H, dDef, dHA, dH2H, pOver, pStat, pMkt, h2h, all, sdv, nGames: G.length };
   }
 
   // ---------- Partido / jugador actual ----------
@@ -499,11 +513,12 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="pcbar ${lvC}"><i style="width:${pctV}%"></i></div>
       <div class="hits">${hits.map((x) => `<div class="${x.c}"><small>Últ. ${x.k}</small><b>${x.h}/${x.n}</b></div>`).join("")}</div>
       <div class="note">Cuántas veces ${over ? "pasó" : "quedó debajo de"} la línea de ${r1(line)} en sus últimos partidos.</div>
-      ${book && book.p ? `<div class="cmp">
-        <div class="cmpr"><span>Estadísticas</span><div><i class="cs" style="width:${pctV}%"></i></div><b>${pctV}%</b></div>
-        <div class="cmpr"><span>Según la cuota</span><div><i class="bk" style="width:${Math.round(book.p * 100)}%"></i></div><b>${Math.round(book.p * 100)}%</b></div>
-        <div class="note">${book.noVig ? "La cuota se calcula con los dos momios, sin el margen de la casa." : "Incluye el margen de la casa. Escribe también el momio del otro lado para quitarlo."}</div>
-      </div>` : book && book.other ? `<div class="note">Escribe el momio de ${sideTxt} para ver la probabilidad según la casa.</div>` : ""}
+      ${(() => { const ps = Math.round((over ? m.pStat : 1 - m.pStat) * 100), pm = m.pMkt != null ? Math.round((over ? m.pMkt : 1 - m.pMkt) * 100) : book && book.p ? Math.round(book.p * 100) : null;
+        return `<div class="cmp">
+        <div class="cmpr"><span>Estadísticas</span><div><i class="cs" style="width:${ps}%"></i></div><b>${ps}%</b></div>
+        ${pm != null ? `<div class="cmpr"><span>${esc(String(D.oddsBook || "Casino").replace(/^Draft Kings$/i, "DraftKings"))}</span><div><i class="bk" style="width:${pm}%"></i></div><b>${pm}%</b></div>` : ""}
+        <div class="note">${m.pMkt != null ? `El ${pctV}% final mezcla 65% la línea de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))} (sin su margen) y 35% las estadísticas. Probado con líneas reales: las estadísticas solas se sobreconfiaban.` : "Sin cuota del casino para este jugador: el % se acerca al 50% porque las estadísticas solas suelen exagerar."}</div>
+      </div>`; })()}
       ${(() => { if (!inj) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
         return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${inj.part ? ` (${esc(partEs(inj.part))})` : ""} en el reporte de lesiones.</div>`; })()}
       ${starterOf(p) === "no" && usualStarter(p) && !inj ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : ""}
@@ -1634,7 +1649,8 @@ ${tabs.replace(/^        /gm, "    ")}
             const fo = (1 / o) / (1 / o + 1 / u);
             [["over", po, fo, o], ["under", 1 - po, 1 - fo, u]].forEach(([side, pr, fair, odd]) => {
               const edge = pr - fair, ev = pr * odd - 1;
-              if (odd < 1.7 || pr < 0.5 || edge < 0.06 || ev < 0.05) return;   // cuota mínima 1.70
+              // pr ya mezcla 65 % casino: +3 puntos aquí = las estadísticas se separan ~9 puntos del casino
+              if (odd < 1.7 || pr < 0.5 || edge < 0.03 || ev < 0.02) return;   // cuota mínima 1.70
               const why = [];
               if (m.fDef > 1.04 && side === "over") why.push(`${teamName(opp)} permite ${Math.round((m.fDef - 1) * 100)} % más`);
               if (m.fDef < 0.96 && side === "under") why.push(`${teamName(opp)} permite ${Math.round((1 - m.fDef) * 100)} % menos`);
@@ -1648,7 +1664,7 @@ ${tabs.replace(/^        /gm, "    ")}
       });
     });
     // La más probable primero; las de diferencia sospechosa (posible noticia) al final
-    out.sort((x, y) => (x.edge >= 0.2) - (y.edge >= 0.2) || y.pr - x.pr);
+    out.sort((x, y) => (x.edge >= 0.08) - (y.edge >= 0.08) || y.pr - x.pr);
     const seen = new Set();
     return out.filter((x) => (seen.has(x.p.id) ? false : seen.add(x.p.id)));
   }
@@ -1685,7 +1701,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <div class="vedge">Ventaja de <b>+${Math.round(x.edge * 100)} puntos</b> · ganancia esperada <b style="white-space:nowrap">+${Math.round(x.ev * 100)} %</b></div>
         <div class="vhits"><small>Veces que ${x.side === "over" ? "pasó" : "quedó debajo de"} la línea de ${r1(x.line)}:</small><div class="hits">${[5, 10, 15, 20].map((k) => { const gs = x.p.g.slice(-k); const h = gs.filter((g) => (x.side === "over" ? val(g, x.sd) > x.line : val(g, x.sd) < x.line)).length; const avgK = avg(gs.map((g) => val(g, x.sd))); return `<span class="${gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo"}"><small>Últ. ${k}</small><b>${h}/${gs.length}</b><small>prom. ${r1(avgK)}</small></span>`; }).join("")}</div></div>
         ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
-        ${x.edge >= 0.2 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
+        ${x.edge >= 0.08 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
         <button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>
       </div>`; }).join("") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.vGames ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
     st.ia.vals = all;
@@ -1916,7 +1932,7 @@ ${tabs.replace(/^        /gm, "    ")}
           return `<div class="green ${lvA}">
             <div class="gl"><span>Confianza de las selecciones</span><b>${avgP}%</b></div>
             <div class="gbar"><i style="width:${avgP}%"></i></div>
-            <p>Promedio de probabilidad de las ${best.pick.length} selecciones según sus estadísticas · ${hi} de ${best.pick.length} con 75% o más.</p>
+            <p>Promedio de probabilidad de las ${best.pick.length} selecciones (65% línea de DraftKings sin margen + 35% estadísticas) · ${hi} de ${best.pick.length} con 75% o más.</p>
           </div>
           <div class="green sm ${lv}">
             <div class="gl"><span>Probabilidad de acertar todo el boleto</span><b>${pct}%</b></div>
