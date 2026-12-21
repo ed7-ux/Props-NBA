@@ -341,6 +341,7 @@
           <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
           <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Análisis IA</button>
           <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">Props IA</button>
+          <button role="tab" data-tab="odds" aria-selected="${st.tab === "odds"}">Odds</button>
         </div>`;
     view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
@@ -408,8 +409,9 @@ ${tabs.replace(/^        /gm, "    ")}
       const upd = () => { if (mA.value === mH.value) return; setGame({ away: mA.value, home: mH.value }, true); renderAll(); };
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
-    view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { st.tab = b.dataset.tab; renderAll(); }));
+    view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tab = b.dataset.tab; renderAll(); }));
     if (st.tab === "game") { renderGame(); return; }
+    if (st.tab === "odds") { renderOdds(); return; }
     if (st.tab === "ia") { renderIA(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
     view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; autoLine(); renderAll(); }));
@@ -1732,6 +1734,77 @@ ${tabs.replace(/^        /gm, "    ")}
     return pick.length ? { n: pick.length, pick, odds: 0, prob: 0, saved: t } : null;
   }
 
+  // ---------- Odds: movimiento de líneas de los principales anotadores ----------
+  function renderOdds() {
+    const box = $("#gview");
+    const g = st.game && (D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away);
+    const book = String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
+    if (!g) { box.innerHTML = `<section class="card"><h2>Movimiento de líneas</h2><p class="note">Elige un partido de hoy.</p></section>`; return; }
+    const HG = (D.oddsHist && D.oddsHist.games && D.oddsHist.games[g.id]) || { p: {} };
+    const started = !!(g.utc && Date.parse(g.utc) <= Date.now());
+    // jugadores: los que tienen historial o línea actual de puntos
+    const ids = new Set(Object.keys(HG.p || {}).map(Number));
+    [g.home, g.away].forEach((t) => (byTeam.get(t) || []).forEach((p) => { const o = D.odds && D.odds[p.id]; if (o && o.PTS && o.PTS.main) ids.add(p.id); }));
+    const rows = [...ids].map((pid) => {
+      const pl = byId.get(pid); if (!pl || (pl.t !== g.home && pl.t !== g.away)) return null;
+      let seq = (HG.p[pid] || []).slice();
+      const cur = D.odds && D.odds[pid] && D.odds[pid].PTS && D.odds[pid].PTS.main;
+      if (!seq.length && cur) seq = [[D.oddsUpdated || new Date().toISOString(), cur[0], cur[1], cur[2]]];
+      if (!seq.length) return null;
+      return { pl, seq, first: seq[0], last: seq[seq.length - 1] };
+    }).filter(Boolean);
+    const top = [g.away, g.home].flatMap((t) => rows.filter((r) => r.pl.t === t).sort((a, b) => b.last[1] - a.last[1]).slice(0, 4));
+    if (!top.length) {
+      box.innerHTML = `<section class="card"><h2>Movimiento de líneas</h2><p class="note">${esc(book)} todavía no publica las líneas de puntos de este partido. El movimiento empieza a guardarse en cuanto salgan.</p></section>`;
+      return;
+    }
+    const tm = (iso) => new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+    const W = 320;
+    const chart = (vals, H, color, stepped, lo, hi) => {
+      const n = vals.length;
+      const pts = vals.map((v, i) => [n === 1 ? W / 2 : 8 + (i * (W - 16)) / (n - 1), v == null ? null : 6 + ((hi - v) / (hi - lo || 1)) * (H - 12)]).filter((p) => p[1] != null);
+      if (!pts.length) return "";
+      let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+      if (pts.length === 1) d += ` H${(W - 8).toFixed(1)}`;
+      pts.slice(1).forEach(([x, y]) => { d += stepped ? ` H${x.toFixed(1)} V${y.toFixed(1)}` : ` L${x.toFixed(1)},${y.toFixed(1)}`; });
+      return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5"/>` + (stepped ? pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${color}"/>`).join("") : "");
+    };
+    const chg = (a, b) => (a == null || b == null ? "–" : `${fmtDec(a)} → <span class="${b < a ? "dn" : b > a ? "up" : ""}">${fmtDec(b)} ${b < a ? "▼" : b > a ? "▲" : "="}</span>`);
+    let nUp = 0, nDn = 0, nEq = 0;
+    const cards = top.map((r) => {
+      const d = r.last[1] - r.first[1], tr = d > 0 ? "up" : d < 0 ? "down" : "flat";
+      if (tr === "up") nUp++; else if (tr === "down") nDn++; else nEq++;
+      const col = tr === "up" ? "#4ADE80" : tr === "down" ? "#FF6B81" : "#8A97AB";
+      const lines = r.seq.map((x) => x[1]), lo = Math.min(...lines) - 0.5, hi = Math.max(...lines) + 0.5;
+      const ov = r.seq.map((x) => x[2]), un = r.seq.map((x) => x[3]);
+      const oo = [...ov, ...un].filter((x) => x != null), olo = Math.min(...oo) - 0.02, ohi = Math.max(...oo) + 0.02;
+      const times = r.seq.length > 1 ? [r.seq[0][0], r.seq[Math.floor((r.seq.length - 1) / 2)][0], r.seq[r.seq.length - 1][0]] : [r.seq[0][0]];
+      const moneyO = ov[0] != null && ov[ov.length - 1] < ov[0], moneyU = un[0] != null && un[un.length - 1] < un[0];
+      let note = tr === "up" ? `La casa espera más puntos: la línea subió ${r1(d)}.` : tr === "down" ? `La casa espera menos puntos: la línea bajó ${r1(-d)}.` : r.seq.length > 1 ? "La línea no se movió." : "Sin cambios todavía desde que se empezó a guardar.";
+      if (moneyO && !moneyU) note += " La cuota de Más bajó: entra más dinero al Más.";
+      if (moneyU && !moneyO) note += " La cuota de Menos bajó: entra más dinero al Menos.";
+      return `<article class="ocard">
+        <div class="och">${photo(r.pl.id, r.pl.n, "pa")}<div class="ocn"><b>${esc(r.pl.n)} <em>· ${esc(r.pl.t)}</em></b><small>Línea de puntos · ${r.seq.length} ${r.seq.length === 1 ? "registro" : "registros"}</small></div>
+          <span class="otag ${tr}">${tr === "up" ? `▲ Subió ${r1(d)}` : tr === "down" ? `▼ Bajó ${r1(-d)}` : "= Igual"}</span></div>
+        <div class="oq"><div><small>Apertura · ${esc(tm(r.first[0]))}</small><b>${r1(r.first[1])}</b></div><div><small>${started ? "Al iniciar" : "Ahora"} · ${esc(tm(r.last[0]))}</small><b class="${tr}">${r1(r.last[1])}</b></div></div>
+        <svg viewBox="0 0 ${W} 64" class="osvg" role="img" aria-label="Movimiento de la línea de ${esc(r.pl.n)}"><line x1="0" y1="63" x2="${W}" y2="63" stroke="#222C3B"/>${chart(lines, 64, col, true, lo, hi)}</svg>
+        <div class="otimes">${times.map((t) => `<span>${esc(tm(t))}</span>`).join("")}</div>
+        <div class="oodds"><h3>Cuotas</h3>
+          <div class="oq"><div><small><i class="ov"></i>Más (over)</small><b>${chg(ov[0], ov[ov.length - 1])}</b></div><div><small><i class="un"></i>Menos (under)</small><b>${chg(un[0], un[un.length - 1])}</b></div></div>
+          <svg viewBox="0 0 ${W} 56" class="osvg" role="img" aria-label="Cuotas de Más y Menos de ${esc(r.pl.n)}"><line x1="0" y1="55" x2="${W}" y2="55" stroke="#222C3B"/>${chart(ov, 56, "#FF8A3D", false, olo, ohi)}${chart(un, 56, "#60A5FA", false, olo, ohi)}</svg>
+        </div>
+        <div class="note">${note}</div>
+      </article>`;
+    }).join("");
+    box.innerHTML = `<section class="card">
+        <h2>Movimiento de líneas</h2>
+        <div class="note">Puntos de los principales anotadores · ${esc(book)} · desde que salen las líneas hasta el inicio del partido${started ? " (ya empezó: quedó congelado)" : ""}.</div>
+        <div class="osum"><div class="up"><b>${nUp}</b><small>subieron</small></div><div class="down"><b>${nDn}</b><small>bajaron</small></div><div class="flat"><b>${nEq}</b><small>sin cambio</small></div></div>
+      </section>
+      ${cards}
+      <div class="note">La línea se revisa cada ~4 minutos y se guarda cada cambio. Si la línea sube, la casa espera más puntos; si baja, espera menos. Si la cuota de un lado (Más o Menos) baja, está entrando más dinero a ese lado.</div>`;
+  }
+
   function renderIA() {
     const box = $("#gview");
     const today = D.today || [];
@@ -2141,7 +2214,7 @@ ${tabs.replace(/^        /gm, "    ")}
     liveStarters(); liveResults();
     setInterval(async () => {
       liveStarters(); liveResults();
-      if (await loadLive()) showUpdated();
+      if (await loadLive()) { showUpdated(); if (st.tab === "odds") renderOdds(); }
       if (await loadResults() && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
     }, 3 * 60 * 1000);
   }
@@ -2166,6 +2239,10 @@ ${tabs.replace(/^        /gm, "    ")}
         if (LV.oddsBook) D.oddsBook = LV.oddsBook;
       }
       D.liveUpdated = LV.updated;
+      try {
+        const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+        if (r3.ok) D.oddsHist = await r3.json();
+      } catch (e) { /* sin historial todavía */ }
       return true;
     } catch (e) { return false; }
   }

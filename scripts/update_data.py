@@ -1008,6 +1008,10 @@ def build(src):
     plist = [p for p in players.values() if len(p["g"]) >= 2]
     plist.sort(key=lambda p: (p["t"], -sum(g[3] for g in p["g"][-10:])))
 
+    try:
+        record_odds(today_games, {str(k): v for k, v in odds.items()}, {p["id"]: p["t"] for p in plist}, datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001
+        log(f"   movimiento de líneas: error {e.__class__.__name__}")
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": season,
@@ -1120,6 +1124,41 @@ LIVE_FILE = os.path.join(ROOT, "data", "titulares.json")
 
 
 RES_FILE = os.path.join(ROOT, "data", "resultados.json")
+
+
+HIST_ODDS_FILE = os.path.join(ROOT, "data", "odds_hist.json")
+
+
+def record_odds(games, odds, team_of, now):
+    """Guarda cada cambio de la línea de puntos (y cuotas de Más/Menos) antes del inicio de cada partido."""
+    try:
+        with open(HIST_ODDS_FILE, encoding="utf-8") as f:
+            H = json.load(f)
+    except (OSError, ValueError):
+        H = {}
+    G = H.get("games") or {}
+    t = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    n = 0
+    for g in games:
+        if not g.get("id") or not g.get("utc") or g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M"):
+            continue                                   # solo antes de que empiece
+        e = G.setdefault(g["id"], {"utc": g["utc"], "home": g.get("home"), "away": g.get("away"), "p": {}})
+        for pid, o in (odds or {}).items():
+            if team_of.get(int(pid)) not in (g.get("home"), g.get("away")):
+                continue
+            m = ((o or {}).get("PTS") or {}).get("main")
+            if not m or len(m) < 2:
+                continue
+            row = [t, m[0], m[1], m[2] if len(m) > 2 else None]
+            seq = e["p"].setdefault(str(pid), [])
+            if not seq or seq[-1][1:] != row[1:]:
+                seq.append(row)
+                n += 1
+    cut = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
+    G = {k: v for k, v in G.items() if v.get("utc", "")[:16] >= cut}
+    with open(HIST_ODDS_FILE, "w", encoding="utf-8") as f:
+        json.dump({"updated": t, "games": G}, f, separators=(",", ":"))
+    log(f"   movimiento de líneas: {n} cambios guardados")
 
 
 def halftime(src, g, data, comp, stt):
@@ -1319,6 +1358,10 @@ def lineups_only():
         try:
             odds, book = src.player_odds(up)
             if odds:
+                try:
+                    record_odds(up, {str(k): v for k, v in odds.items()}, team_of, now)
+                except Exception as e:  # noqa: BLE001
+                    log(f"   movimiento de líneas: error {e.__class__.__name__}")
                 out["odds"] = {**keep, **{str(k): v for k, v in odds.items()}}
                 out["oddsUpdated"], out["oddsBook"] = out["updated"], book or out["oddsBook"]
                 if out["odds"] != (live.get("odds") or {}):      # alguna línea o cuota se movió
