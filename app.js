@@ -1052,7 +1052,14 @@ ${tabs.replace(/^        /gm, "    ")}
     const scorers = (L.team[scT] || []).map((x) => {
       const pl = x.c.p, bk = bookOf(pl.id, "PTS");
       const line = bk && bk.main ? bk.main[0] : Math.max(0.5, Math.round(x.c.pts) - 0.5);
-      return { pl, team: x.c.team, pts: x.c.pts, pr: x.pr, prG: x.prG, line, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
+      const lb = g && liveBox[g.id], gDone = !!(g && (g.done || (lb && lb.done)));
+      let made = null;
+      if (gDone) {
+        const ps = lb && lb.ps && lb.ps[pl.id];
+        if (ps && ps[3] > 0) made = ps[4];
+        else { const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home; const gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day)); if (gg) made = gg[3] > 0 ? gg[4] : null; }
+      }
+      return { pl, team: x.c.team, pts: x.c.pts, pr: x.pr, prG: x.prG, line, gDone, made, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
         hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => g[4] > line).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
     });
 
@@ -1156,6 +1163,7 @@ ${tabs.replace(/^        /gm, "    ")}
         <span class="sci"><b>${esc(x.pl.n)} <em>· ${esc(x.team)}</em></b><small>Esperamos ≈ ${r1(x.pts)} pts</small><small>${x.real ? esc(String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")) + ": " : "Línea estimada: "}Más de ${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : ""}</small></span>
         <span class="scp ${x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo"}"><b>${fmtP(x.pr)}</b><small>de su equipo</small><small>${fmtP(x.prG)} del partido</small></span>
         <span class="hits">${x.hits.map((h) => `<span class="${h.c}"><small>Últ. ${h.k}</small><b>${h.h}/${h.n}</b></span>`).join("")}</span>
+        ${x.gDone ? `<span class="scres ${x.made == null ? "nd" : x.made > x.line ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${x.made > x.line ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made} pts</b> (línea ${r1(x.line)}${x.real ? "" : ", estimada"})`}</span>` : ""}
       </button>`).join("")}
       <div class="note">% grande = probabilidad de ser el que más anota de su equipo; abajo, de ser el máximo anotador de todo el partido (simulación de 4,000 partidos). Los cuadritos dicen cuántas veces pasó su línea de puntos. Toca un jugador para ver sus props.</div>
     </details>
@@ -2150,6 +2158,7 @@ ${tabs.replace(/^        /gm, "    ")}
       }
       (D.today || []).forEach((g) => { if (LV.lines && LV.lines[g.id]) g.lines = LV.lines[g.id]; });
       D.starters = LV.starters || D.starters || {};
+      if (LV.odds && D.odds) Object.keys(LV.odds).forEach((k) => { if (!D.odds[k]) D.odds[k] = LV.odds[k]; });   // líneas de partidos ya empezados
       if (LV.odds && LV.oddsUpdated && (!D.oddsUpdated || LV.oddsUpdated > D.oddsUpdated)) {
         D.odds = Object.assign({}, D.odds || {}, LV.odds);
         D.oddsUpdated = LV.oddsUpdated;

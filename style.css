@@ -824,3 +824,6 @@ details.dd:not([open]) { gap: 0; }
 .scph i { position: absolute; left: -4px; top: -4px; width: 18px; height: 18px; border-radius: 9px; background: var(--brand); color: var(--bg); font: 700 11px/18px Inter, sans-serif; text-align: center; font-style: normal; }
 .scph .pa { position: relative; } .scph .pa img { position: absolute; inset: 0; }
 .sc .hits { grid-column: 1 / 4; } .sci small { white-space: normal; }
+.scres { grid-column: 1 / 4; border-radius: 9px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+.scres.ok { background: var(--goodbg); color: var(--good); } .scres.no { background: var(--badbg); color: var(--bad); } .scres.nd { background: var(--bg); color: var(--muted); }
+.scres b { font-weight: 700; }
