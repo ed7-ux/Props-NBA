@@ -1068,12 +1068,17 @@ ${tabs.replace(/^        /gm, "    ")}
     const fA = form(P.away), fH = form(P.home);
     const h2 = (TG[P.home] || []).filter((r) => r[1] === P.away);
     const h2H = h2.filter((r) => r[3] > r[4]).length, h2A = h2.length - h2H;
-    const cmpRow = (label, a, b, fmt, lowBetter, ta, tb) => {
+    const adv = { a: 0, b: 0, n: 0 };
+    const cmpRow = (label, a, b, fmt, lowBetter, ta, tb, note) => {
       if (a == null || b == null) return "";
-      const sa = lowBetter ? b / (a + b || 1) : a / (a + b || 1);
       const best = a === b ? "" : (lowBetter ? a < b : a > b) ? "a" : "b";
-      return `<div class="mrow"><div class="mrl"><b class="${best === "a" ? "on" : ""}">${ta || fmt(a)}</b><span>${label}</span><b class="${best === "b" ? "on" : ""}">${tb || fmt(b)}</b></div>
-        <div class="mbar"><i class="a" style="width:${Math.round(sa * 100)}%"></i><i class="b"></i></div></div>`;
+      adv.n++; if (best) adv[best]++;
+      const rel = Math.abs(a - b) / (((Math.abs(a) + Math.abs(b)) / 2) || 1);
+      const w = best ? Math.min(100, Math.round(20 + rel * 900)) : 0;
+      return `<div class="mrow2"><b class="${best === "a" ? "on" : ""}">${ta || fmt(a)}</b>
+        <div><span>${label}${note ? ` <em>· ${note}</em>` : ""}</span>
+          <div class="dbar"><span><i style="width:${best === "a" ? w : 0}%;background:${tcol(P.away)}"></i></span><u></u><span><i style="width:${best === "b" ? w : 0}%;background:${tcol(P.home)}"></i></span></div></div>
+        <b class="${best === "b" ? "on" : ""}">${tb || fmt(b)}</b></div>`;
     };
     const f1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
     const claves = [];
@@ -1081,19 +1086,19 @@ ${tabs.replace(/^        /gm, "    ")}
       const homeRows = (TG[P.home] || []).filter((r) => r[2] === 1), roadRows = (TG[P.home] || []).filter((r) => r[2] === 0);
       if (homeRows.length >= 4 && roadRows.length >= 4) {
         const d = avg(roadRows.map((r) => r[4])) - avg(homeRows.map((r) => r[4]));
-        if (Math.abs(d) >= 3) claves.push(`${esc(H)} en casa: ${d > 0 ? "−" : "+"}${Math.round(Math.abs(d))} pts permitidos`);
+        if (Math.abs(d) >= 3) claves.push({ i: "⌂", t: `${esc(H)} en casa`, v: `${d > 0 ? "−" : "+"}${Math.round(Math.abs(d))} pts permitidos`, c: d > 0 ? "g" : "r" });
       }
-      if (P.b2bH || P.b2bA) claves.push(`${[P.b2bA ? esc(A) : null, P.b2bH ? esc(H) : null].filter(Boolean).join(" y ")} jugó ayer (−${r1(D.gm.b2b || 1.5)} pts)`);
+      if (P.b2bH || P.b2bA) claves.push({ i: "⚡", t: `${[P.b2bA ? esc(A) : null, P.b2bH ? esc(H) : null].filter(Boolean).join(" y ")} jugó ayer`, v: `−${r1(D.gm.b2b || 1.5)} pts`, c: "y" });
       const Lp = D.gm.Lp;
-      if (P.poss > Lp + 1.5) claves.push(`Ritmo alto (${r1(P.poss)} posesiones): favorece Más`);
-      else if (P.poss < Lp - 1.5) claves.push(`Ritmo lento (${r1(P.poss)} posesiones): favorece Menos`);
+      if (P.poss > Lp + 1.5) claves.push({ i: "⏱", t: `Ritmo alto (${r1(P.poss)})`, v: "favorece Más", c: "b" });
+      else if (P.poss < Lp - 1.5) claves.push({ i: "⏱", t: `Ritmo lento (${r1(P.poss)})`, v: "favorece Menos", c: "b" });
       [[P.ma, A], [P.mh, H]].forEach(([mm, t]) => {
         if (!mm.list.length) return;
         const names = mm.list.slice(0, 2).map((x) => esc(x.p.n) + (x.lvl === "dtd" ? " (duda)" : "")).join(" y ");
-        claves.push(`${esc(t)} sin ${names}: −${Math.round(mm.pts)} pts`);
+        claves.push({ i: "✚", t: `${esc(t)} sin ${names}`, v: `−${Math.round(mm.pts)} pts`, c: "r" });
       });
-      [[fA, A], [fH, H]].forEach(([f, t]) => { if (f.n >= 5 && f.w / f.n >= 0.7) claves.push(`${esc(t)} ${f.w}-${f.l} en sus últimos ${f.n}`); else if (f.n >= 5 && f.l / f.n >= 0.7) claves.push(`${esc(t)} ${f.w}-${f.l} en sus últimos ${f.n}`); });
-      if (h2.length) claves.push(`H2H: ${h2.map((r) => `${esc(H)} ${r[3]}–${r[4]}`).join(" · ")}`);
+      [[fA, A], [fH, H]].forEach(([f, t]) => { if (f.n >= 5 && f.w / f.n >= 0.7) claves.push({ i: "🔥", t: `${esc(t)} ${f.w}-${f.l} en sus últimos ${f.n}`, v: "en racha", c: "g" }); else if (f.n >= 5 && f.l / f.n >= 0.7) claves.push({ i: "❄", t: `${esc(t)} ${f.w}-${f.l} en sus últimos ${f.n}`, v: "mala racha", c: "r" }); });
+      if (h2.length) claves.push({ i: "⚔", t: `H2H: ${h2.map((r) => `${esc(H)} ${r[3]}–${r[4]}`).join(" · ")}`, v: "", c: "b" });
     }
 
     // ---------- % Cuotas del casino ----------
@@ -1217,19 +1222,21 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>
 
     ${halfHTML()}
-    <section class="card mcard">
-      <h2>Enfrentamiento</h2>
-      <div class="mhead"><b class="ta">${esc(A)}</b>
-        <label class="ddsel"><span class="sr">Partidos a usar</span><select id="aiN">${[5, 10, 15, 20].map((n) => `<option value="${n}"${n === N ? " selected" : ""}>Últimos ${n}</option>`).join("")}</select></label>
-        <b class="th">${esc(H)}</b></div>
-      ${cmpRow("Ataque", fA.off, fH.off, f1)}
-      ${cmpRow("Defensa", fA.def, fH.def, f1, true)}
-      ${cmpRow("Ritmo", fA.pace, fH.pace, f1)}
-      ${cmpRow("Pts/partido", fA.ppg, fH.ppg, f1)}
-      ${cmpRow(`Forma`, fA.w, fH.w, String, false, `${fA.w}-${fA.l}`, `${fH.w}-${fH.l}`)}
-      ${h2.length ? cmpRow("H2H", h2A, h2H, (x) => String(x)) : `<div class="mrow"><div class="mrl"><b>–</b><span>H2H · sin duelos</span><b>–</b></div></div>`}
-      ${claves.length ? `<div class="keys">${claves.slice(0, 4).map((c) => `<p>${c}</p>`).join("")}</div>` : ""}
-    </section>
+    ${(() => {
+      const last5 = (t) => (TG[t] || []).slice(-5).map((r) => `<i class="${r[3] > r[4] ? "w" : "l"}"></i>`).join("");
+      const tm = (t, f, side) => `<div class="mteam"><span class="mlogo" style="background:${tcol(t)}">${photoTeam(t)}</span><b>${esc(teamName(t))}</b><small>${f.w}-${f.l} · ${side}</small><span class="mform">${last5(t)}</span></div>`;
+      const rows = cmpRow("Ataque", fA.off, fH.off, f1, false, null, null, "pts/100") + cmpRow("Defensa", fA.def, fH.def, f1, true, null, null, "menos es mejor")
+        + cmpRow("Ritmo", fA.pace, fH.pace, f1, false, null, null, "posesiones") + cmpRow("Pts/partido", fA.ppg, fH.ppg, f1)
+        + (h2.length ? cmpRow("H2H", h2A, h2H, (x) => String(x), false, null, null, "esta temporada") : `<div class="mrow2"><b>–</b><div><span>H2H <em>· sin duelos</em></span></div><b>–</b></div>`);
+      const lead = adv.a === adv.b ? null : adv.a > adv.b ? A : H;
+      return `<section class="card mcard">
+      <div class="ch"><h2>Enfrentamiento</h2>
+        <label class="ddsel"><span class="sr">Partidos a usar</span><select id="aiN">${[5, 10, 15, 20].map((n) => `<option value="${n}"${n === N ? " selected" : ""}>Últ. ${n}</option>`).join("")}</select></label></div>
+      <div class="mvs">${tm(P.away, fA, "visitante")}<span class="vs">VS</span>${tm(P.home, fH, "local")}</div>
+      <div class="mrows">${rows}</div>
+      ${adv.n ? `<div class="madv">${lead ? `Ventaja en <b>${Math.max(adv.a, adv.b)} de ${adv.n}</b> · <b>${esc(lead)}</b>` : `Parejos: <b>${adv.a} a ${adv.b}</b>`}</div>` : ""}
+      ${claves.length ? `<div class="keys2"><small>Claves</small>${claves.slice(0, 5).map((c) => `<div class="${c.c}"><i>${c.i}</i><span>${c.t}</span>${c.v ? `<b>${c.v}</b>` : ""}</div>`).join("")}</div>` : ""}
+    </section>`; })()}
 
     ${cuotas.length ? `<section class="card ccard">
       <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${agoTxt(D.liveUpdated || D.updated)}</small></div>
@@ -1239,16 +1246,20 @@ ${tabs.replace(/^        /gm, "    ")}
     </section>` : ""}
 
     <details class="card dd" open>
-      <summary><div><h2>Líderes por equipo</h2><small>Top 4 de cada equipo</small></div><i aria-hidden="true">▾</i></summary>
-      <div class="chips" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asistencias"]].map(([k, l]) => `<button class="chip" data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
-      <div class="bmode" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${esc(teamName(t))}</button>`).join("")}</div>
-      ${scorers.map((x, i) => `<button class="sc" data-goto="${x.pl.id}" data-st="${SK.k}">
-        <span class="scph">${photo(x.pl.id, x.pl.n, "pa")}<i>${i + 1}</i></span>
-        <span class="sci"><b>${esc(x.pl.n)}</b><small>Más de ${r1(x.line)}${x.odds ? ` · ${fmtDec(x.odds)}` : x.real ? "" : " · estimada"}</small></span>
-        <span class="scp ${x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo"}"><b>${fmtP(x.pr)}</b><small>≈ ${r1(x.pts)} ${scK === "pts" ? "pts" : scK === "reb" ? "reb" : "ast"}</small></span>
-        <span class="hits">${x.hits.map((h) => `<span class="${h.c}"><small>Últ. ${h.k}</small><b>${h.h}/${h.n}</b></span>`).join("")}</span>
-        ${x.gDone ? `<span class="scres ${x.made == null ? "nd" : x.made > x.line ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${x.made > x.line ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made}</b>`}</span>` : ""}
-      </button>`).join("")}
+      <summary><div><h2>Líderes por equipo</h2><small>Top 4</small></div><i aria-hidden="true">▾</i></summary>
+      <div class="lseg" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asist."]].map(([k, l]) => `<button data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
+      <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}"><i style="background:${tcol(t)}"></i>${esc(teamName(t))}</button>`).join("")}</div>
+      <div class="lhead"><span>Jugador · línea ${esc(String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings"))}</span><span>% líder</span></div>
+      <div class="lrows">${scorers.map((x, i) => { const pc = Math.round(x.pr * 100), cl = x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo";
+        const POSN = { G: "Base", F: "Alero", C: "Pívot" };
+        return `<button class="lrow${i === 0 ? " top" : ""}" data-goto="${x.pl.id}" data-st="${SK.k}">
+        <span class="lrk">${i + 1}</span>${photo(x.pl.id, x.pl.n, "pa")}
+        <span class="lnm"><b>${esc(x.pl.n)} <em>${POSN[x.pl.pos] || ""}</em></b><small>Más de <b>${r1(x.line)}</b>${x.odds ? ` · ${fmtDec(x.odds)}` : x.real ? "" : " · estimada"} · esperamos <b>${r1(x.pts)}</b></small></span>
+        <span class="lpc ${cl}">${pc}%</span>
+        <span class="lbar ${cl}"><i style="width:${Math.max(3, pc)}%"></i></span>
+        <span class="lhits">${x.hits.map((h) => `<span class="${h.c}">${h.k} <b>${h.h}/${h.n}</b></span>`).join("")}</span>
+        ${x.gDone ? `<span class="lres ${x.made == null ? "nd" : x.made > x.line ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${x.made > x.line ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made}</b> · línea ${r1(x.line)}`}</span>` : ""}
+      </button>`; }).join("")}</div>
       ${info(`% = probabilidad de ser el líder de su equipo en ${SK.label.toLowerCase()} (simulación de 4,000 partidos). ≈ es lo que esperamos que haga. Los cuadritos dicen cuántas veces pasó la línea en sus últimos 5, 10, 15 y 20. Toca un jugador para ver sus props.`)}
     </details>
 
@@ -1424,6 +1435,8 @@ ${tabs.replace(/^        /gm, "    ")}
   const keepScroll = (fn) => { const y = window.scrollY; fn(); window.scrollTo(0, y); };
 
   const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
+  const TCOL = { ATL: "#E03A3E", BOS: "#007A33", BKN: "#777D84", CHA: "#1D8CAB", CHI: "#CE1141", CLE: "#860038", DAL: "#00538C", DEN: "#0E2240", DET: "#C8102E", GSW: "#1D428A", HOU: "#CE1141", IND: "#002D62", LAC: "#C8102E", LAL: "#552583", MEM: "#5D76A9", MIA: "#98002E", MIL: "#00471B", MIN: "#236192", NOP: "#0C2340", NYK: "#F58426", OKC: "#007AC1", ORL: "#0077C0", PHI: "#006BB6", PHX: "#E56020", POR: "#E03A3E", SAC: "#5A2D81", SAS: "#8A8D8F", TOR: "#CE1141", UTA: "#002B5C", WAS: "#E31837" };
+  const tcol = (t) => TCOL[t] || "#8A97AB";
   const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;
 
   // ---------- Props IA ----------

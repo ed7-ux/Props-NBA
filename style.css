@@ -892,3 +892,54 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .obig small { margin-left: auto; font-family: var(--body, inherit); font-weight: 500; font-size: 11px; color: var(--muted); }
 #gview > details.info { padding: 0 4px; }
 .sc .sci small { font-size: 12px; }
+
+/* ===== v79 · Enfrentamiento y Líderes por equipo ===== */
+.mcard .ch { display: flex; justify-content: space-between; align-items: center; }
+.mvs { display: flex; align-items: flex-start; }
+.mvs .vs { padding-top: 14px; font: 700 14px var(--display); color: var(--muted); }
+.mteam { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.mteam b { font-size: 15px; } .mteam small { font-size: 12px; color: var(--muted); }
+.mlogo { width: 46px; height: 46px; border-radius: 23px; display: grid; place-items: center; overflow: hidden; }
+.mlogo .tlogo { width: 34px; height: 34px; display: grid; place-items: center; position: relative; font: 700 12px var(--display); color: #fff; background: none; border: 0; }
+.mlogo .tlogo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mform { display: flex; gap: 3px; } .mform i { width: 8px; height: 8px; border-radius: 4px; } .mform .w { background: var(--good); } .mform .l { background: var(--bad); }
+.mrows { display: flex; flex-direction: column; gap: 12px; }
+.mrow2 { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; align-items: center; gap: 8px; }
+.mrow2 > b { font: 700 16px var(--display); color: var(--muted); } .mrow2 > b:last-child { text-align: right; } .mrow2 > b.on { color: var(--txt); }
+.mrow2 > div { display: flex; flex-direction: column; gap: 5px; }
+.mrow2 > div > span { text-align: center; font-size: 12px; color: var(--txt2); } .mrow2 em { font-style: normal; color: var(--muted); }
+.dbar { display: grid; grid-template-columns: 1fr 2px 1fr; align-items: center; height: 10px; }
+.dbar > span { height: 6px; background: #1A2230; display: flex; overflow: hidden; }
+.dbar > span:first-child { justify-content: flex-end; border-radius: 3px 0 0 3px; } .dbar > span:last-child { border-radius: 0 3px 3px 0; }
+.dbar i { display: block; height: 100%; } .dbar u { height: 10px; background: #3A4250; text-decoration: none; }
+.madv { text-align: center; padding: 8px; border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--muted); } .madv b { color: var(--txt); }
+.keys2 { display: flex; flex-direction: column; gap: 6px; } .keys2 > small { font-size: 12px; color: var(--muted); }
+.keys2 > div { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; }
+.keys2 > div > i { width: 26px; height: 26px; flex: none; border-radius: 8px; background: #1A2230; display: grid; place-items: center; font-style: normal; font-size: 13px; }
+.keys2 > div > span { flex: 1; min-width: 0; } .keys2 > div > b { font-size: 12px; white-space: nowrap; }
+.keys2 .g i, .keys2 .g b { color: var(--good); } .keys2 .r i, .keys2 .r b { color: var(--bad); } .keys2 .y i, .keys2 .y b { color: var(--warn); } .keys2 .b i, .keys2 .b b { color: #60A5FA; }
+.lseg, .lteams { padding: 4px; border-radius: 12px; background: var(--bg); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+.lteams { grid-template-columns: 1fr 1fr; background: none; padding: 0; gap: 6px; }
+.lseg button { height: 34px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 600; font-size: 13px; }
+.lseg button[aria-pressed="true"] { background: #222C3B; color: var(--txt); }
+.lteams button { height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: none; color: var(--muted); font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.lteams button i { width: 10px; height: 10px; border-radius: 5px; }
+.lteams button[aria-pressed="true"] { border-color: var(--brand); color: var(--txt); background: #1C1A1A; }
+.lhead { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 10px 12px 2px; }
+.lrows { display: flex; flex-direction: column; gap: 2px; }
+.lrow { display: grid; grid-template-columns: 18px 40px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 8px; align-items: center; width: 100%; text-align: left; padding: 12px; border-radius: 14px; border: 1px solid transparent; background: none; color: var(--txt); }
+.lrow.top { background: #18202E; border-color: #2B3647; }
+.lrk { font: 700 15px var(--display); color: var(--muted); text-align: center; } .lrow.top .lrk { color: var(--brand); }
+.lrow .pa { width: 40px; height: 40px; border-radius: 50%; background: #222C3B; display: grid; place-items: center; overflow: hidden; position: relative; font: 700 13px var(--display); color: var(--txt2); }
+.lrow .pa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lnm { display: flex; flex-direction: column; min-width: 0; }
+.lnm > b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lnm em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--muted); }
+.lnm small { font-size: 12px; color: var(--muted); } .lnm small b { color: var(--txt2); }
+.lpc { font: 700 22px var(--display); } .lpc.hi { color: var(--good); } .lpc.md { color: var(--warn); } .lpc.lo { color: var(--txt2); }
+.lbar { grid-column: 3 / 5; height: 4px; border-radius: 2px; background: #222C3B; } .lbar i { display: block; height: 100%; border-radius: 2px; }
+.lbar.hi i { background: var(--good); } .lbar.md i { background: var(--warn); } .lbar.lo i { background: var(--txt2); }
+.lhits { grid-column: 3 / 5; display: flex; gap: 4px; }
+.lhits > span { flex: 1; text-align: center; padding: 4px 0; border-radius: 6px; background: var(--bg); font-size: 11px; color: var(--muted); }
+.lhits .hi b { color: var(--good); } .lhits .md b { color: var(--warn); } .lhits .lo b { color: var(--txt2); }
+.lres { grid-column: 1 / 5; border-radius: 9px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+.lres.ok { background: var(--goodbg); color: var(--good); } .lres.no { background: var(--badbg); color: var(--bad); } .lres.nd { background: var(--bg); color: var(--muted); }
