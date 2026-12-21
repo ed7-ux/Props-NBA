@@ -2016,6 +2016,31 @@ ${tabs.replace(/^        /gm, "    ")}
       pts.slice(1).forEach(([x, y]) => { d += stepped ? ` H${x.toFixed(1)} V${y.toFixed(1)}` : ` L${x.toFixed(1)},${y.toFixed(1)}`; });
       return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5"/>` + (stepped ? pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${color}"/>`).join("") : "");
     };
+    // Partido terminado: puntos reales y si acertó el lado al que entró el dinero
+    const lb = liveBox[g.id], gDone = !!(g.done || (lb && lb.done));
+    const madeOf = (pl) => {
+      if (!gDone) return null;
+      const ps = lb && lb.ps && lb.ps[pl.id];
+      if (ps && ps[3] > 0) return val(ps, STATS[0]);
+      const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home, gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day));
+      return gg ? (gg[3] > 0 ? val(gg, STATS[0]) : null) : null;
+    };
+    const moneyOf = (r) => {
+      const o0 = r.first[2], o1 = r.last[2], u0 = r.first[3], u1 = r.last[3];
+      if (o0 != null && u0 != null && (Math.abs(o1 - o0) >= 0.03 || Math.abs(u1 - u0) >= 0.03)) {
+        if (u1 < u0 && o1 >= o0) return "u";
+        if (o1 < o0 && u1 >= u0) return "o";
+      }
+      const d = r.last[1] - r.first[1];
+      return d > 0 ? "o" : d < 0 ? "u" : null;
+    };
+    let nOk = 0, nRead = 0;
+    if (gDone) top.forEach((r) => {
+      r.made = madeOf(r.pl); r.money = moneyOf(r);
+      if (r.made == null || r.made === r.last[1]) return;
+      r.res = r.made > r.last[1] ? "o" : "u";
+      if (r.money) { nRead++; if (r.money === r.res) nOk++; }
+    });
     const chg = (k, a, b) => (a == null || b == null ? "" : `<span class="pill">${k} <b>${fmtDec(a)}</b> → <b class="${b < a ? "dn" : b > a ? "up" : ""}">${fmtDec(b)}</b></span>`);
     let nUp = 0, nDn = 0, nEq = 0;
     const cards = top.map((r) => {
@@ -2044,12 +2069,22 @@ ${tabs.replace(/^        /gm, "    ")}
             else parts.push("Subieron las dos cuotas: la casa bajó su margen.");
           }
           if (!parts.length) parts.push("Sin movimiento importante: la casa no ha cambiado de opinión.");
+          if (gDone) parts.forEach((x, i) => (parts[i] = x.replace("Está entrando", "Entraba").replace("ahora espera", "esperaba")));
           return `<p class="omean"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><span>${parts.join(" ")}</span></p>`;
         })()}
+        ${gDone && r.made != null ? (() => {
+          const L = r1(r.last[1]), push = !r.res, ok = r.res === "o";
+          const side = push ? `Igual a ${L}: se devuelve` : `${ok ? "Más" : "Menos"} de ${L}${r.money === r.res ? " ✓" : ""}`;
+          const mn = r.money === "o" ? "Más" : "Menos";
+          const read = push || !r.money ? `<div class="ores2 na"><span>Sin lectura: ${push ? "quedó en la línea" : "no hubo movimiento claro"}</span></div>`
+            : `<div class="ores2 ${r.money === r.res ? "ok" : "ko"}"><b>${r.money === r.res ? "✓" : "✕"}</b><span>El dinero ${r.money === r.res ? "acertó" : "falló"}: fue al ${mn}</span></div>`;
+          return `<div class="ores ${push ? "na" : r.money ? (r.money === r.res ? "ok" : "ko") : "na"}"><div class="ores1"><span>Hizo <b>${r.made}</b> pts</span><em class="${ok ? "up" : push ? "" : "dn"}">${side}</em></div>${read}</div>`;
+        })() : gDone ? `<div class="ores na"><div class="ores2 na"><span>Esperando el resultado de ESPN…</span></div></div>` : ""}
       </article>`;
     }).join("");
     box.innerHTML = `<section class="card">
-        <div class="ch"><h2>Movimiento de líneas</h2><small>${esc(book)}${started ? " · congelado" : ""}</small></div>
+        <div class="ch"><h2>Movimiento de líneas</h2><small>${esc(book)}${gDone ? " · final" : started ? " · congelado" : ""}</small></div>
+        ${gDone && nRead ? `<div class="oacc"><div><b class="${nOk / nRead >= 0.5 ? "up" : "dn"}">${nOk}/${nRead}</b><small>${Math.round((nOk / nRead) * 100)}%</small></div><p>El lado al que entró el dinero <b>acertó ${nOk} de ${nRead}</b> veces en este partido.</p></div>` : ""}
         <div class="osum"><div class="up"><b>▲ ${nUp}</b><small>Subieron</small></div><div class="down"><b>▼ ${nDn}</b><small>Bajaron</small></div><div class="flat"><b>= ${nEq}</b><small>Igual</small></div></div>
         <div class="lteams" role="group" aria-label="Equipo">${[g.away, g.home].map((t) => `<button data-ot="${t}" aria-pressed="${t === oT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
       </section>

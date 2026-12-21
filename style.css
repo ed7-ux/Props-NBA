@@ -1118,3 +1118,13 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .omean svg { flex: none; margin-top: 2px; color: var(--muted); } .omean b { color: var(--txt); } .omean b.up { color: var(--good); } .omean b.dn { color: var(--bad); }
 .lpc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; } .lpc small { font: 500 10px Inter, sans-serif; color: var(--muted); margin-top: 3px; }
 .lnm small b.lpg { color: var(--good); } .lnm small b.lpy { color: var(--warn); }
+.oacc { display: flex; align-items: center; gap: 12px; border-radius: 12px; background: var(--in, #0F151F); padding: 12px; }
+.oacc > div { text-align: center; display: flex; flex-direction: column; } .oacc b { font-family: var(--display); font-size: 28px; } .oacc small { font-size: 11px; color: var(--muted); }
+.oacc b.up { color: var(--good); } .oacc b.dn { color: var(--bad); } .oacc p { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.4; } .oacc p b { font: inherit; font-weight: 700; color: var(--txt, #E8EDF5); }
+.ores { border-radius: 12px; border: 1px solid #263042; overflow: hidden; margin-top: 10px; }
+.ores.ok { border-color: var(--good); } .ores.ko { border-color: var(--bad); }
+.ores1 { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #1A2130; font-size: 13px; color: var(--txt2); }
+.ores.ok .ores1 { background: var(--goodbg); } .ores.ko .ores1 { background: var(--badbg); }
+.ores1 b { font-family: var(--display); font-size: 20px; color: var(--txt, #E8EDF5); } .ores1 em { font-style: normal; font-weight: 700; } .ores1 em.up { color: var(--good); } .ores1 em.dn { color: var(--bad); }
+.ores2 { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0F151F; font-size: 12px; color: var(--txt2); }
+.ores2 b { font-size: 14px; } .ores2.ok b { color: var(--good); } .ores2.ko b { color: var(--bad); }
