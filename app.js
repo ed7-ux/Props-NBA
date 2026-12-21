@@ -305,7 +305,7 @@
       const time = g.utc ? new Date(g.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : (g.status || "");
       return `<button class="game${on ? " on" : ""}" data-game="${i}" aria-pressed="${on}">
         <span class="m">${esc(teamName(g.away))} @ ${esc(teamName(g.home))}</span>
-        <span class="t">${esc(g.status && /final|q\d|half/i.test(g.status) ? g.status : time)}</span></button>`;
+        <span class="t">${g.done || (liveBox[g.id] && liveBox[g.id].done) ? "Terminado" : liveBox[g.id] && liveBox[g.id].state === "in" ? "En juego" : esc(time)}</span></button>`;
     }).join("");
 
     const selG = st.game ? today.find((g) => !st.manual && g.home === st.game.home && g.away === st.game.away) : null;
@@ -2114,7 +2114,7 @@ ${tabs.replace(/^        /gm, "    ")}
     showUpdated();
     const today = (D.today || []).filter((g) => D.teams[g.home] && D.teams[g.away]);
     D.today = today;
-    if (today.length) setGame(today[0], false);
+    if (today.length) setGame(today.find((g) => !g.done && !(liveBox[g.id] && liveBox[g.id].done)) || today[0], false);
     else {
       const ab = Object.keys(D.teams).sort();
       setGame({ away: ab[0], home: ab[1] }, true);

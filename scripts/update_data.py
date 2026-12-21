@@ -713,16 +713,19 @@ class EspnSource(CdnSource):
         for k in range(3):
             day = et_today() + timedelta(days=k)
             data = self._get(f"{ESPN}/scoreboard?dates={day:%Y%m%d}") or {}
-            games = []
+            games, pending = [], 0
             for e in data.get("events", []):
-                if (e.get("season") or {}).get("type") not in (2, "2") or self._done(e):
+                if (e.get("season") or {}).get("type") not in (2, "2"):
                     continue
+                done = self._done(e)
+                pending += 0 if done else 1
                 cs = {c.get("homeAway"): abbr(c["team"]["abbreviation"]) for c in e["competitions"][0]["competitors"]}
                 d = e.get("date", "")
                 games.append({"id": str(e.get("id")), "home": cs.get("home"), "away": cs.get("away"),
                               "utc": d[:16] + ":00Z" if len(d) >= 16 else d,
-                              "status": ((e.get("status") or {}).get("type") or {}).get("shortDetail", "")})
-            if games:
+                              "status": ((e.get("status") or {}).get("type") or {}).get("shortDetail", ""), "done": done})
+            # La jornada sigue mientras quede algún partido por terminar; los ya terminados se quedan en la lista
+            if pending:
                 return games
         return []
 
