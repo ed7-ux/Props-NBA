@@ -1144,6 +1144,14 @@ def record_odds(games, odds, team_of, now):
         if not g.get("id") or not g.get("utc") or g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M"):
             continue                                   # solo antes de que empiece
         e = G.setdefault(g["id"], {"utc": g["utc"], "home": g.get("home"), "away": g.get("away"), "p": {}})
+        # Líneas del partido (total, hándicap, ganador) para la gráfica de "Cuotas" en Análisis IA
+        L = g.get("lines") or {}
+        if L.get("total") is not None or L.get("spreadHome") is not None:
+            row = [t] + [L.get(k) for k in ("total", "over", "under", "spreadHome", "spreadHomeOdds", "spreadAwayOdds", "mlHome", "mlAway")]
+            seq = e.setdefault("l", [])
+            if not seq or seq[-1][1:] != row[1:]:
+                seq.append(row)
+                n += 1
         for pid, o in (odds or {}).items():
             if team_of.get(int(pid)) not in (g.get("home"), g.get("away")):
                 continue

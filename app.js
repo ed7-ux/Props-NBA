@@ -1160,6 +1160,10 @@ ${tabs.replace(/^        /gm, "    ")}
     const cuotas = (() => {
       if (!GL) return [];
       const out = [], OPEN = (D.linesOpen || {})[g && g.id] || null;
+      const HL = (D.oddsHist && D.oddsHist.games && g && D.oddsHist.games[g.id] && D.oddsHist.games[g.id].l) || [];
+      // serie de un campo de la historia (con la apertura y el valor actual en los extremos)
+      const ser = (i, open, now, f = (x) => x) => { const xs = HL.map((r) => r[i]).filter((x) => x != null).map(f);
+        if (open != null && (!xs.length || xs[0] !== f(open))) xs.unshift(f(open)); if (now != null && (!xs.length || xs[xs.length - 1] !== f(now))) xs.push(f(now)); return xs; };
       const KS2 = g ? kalshiOf(g.id, P.home, P.away) : null;
       const sM = W.sH - W.sA, sT = W.sH + W.sA;              // solo estadísticas
       const mv = (a, b, sign) => (a == null || b == null || +a === +b ? "" : ` · abrió ${sign ? (a <= 0 ? "−" : "+") : ""}${r1(sign ? Math.abs(a) : +a)} → ${sign ? (b <= 0 ? "−" : "+") : ""}${r1(sign ? Math.abs(b) : +b)}`);
@@ -1168,20 +1172,28 @@ ${tabs.replace(/^        /gm, "    ")}
         const po = 1 - Phi((T0 - W.T) / W.sdT), ov = po >= 0.5;
         const ps = 1 - Phi((T0 - sT) / P.sdT), pf = fair(+GL.over, +GL.under);
         const kz = KS2 ? KS2.pOverAt(T0) : null;
-        out.push({ k: `Total · ${r1(T0)}${OPEN ? mv(OPEN.total, T0) : ""}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, st: ov ? ps : 1 - ps, cs: pf != null ? (ov ? pf : 1 - pf) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? GL.over : GL.under });
+        const oi = ov ? 2 : 3;
+        out.push({ kind: `Total ${r1(T0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(T0)}`, team: null,
+          lser: ser(1, OPEN && OPEN.total, T0, Number), oser: ser(oi, null, ov ? +GL.over : +GL.under, Number), lfmt: (x) => r1(x),
+          k: `Total · ${r1(T0)}${OPEN ? mv(OPEN.total, T0) : ""}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, st: ov ? ps : 1 - ps, cs: pf != null ? (ov ? pf : 1 - pf) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? GL.over : GL.under });
       }
       if (S != null) {
         const pc = 1 - Phi((-S - W.M) / W.sdM), homeSide = pc >= 0.5;
         const ps = 1 - Phi((-S - sM) / P.sdM), pf = fair(+GL.spreadHomeOdds, +GL.spreadAwayOdds);
         const team = homeSide ? H : A, ln = homeSide ? S : -S;
-        out.push({ k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${OPEN && OPEN.spreadHome != null ? mv(homeSide ? OPEN.spreadHome : -OPEN.spreadHome, ln, true) : ""}`,
+        const sgn = homeSide ? 1 : -1, sOdd = homeSide ? 5 : 6;
+        out.push({ kind: "Hándicap", pick: `${esc(teamName(homeSide ? P.home : P.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: homeSide ? P.home : P.away,
+          lser: ser(4, OPEN && OPEN.spreadHome, S, (x) => sgn * Number(x)), oser: ser(sOdd, null, homeSide ? +GL.spreadHomeOdds : +GL.spreadAwayOdds, Number),
+          lfmt: (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${r1(Math.abs(x))}`,
+          k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${OPEN && OPEN.spreadHome != null ? mv(homeSide ? OPEN.spreadHome : -OPEN.spreadHome, ln, true) : ""}`,
           v: ln < 0 ? `${esc(team)} gana por más de ${r1(Math.abs(ln))}` : ln > 0 ? `${esc(team)} gana o pierde por menos de ${r1(Math.abs(ln))}` : `${esc(team)} gana`,
           p: homeSide ? pc : 1 - pc, st: homeSide ? ps : 1 - ps, cs: pf != null ? (homeSide ? pf : 1 - pf) : null,
           kz: (() => { const k = KS2 ? KS2.pHomeBy(-S) : null; return k == null ? null : homeSide ? k : 1 - k; })(), o: homeSide ? GL.spreadHomeOdds : GL.spreadAwayOdds });
       }
       if (GL.mlHome || GL.mlAway) {
         const pf = fair(+GL.mlHome, +GL.mlAway), ps = Phi(sM / P.sdM);
-        out.push({ k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), st: W.favHome ? ps : 1 - ps, cs: pf != null ? (W.favHome ? pf : 1 - pf) : null,
+        out.push({ kind: "Ganador", pick: esc(W.favHome ? H : A), team: W.favHome ? P.home : P.away, lser: [], oser: ser(W.favHome ? 7 : 8, null, W.favHome ? +GL.mlHome : +GL.mlAway, Number),
+          k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), st: W.favHome ? ps : 1 - ps, cs: pf != null ? (W.favHome ? pf : 1 - pf) : null,
           kz: KS2 && KS2.pHome != null ? (W.favHome ? KS2.pHome : 1 - KS2.pHome) : null, o: W.favHome ? GL.mlHome : GL.mlAway });
       }
       return out;
@@ -1325,11 +1337,35 @@ ${tabs.replace(/^        /gm, "    ")}
       ${claves.length ? `<div class="keys2"><small>Claves</small>${claves.slice(0, 5).map((c) => `<div class="${c.c}"><i>${c.i}</i><span>${c.t}</span>${c.v ? `<b>${c.v}</b>` : ""}</div>`).join("")}</div>` : ""}
     </section>`; })()}
 
-    ${cuotas.length ? `<section class="card ccard">
-      <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${agoTxt(D.liveUpdated || D.updated)}</small></div>
-      ${cuotas.map((c) => { const edge = c.cs != null ? c.p - c.cs : 0; return `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b>
-        <span class="pills">${chip("Stats", Math.round(c.st * 100) + "%")}${c.cs != null ? chip("DK", Math.round(c.cs * 100) + "%") : ""}${c.kz != null ? chip("Kalshi", Math.round(c.kz * 100) + "%") : ""}${c.o ? chip("Cuota", fmtDec(c.o)) : ""}${edge >= 0.03 ? `<span class="pill val">Valor +${Math.round(edge * 100)}</span>` : ""}</span></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`; }).join("")}
-      ${info(`<p><b>% grande</b> = probabilidad final: 85% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 15% estadísticas (ataque, defensa, ritmo, forma, H2H, lesiones y cansancio).</p><p><b>Stats</b> = solo números. <b>DK</b> y <b>Kalshi</b> = lo que marca cada mercado.</p><p><b>Valor</b> sale cuando nuestro % supera al de DraftKings por 3 puntos o más.</p>`, "¿Qué significa cada número?")}
+    ${cuotas.length ? `<section class="card ccard2">
+      <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${esc(new Date(D.liveUpdated || D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }))}</small></div>
+      <div class="cuh"><span>Stats</span><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
+      ${cuotas.map((c) => {
+        const edge = c.cs != null ? c.p - c.cs : 0, val = edge >= 0.03, pc = Math.round(c.p * 100);
+        const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
+        // movimiento: escalones de la línea (o de la cuota si no hay línea) y chips de antes → ahora
+        const sl = c.lser || [], so = c.oser || [];
+        const moved = (xs) => xs.length > 1 && xs[0] !== xs[xs.length - 1];
+        const base = moved(sl) ? sl : moved(so) ? so : null;
+        let mvh = "";
+        if (base) {
+          const up = base[base.length - 1] > base[0], col = up ? "#4ADE80" : "#FF6B81", Wd = 300, Hd = 40;
+          const lo = Math.min(...base), hi = Math.max(...base), n = base.length;
+          const P2 = base.map((v, k) => [8 + (k * (Wd - 16)) / Math.max(1, n - 1), 6 + ((hi - v) / (hi - lo || 1)) * (Hd - 12)]);
+          const d = `M${P2[0][0].toFixed(0)},${P2[0][1].toFixed(0)}` + P2.slice(1).map(([x, y]) => ` H${x.toFixed(0)} V${y.toFixed(0)}`).join("");
+          const chip = (lbl, xs, f) => (moved(xs) ? `<span class="pill">${lbl} <b>${f(xs[0])}</b> → <b class="${xs[xs.length - 1] > xs[0] ? "up" : "dn"}">${f(xs[xs.length - 1])}</b></span>` : "");
+          mvh = `<div class="cumv"><small>Movimiento desde que abrió</small>
+            <svg viewBox="0 0 ${Wd} ${Hd}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>${P2.map(([x, y]) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3.5" fill="${col}"/>`).join("")}</svg>
+            <div class="pills">${chip("Línea", sl, c.lfmt || ((x) => x))}${chip("Cuota", so, fmtDec)}</div></div>`;
+        }
+        return `<div class="cuit${val ? " val" : ""}">
+          ${val ? `<div class="cuban"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>CON VALOR</b><span>paga de más · <b>+${Math.round(edge * 100)} pts</b></span></div>` : ""}
+          <div class="cubody">
+            <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small></div></div>
+            <div class="custrip">${pct(c.st)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
+            ${mvh}
+          </div></div>`; }).join("")}
+      ${info(`<p><b>% grande</b> = Predicción IA: 85% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 15% estadísticas.</p><p><b>Stats</b> = solo números. <b>DK</b> y <b>Kalshi</b> = lo que marca cada mercado.</p><p><b>CON VALOR</b> sale cuando nuestra predicción supera a la de DraftKings por 3 puntos o más: el casino paga de más.</p><p>El movimiento compara la línea y la cuota de cuando abrió con las de ahora (se congela al empezar).</p>`, "¿Qué significa cada número?")}
     </section>` : ""}
 
     <details class="card dd" open>
