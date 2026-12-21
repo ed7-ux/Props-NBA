@@ -55,7 +55,8 @@ jobs:
               gh workflow run titulares.yml --ref main -R "$GITHUB_REPOSITORY" || true
               exit 0
             fi
-            sleep 240
+            # Con partido en juego o por empezar: cada minuto; si no, cada 4 minutos
+            if python scripts/update_data.py --fast; then sleep 50; else sleep 240; fi
           done
           # Al terminar la jornada: datos completos (box scores del día y la siguiente jornada)
           if [ "$ciclos" -gt 1 ]; then

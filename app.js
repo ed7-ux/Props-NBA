@@ -2248,11 +2248,23 @@ ${tabs.replace(/^        /gm, "    ")}
     });
     renderAll();
     liveStarters(); liveResults();
+    liveScoreboard().then((c) => { if (c && st.tab !== "player") { const y = window.scrollY; renderAll(); window.scrollTo(0, y); } });
+    // Cada minuto mientras haya partidos en juego o por empezar; si no, cada 3 minutos
+    let tick = 0;
+    const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+    const rerender = () => { if (typing()) return; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
+    const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
     setInterval(async () => {
+      tick++;
+      const fast = liveWindow();
+      if (!fast && tick % 3) return;
+      const sbChanged = await liveScoreboard();
       liveStarters(); liveResults();
-      if (await loadLive()) { showUpdated(); if (st.tab === "odds") renderOdds(); }
-      if (await loadResults() && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
-    }, 3 * 60 * 1000);
+      let ch = false;
+      if (await loadLive()) { showUpdated(); ch = st.tab === "odds" || st.tab === "game"; }
+      if (await loadResults()) ch = true;
+      if ((ch || sbChanged) && st.tab !== "player") rerender();
+    }, 60 * 1000);
   }
 
   // Revisión rápida de GitHub (cada ~4 min los días de partido): titulares, lesiones, líneas y cuotas
@@ -2297,7 +2309,8 @@ ${tabs.replace(/^        /gm, "    ")}
         if (cur && cur.done && !g.done) return;
         const ps = {};
         Object.entries(g.ps || {}).forEach(([pid, v]) => { ps[+pid] = [0, "", 0, ...v]; });
-        liveBox[gid] = { done: !!g.done, state: g.state, ps };
+        const pv = liveBox[gid];
+        liveBox[gid] = pv && pv.boxDone ? { ...pv, done: true } : { ...(pv || {}), done: !!g.done || !!(pv && pv.done), state: pv && pv.done ? pv.state : g.state, ps };
         if (g.half) { D.half = D.half || {}; D.half[gid] = g.half; }
         ch = true;
       });
@@ -2307,6 +2320,53 @@ ${tabs.replace(/^        /gm, "    ")}
 
   // Resultados en vivo / finales de los boletos guardados, directo de ESPN
   let resBusy = false;
+  // Marcador de toda la jornada directo de ESPN (una sola consulta): estado de cada partido al momento
+  async function liveScoreboard() {
+    const today = D.today || [];
+    if (!today.length) return false;
+    try {
+      const day = ymdET(today[0].utc);
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${day}`, { cache: "no-store" });
+      if (!r.ok) return false;
+      const j = await r.json();
+      let ch = false;
+      const sel = st.game && today.find((g) => g.home === st.game.home && g.away === st.game.away);
+      for (const e of j.events || []) {
+        const stt = ((e.status || {}).type) || {};
+        const prev = liveBox[e.id] || { ps: {} };
+        const done = !!stt.completed, state = stt.state;
+        if (prev.done !== done || prev.state !== state) ch = true;
+        liveBox[e.id] = { ...prev, done: done || prev.done, state };
+        // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
+        if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
+          const b = await fetchBox(e.id);
+          if (b) { liveBox[e.id] = { ...liveBox[e.id], ps: b.ps, boxDone: b.done }; ch = true; }
+        }
+      }
+      return ch;
+    } catch (e) { return false; }
+  }
+  async function fetchBox(id) {
+    try {
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${id}`, { cache: "no-store" });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const stt = ((((d.header || {}).competitions || [])[0] || {}).status || {}).type || {};
+      const ps = {};
+      ((d.boxscore || {}).players || []).forEach((side) => {
+        const b = (side.statistics || [])[0] || {}, lab = b.labels || [];
+        const ix = (k) => lab.indexOf(k);
+        (b.athletes || []).forEach((at) => {
+          const v = at.stats || [];
+          if (!v.length || at.didNotPlay) return;
+          const n = (k) => { const i = ix(k); return i < 0 ? 0 : parseFloat(String(v[i]).split("-")[0]) || 0; };
+          ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK")];
+        });
+      });
+      return { done: !!stt.completed, state: stt.state, ps };
+    } catch (e) { return null; }
+  }
+
   async function liveResults() {
     if (resBusy || !D) return;
     resBusy = true;

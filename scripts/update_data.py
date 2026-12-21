@@ -1360,7 +1360,13 @@ def lineups_only():
     keep = {k: v for k, v in (live.get("odds") or {}).items() if team_of.get(int(k)) in todays}
     out["odds"], out["oddsUpdated"], out["oddsBook"] = keep, live.get("oddsUpdated"), live.get("oddsBook")
     out["oddsChanged"] = live.get("oddsChanged") or live.get("oddsUpdated")
-    if up:
+    def _age(iso):
+        try:
+            return (now - datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return 1e9
+    # Las cuotas de jugadores son lo más lento: se piden cada ~3.5 min aunque la revisión sea cada minuto
+    if up and _age(live.get("oddsUpdated")) >= 210:
         try:
             odds, book = src.player_odds(up)
             if odds:
@@ -1374,8 +1380,13 @@ def lineups_only():
                     out["oddsChanged"] = out["updated"]
         except Exception as e:  # noqa: BLE001
             log(f"   cuotas de jugadores: error {e.__class__.__name__}")
-    with open(LIVE_FILE, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    # Sin cambios (y hace menos de 4 min de la última escritura): no se reescribe, para no subir el archivo cada minuto
+    same = {k: v for k, v in out.items() if k != "updated"} == {k: v for k, v in live.items() if k != "updated"}
+    if same and _age(live.get("updated")) < 240:
+        log("   titulares sin cambios")
+    else:
+        with open(LIVE_FILE, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     log(f"Listo: {len(out['odds'] or {})} jugadores con cuotas; titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
     # Marcador jugador por jugador de los partidos de hoy (en vivo y finales) para revisar los boletos
     try:
@@ -1392,6 +1403,8 @@ def lineups_only():
 def main():
     if "--active" in sys.argv:
         sys.exit(0 if games_active() else 3)
+    if "--fast" in sys.argv:                # ¿partido en juego o por empezar en <40 min? -> revisar cada minuto
+        sys.exit(0 if games_active(margin_before=40, margin_after=240) else 3)
     if "--active-day" in sys.argv:          # ¿quedan partidos hoy (aunque falten horas)?
         sys.exit(0 if games_active(margin_before=18 * 60) else 3)
     if "--lineups" in sys.argv:
