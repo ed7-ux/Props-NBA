@@ -818,7 +818,7 @@ ${tabs.replace(/^        /gm, "    ")}
     if (ms.length) Mc = ms.reduce((t, [v, w]) => t + v * w, 0) / ms.reduce((t, [, w]) => t + w, 0);
     return Tc != null || Mc != null ? { Tc, Mc } : null;
   }
-  const W_CASINO = 0.65;   // peso del casino (sin margen) frente a nuestras estadísticas
+  const W_CASINO = 0.85;   // peso del mercado (sin margen) frente a nuestras estadísticas: con líneas reales, más peso a las estadísticas empeoraba
 
   const pRange = (mu, sd, a, b) => Phi((b - mu) / sd) - Phi((a - mu) / sd);
 
@@ -1262,7 +1262,7 @@ ${tabs.replace(/^        /gm, "    ")}
           ${rows}
         </div>`;
       })()}
-      ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (65%) + nuestras estadísticas (35%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
+      ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (85%) + nuestras estadísticas (15%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
     </section>
 
     ${halfHTML()}
@@ -1286,7 +1286,7 @@ ${tabs.replace(/^        /gm, "    ")}
       <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${agoTxt(D.liveUpdated || D.updated)}</small></div>
       ${cuotas.map((c) => { const edge = c.cs != null ? c.p - c.cs : 0; return `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b>
         <span class="pills">${chip("Stats", Math.round(c.st * 100) + "%")}${c.cs != null ? chip("DK", Math.round(c.cs * 100) + "%") : ""}${c.kz != null ? chip("Kalshi", Math.round(c.kz * 100) + "%") : ""}${c.o ? chip("Cuota", fmtDec(c.o)) : ""}${edge >= 0.03 ? `<span class="pill val">Valor +${Math.round(edge * 100)}</span>` : ""}</span></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`; }).join("")}
-      ${info(`<p><b>% grande</b> = probabilidad final: 65% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 35% estadísticas (ataque, defensa, ritmo, forma, H2H, lesiones y cansancio).</p><p><b>Stats</b> = solo números. <b>DK</b> y <b>Kalshi</b> = lo que marca cada mercado.</p><p><b>Valor</b> sale cuando nuestro % supera al de DraftKings por 3 puntos o más.</p>`, "¿Qué significa cada número?")}
+      ${info(`<p><b>% grande</b> = probabilidad final: 85% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 15% estadísticas (ataque, defensa, ritmo, forma, H2H, lesiones y cansancio).</p><p><b>Stats</b> = solo números. <b>DK</b> y <b>Kalshi</b> = lo que marca cada mercado.</p><p><b>Valor</b> sale cuando nuestro % supera al de DraftKings por 3 puntos o más.</p>`, "¿Qué significa cada número?")}
     </section>` : ""}
 
     <details class="card dd" open>
