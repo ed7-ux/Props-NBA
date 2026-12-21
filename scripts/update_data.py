@@ -1420,6 +1420,12 @@ def lineups_only():
         if o:
             ko[g["id"]] = o
     out["kalshiOpen"] = ko
+    # Cuotas con valor: se guardan al empezar cada partido y se califican al terminar (data/valor.json)
+    try:
+        import valor
+        valor.run(base, out, games, now, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"   valor: error {e.__class__.__name__}")
     # Sin cambios (y hace menos de 4 min de la última escritura): no se reescribe, para no subir el archivo cada minuto
     same = {k: v for k, v in out.items() if k != "updated"} == {k: v for k, v in live.items() if k != "updated"}
     if same and _age(live.get("updated")) < 240:

@@ -990,3 +990,30 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .hvs > div > b.ok { color: var(--good); }
 .hvs .hvsh b { font-family: Inter, sans-serif; font-size: 11px; color: var(--muted); } .hvs .hvsh b:first-of-type { color: #60A5FA; }
 .hvs > div > span { color: var(--txt2); } .hvs small { font-size: 11px; color: var(--muted); }
+
+/* ===== v86 · Rendimiento de cuotas con valor ===== */
+.iah { display: flex; justify-content: space-between; align-items: center; }
+.iah .linkbtn { font-size: 12px; color: var(--muted); }
+.vperf { border-radius: 14px; background: var(--bg); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; margin: 4px 0 6px; }
+.vph { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .vph b { font-size: 13px; }
+.vpr { padding: 2px; border-radius: 8px; background: var(--card); display: flex; gap: 2px; }
+.vpr button { border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; }
+.vpr button[aria-pressed="true"] { background: #222C3B; color: var(--txt); }
+.vpe { margin: 0; font-size: 12px; color: var(--muted); }
+.vpm { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; }
+.vpt { font: 700 18px var(--display); fill: var(--txt); }
+.vps > div { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.vps > div:last-child { border-bottom: 0; }
+.vps span { font-size: 12px; color: var(--muted); } .vps b { font: 700 15px var(--display); } .vps b small { font: 500 11px Inter, sans-serif; color: var(--muted); }
+.vps b.up { color: var(--good); } .vps b.dn { color: var(--bad); }
+.vpc { width: 100%; height: 64px; display: block; }
+.vpx { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: -6px; }
+.vpl > small { font-size: 11px; font-weight: 600; color: var(--muted); }
+.vpi { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.vpi .pa { width: 32px; height: 32px; border-radius: 16px; background: #222C3B; display: grid; place-items: center; overflow: hidden; position: relative; font: 700 11px var(--display); color: var(--txt2); }
+.vpi .pa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vpi b { font-size: 13px; font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vpi small { font-size: 11px; color: var(--muted); }
+.vpi > span { padding: 4px 8px; border-radius: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.vpi > span.ok { background: var(--goodbg); color: var(--good); } .vpi > span.no { background: var(--badbg); color: var(--bad); }
+.vpall { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--txt2); font-size: 12px; padding: 10px 0 2px; }
+.iah .linkbtn { border: 0; padding: 4px 0; min-height: 0; background: none; }

@@ -2067,9 +2067,42 @@ ${tabs.replace(/^        /gm, "    ")}
       ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
 
+    // Rendimiento de las cuotas con valor (guardadas por GitHub al empezar cada partido)
+    const perf = (() => {
+      const all = Object.values((D.valor && D.valor.games) || {}).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
+      const cut = st.ia.vRange === "all" ? 0 : Date.now() - 7 * 864e5;
+      const xs = all.filter((g) => Date.parse(g.utc) >= cut).flatMap((g) => (g.picks || []).map((p) => ({ ...p, utc: g.utc, home: g.home, away: g.away })))
+        .filter((p) => p.r === "win" || p.r === "loss");
+      const open = st.ia.vOpen !== false;
+      const head = `<div class="vph"><b>Rendimiento · Cuotas con valor</b><div class="vpr">${[["7", "7 días"], ["all", "Todo"]].map(([k, l]) => `<button data-vr="${k}" aria-pressed="${(st.ia.vRange || "7") === k}">${l}</button>`).join("")}</div></div>`;
+      if (!open) return "";
+      if (!xs.length) return `<div class="vperf">${head}<p class="vpe">Se guardan solas al empezar cada partido y se califican al terminar. Aquí verás qué tan acertadas fueron en cuanto termine el primer partido medido.</p></div>`;
+      const n = xs.length, w = xs.filter((p) => p.r === "win").length, pct = Math.round(w / n * 100);
+      const units = xs.reduce((t, p) => t + (p.r === "win" ? p.odds - 1 : -1), 0);
+      const avgO = xs.reduce((t, p) => t + p.odds, 0) / n, need = Math.round(100 / avgO);
+      let c = 0; const cum = [0].concat(xs.map((p) => (c += p.r === "win" ? p.odds - 1 : -1)));
+      const lo = Math.min(...cum), hi = Math.max(...cum), Wd = 300, Hd = 64, y = (v) => 6 + ((hi - v) / (hi - lo || 1)) * (Hd - 12);
+      const pts = cum.map((v, i) => `${((i * Wd) / Math.max(1, cum.length - 1)).toFixed(1)},${y(v).toFixed(1)}`);
+      const R = 30, C = 2 * Math.PI * R, col = pct >= need ? "#4ADE80" : "#FF6B81";
+      const K = { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "pts+reb", PRA: "pts+reb+ast" };
+      const shortN = (n2) => { const ww = n2.split(" "); return ww.length > 1 ? ww.slice(1).join(" ") : n2; };
+      const list = xs.slice().reverse().slice(0, st.ia.vAll ? 100 : 3);
+      const d0 = new Date(xs[0].utc).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+      return `<div class="vperf">${head}
+        <div class="vpm"><svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pct}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#222C3B" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pct}%</text></svg>
+          <div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Ganancia</span><b class="${units >= 0 ? "up" : "dn"}">${units >= 0 ? "+" : "−"}${Math.abs(units).toFixed(1)} u</b></div><div><span>Cuota media</span><b>${avgO.toFixed(2)} <small>necesita ${need}%</small></b></div></div></div>
+        ${n > 1 ? `<svg viewBox="0 0 ${Wd} ${Hd}" class="vpc" preserveAspectRatio="none"><defs><linearGradient id="vpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".25"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+          <line x1="0" y1="${y(0).toFixed(1)}" x2="${Wd}" y2="${y(0).toFixed(1)}" stroke="#3A4250" stroke-dasharray="3 3"/><path d="M${pts.join(" L")} L${Wd},${Hd} L0,${Hd} Z" fill="url(#vpg)"/><path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2"/></svg>
+        <div class="vpx"><span>${esc(d0)}</span><span>Ganancia acumulada</span><span>hoy</span></div>` : ""}
+        <div class="vpl"><small>ÚLTIMAS</small>${list.map((p) => `<div class="vpi">${photo(p.pid, p.n, "pa")}<div><b>${esc(shortN(p.n))} · ${p.side === "u" ? "Menos" : "Más"} de ${r1(p.line)} ${K[p.k] || ""}</b><small>${esc(p.away)} @ ${esc(p.home)} · ${fmtDec(p.odds)}</small></div><span class="${p.r === "win" ? "ok" : "no"}">${p.r === "win" ? "✓" : "✕"} ${p.v != null ? r1(p.v) : ""}</span></div>`).join("")}
+          ${n > 3 ? `<button class="vpall" id="vpAll">${st.ia.vAll ? "Ver menos" : `Ver las ${n} ›`}</button>` : ""}</div>
+      </div>`;
+    })();
+
     box.innerHTML = `
     <section class="card">
-      <h2>Props IA</h2>
+      <div class="iah"><h2>Props IA</h2><button class="linkbtn" id="vpTog">${st.ia.vOpen !== false ? "▴ ocultar" : "▾ rendimiento"}</button></div>
+      ${perf}
       <div class="sub">Momio total</div>
       <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
       <div class="sub">Selecciones</div>
@@ -2091,6 +2124,9 @@ ${tabs.replace(/^        /gm, "    ")}
     ${info("<p>Cada selección tiene su % de acierto: sus últimos partidos, el rival, local o visitante, minutos, lesiones y la línea de DraftKings.</p><p>El boleto completo es la <b>multiplicación</b>: 3 selecciones de 80% dan 51%.</p><p>Más % = menos selecciones o líneas más bajas. Más momio = más selecciones o líneas más altas.</p>", "¿Cómo funciona Props IA?")}`;
 
     const re = () => { const y = window.scrollY; renderIA(); window.scrollTo(0, y); };
+    const vpt = $("#vpTog"); if (vpt) vpt.addEventListener("click", () => { st.ia.vOpen = st.ia.vOpen === false; re(); });
+    box.querySelectorAll("[data-vr]").forEach((b) => b.addEventListener("click", () => { st.ia.vRange = b.dataset.vr; re(); }));
+    const va = $("#vpAll"); if (va) va.addEventListener("click", () => { st.ia.vAll = !st.ia.vAll; re(); });
     box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; st.ia.made = false; re(); }));
     box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; st.ia.made = false; re(); }));
     box.querySelectorAll("[data-ty]").forEach((b) => b.addEventListener("click", () => {
@@ -2395,6 +2431,10 @@ ${tabs.replace(/^        /gm, "    ")}
         const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
         if (r3.ok) D.oddsHist = await r3.json();
       } catch (e) { /* sin historial todavía */ }
+      try {
+        const r4 = await fetch("data/valor.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+        if (r4.ok) D.valor = await r4.json();
+      } catch (e) { /* todavía sin cuotas con valor guardadas */ }
       return true;
     } catch (e) { return false; }
   }

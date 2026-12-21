@@ -37,7 +37,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           guardar() {
-            git add data/titulares.json data/historial.json data/resultados.json data/odds_hist.json 2>/dev/null
+            git add data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json 2>/dev/null
             git diff --staged --quiet && return 0
             git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
             git push -q || echo "push rechazado: se reintenta en el siguiente ciclo"
