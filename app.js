@@ -1212,8 +1212,12 @@ ${tabs.replace(/^        /gm, "    ")}
         if (ps && ps[3] > 0) made = val(ps, SK);
         else { const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home; const gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day)); if (gg) made = gg[3] > 0 ? val(gg, SK) : null; }
       }
-      return { pl, team: x.c.team, pts: ev, pr: x.pr, prG: x.prG, line, gDone, made, real: !!(bk && bk.main), odds: bk && bk.main ? bk.main[1] : null,
-        hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => val(g, SK) > line).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
+      // El mismo cálculo que la tarjeta de Props: lado, % y "esperamos" salen de model() (mezcla con DraftKings)
+      const oppT = pl.t === P.home ? P.away : P.home, mm = model(pl, SK, oppT, pl.t === P.home, line);
+      const ov = mm.pOver >= 0.5, pSide = ov ? mm.pOver : 1 - mm.pOver;
+      const sideOdds = bk && bk.main ? (ov ? bk.main[1] : bk.main[2]) : null;
+      return { pl, team: x.c.team, pts: mm.proj, pr: x.pr, prG: x.prG, line, gDone, made, real: !!(bk && bk.main), odds: sideOdds, ov, pSide,
+        hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => (ov ? val(g, SK) > line : val(g, SK) < line)).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
     });
 
     // ---------- Análisis al medio tiempo ----------
@@ -1372,18 +1376,18 @@ ${tabs.replace(/^        /gm, "    ")}
       <summary><div><h2>Líderes por equipo</h2><small>Top 4</small></div><i aria-hidden="true">▾</i></summary>
       <div class="lseg" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asist."]].map(([k, l]) => `<button data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
       <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
-      <div class="lhead"><span>Jugador · línea ${esc(String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings"))}</span><span>% líder</span></div>
+      <div class="lhead"><span>Jugador · su prop (igual que en Props)</span><span>% de ser el líder</span></div>
       <div class="lrows">${scorers.map((x, i) => { const pc = Math.round(x.pr * 100), cl = x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo";
         const POSN = { G: "Base", F: "Alero", C: "Pívot" };
         return `<button class="lrow${i === 0 ? " top" : ""}" data-goto="${x.pl.id}" data-st="${SK.k}">
         <span class="lrk">${i + 1}</span>${photo(x.pl.id, x.pl.n, "pa")}
-        <span class="lnm"><b>${esc(x.pl.n)} <em>${POSN[x.pl.pos] || ""}</em></b><small>Más de <b>${r1(x.line)}</b>${x.odds ? ` · ${fmtDec(x.odds)}` : x.real ? "" : " · estimada"} · esperamos <b>${r1(x.pts)}</b></small></span>
-        <span class="lpc ${cl}">${pc}%</span>
+        <span class="lnm"><b>${esc(x.pl.n)} <em>${POSN[x.pl.pos] || ""}</em></b><small>${x.ov ? "Más" : "Menos"} de <b>${r1(x.line)}</b>${x.odds ? ` · ${fmtDec(x.odds)}` : x.real ? "" : " · estimada"} · <b class="${x.pSide >= 0.6 ? "lpg" : x.pSide >= 0.52 ? "lpy" : ""}">${Math.round(x.pSide * 100)}%</b> · esperamos <b>${r1(x.pts)}</b></small></span>
+        <span class="lpc ${cl}">${pc}%<small>líder</small></span>
         <span class="lbar ${cl}"><i style="width:${Math.max(3, pc)}%"></i></span>
         <span class="lhits">${x.hits.map((h) => `<span class="${h.c}">${h.k} <b>${h.h}/${h.n}</b></span>`).join("")}</span>
         ${x.gDone ? `<span class="lres ${x.made == null ? "nd" : x.made > x.line ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${x.made > x.line ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made}</b> · línea ${r1(x.line)}`}</span>` : ""}
       </button>`; }).join("")}</div>
-      ${info(`% = probabilidad de ser el líder de su equipo en ${SK.label.toLowerCase()} (simulación de 4,000 partidos). ≈ es lo que esperamos que haga. Los cuadritos dicen cuántas veces pasó la línea en sus últimos 5, 10, 15 y 20. Toca un jugador para ver sus props.`)}
+      ${info(`% grande = probabilidad de ser el que más ${SK.label.toLowerCase()} haga de su equipo (simulación de 4,000 partidos). Debajo del nombre va su prop con el mismo cálculo que la pestaña Props: el lado más probable (Más o Menos), su % y lo que esperamos que haga. Los cuadritos dicen cuántas veces pasó la línea en sus últimos 5, 10, 15 y 20. Toca un jugador para ver sus props.`)}
     </details>
 
     ${lineupsHTML(P.away, P.home, g)}
