@@ -1018,3 +1018,64 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .vpall { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--txt2); font-size: 12px; padding: 10px 0 2px; }
 .iah .linkbtn { border: 0; padding: 4px 0; min-height: 0; background: none; }
 .iaseg { margin-bottom: 12px; } .iaseg + .vperf { margin-top: 0; }
+
+/* ===== v88 · Props nuevo diseño ===== */
+.pcard1, .pcard2 { display: flex; flex-direction: column; gap: 10px; }
+.pteams { margin-top: 0; }
+.pteams button { height: 46px; }
+.pteams .tlogo, .lteams .tlogo { width: 26px; height: 26px; flex: none; font-size: 8px; border-radius: 13px; background: #222C3B; }
+.pteams .tlogo img, .lteams .tlogo img { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+.psel { min-height: 58px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); color: var(--txt); display: flex; align-items: center; gap: 10px; padding: 8px 12px; text-align: left; width: 100%; }
+.psel[aria-expanded="true"] { border-color: var(--brand); }
+.psel > i { font-style: normal; color: var(--muted); }
+.psel .pa, .pli .pa { width: 38px; height: 38px; border-radius: 19px; background: #222C3B; display: grid; place-items: center; overflow: hidden; position: relative; flex: none; font: 700 12px var(--display); color: var(--txt2); }
+.psel .pa img, .pli .pa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pst b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pst small { font-size: 11px; color: var(--muted); } .pst .pok { color: var(--good); font-weight: 600; }
+.pbadge { padding: 4px 8px; border-radius: 7px; background: var(--goodbg); color: var(--good); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.pbadge.out { background: var(--badbg); color: var(--bad); }
+.plist { border-radius: 12px; background: var(--bg); border: 1px solid var(--line2); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.plh { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 4px 10px; }
+.pli { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 0; background: none; color: var(--txt); text-align: left; width: 100%; }
+.pli .pa { width: 34px; height: 34px; }
+.pli[aria-selected="true"] { background: #1C2333; } .pli.off { opacity: .5; }
+.pli .pck { font-style: normal; color: var(--brand); }
+.plist .plmore { border: 0; background: none; color: var(--txt2); font-size: 12px; padding: 8px; }
+.ptyh { display: flex; justify-content: space-between; align-items: center; } .ptyh b { font-size: 14px; }
+.pnsel { position: relative; height: 34px; padding: 0 28px 0 10px; border-radius: 9px; border: 1px solid var(--brand); background: var(--bg); display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.pnsel span { color: var(--muted); font-weight: 500; }
+.pnsel select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--txt); font: 600 13px Inter, sans-serif; padding: 0; }
+.pnsel i { position: absolute; right: 10px; font-style: normal; color: var(--brand); pointer-events: none; }
+.ptypes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ptypes button { border: 0; border-radius: 10px; padding: 8px 4px; background: var(--bg); color: var(--txt); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ptypes button span { font-size: 11px; color: var(--muted); } .ptypes button b { font: 700 16px var(--display); }
+.ptypes button[aria-pressed="true"] { background: var(--brand); color: var(--bg); } .ptypes button[aria-pressed="true"] span { color: var(--bg); }
+.pline { display: grid; grid-template-columns: 44px 1fr 44px; gap: 8px; align-items: center; }
+.pline > button { height: 46px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--txt); font-size: 20px; }
+.plv { height: 46px; border-radius: 10px; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.plv input { width: 100%; border: 0; background: none; text-align: center; color: var(--txt); font: 700 18px var(--display); padding: 0; height: 24px; }
+.plv small { font-size: 10px; color: var(--muted); }
+.pcard2 details.odds { margin: 0; }
+.pcard3 { background: linear-gradient(180deg, #17202F, var(--card)); }
+.pcps { display: block !important; font-size: 11px; color: var(--muted); text-align: right; }
+.p3box { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.p3box > div { border-radius: 10px; background: var(--bg); padding: 8px 10px; display: flex; flex-direction: column; }
+.p3box small { font-size: 10px; color: var(--muted); } .p3box b { font: 700 17px var(--display); }
+.p3box b.up { color: var(--good); } .p3box b.dn { color: var(--bad); }
+.pchh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; } .pchh span { color: var(--muted); }
+.pchart { display: flex; flex-direction: column; gap: 6px; }
+.pbars { position: relative; height: 116px; display: flex; align-items: flex-end; gap: 4px; }
+.pbar { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.pbar span { font-size: 10px; color: var(--txt2); }
+.pbar i { display: block; width: 100%; border-radius: 4px 4px 0 0; }
+.pbar i.ok { background: var(--good); } .pbar i.no { background: var(--bad); }
+.pbars u { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--brand); text-decoration: none; pointer-events: none; }
+.psrcs { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.psrc { display: grid; grid-template-columns: 78px 1fr 40px 32px; gap: 8px; align-items: center; font-size: 12px; }
+.psrc span { color: var(--txt2); } .psrc > div { height: 6px; border-radius: 3px; background: #222C3B; overflow: hidden; }
+.psrc i { display: block; height: 100%; border-radius: 3px; } .psrc b { text-align: right; } .psrc small { font-size: 10px; color: var(--muted); text-align: right; }
+.psrc.s1 i { background: var(--good); } .psrc.s2 i { background: var(--txt2); } .psrc.s3 i { background: #A78BFA; } .psrc.s3 { opacity: .6; }
+.pacts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pacts button { height: 46px; border-radius: 12px; border: 1px solid var(--line2); background: transparent; color: var(--txt); font: 600 13px Inter, sans-serif; }
+.pacts button.pri { border: 0; background: var(--brand); color: var(--bg); font-weight: 700; }

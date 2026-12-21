@@ -375,28 +375,47 @@ ${tabs.replace(/^        /gm, "    ")}
 
       <main class="main">
         ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
-        <section class="card" aria-labelledby="s2">
-          <div class="seg teams" role="group" aria-label="Equipo">
-            <button data-team="${st.game.away}" aria-pressed="${st.team === st.game.away}">${esc(teamName(st.game.away))}<small>visitante</small></button>
-            <button data-team="${st.game.home}" aria-pressed="${st.team === st.game.home}">${esc(teamName(st.game.home))}<small>local</small></button>
+        <section class="card pcard1">
+          <div class="lteams pteams" role="group" aria-label="Equipo">
+            ${[st.game.away, st.game.home].map((t) => `<button data-team="${t}" aria-pressed="${st.team === t}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}
           </div>
-          <div class="nrow"><span>Últimos</span>
-            <div class="seg" role="group" aria-label="Cuántos partidos usar">${N_OPTIONS.map((k) => `<button data-n2="${k}" aria-pressed="${k === st.n}">${k}</button>`).join("")}</div></div>
-          <div class="sub">Jugador</div>
-          <div class="players" id="players" role="group" aria-label="Jugador">${playerCards || `<div class="empty">Sin jugadores con partidos esta temporada.</div>`}</div>
-          <div class="sub">Apuesta <span>· promedio últ. ${st.n}</span></div>
-          <div class="stats" role="group" aria-label="Tipo de apuesta">
-            ${STATS.map((s) => `<button class="st" data-stat="${s.k}" aria-pressed="${s.k === st.stat}"><span>${s.label}</span><b>${statAvg(s)}</b></button>`).join("")}
+          ${(() => {
+            const BEST = ["PTS", "REB", "AST", "FG3M", "PR", "PRA"];
+            const oT = st.team === st.game.home ? st.game.away : st.game.home, hm = st.team === st.game.home;
+            const best = (x) => {
+              if (inactive(x)) return null;
+              let b = null;
+              BEST.forEach((k) => { const sd2 = STATS.find((y) => y.k === k), bk = bookOf(x.id, k); if (!bk || !bk.main) return;
+                const pr = model(x, sd2, oT, hm, bk.main[0]).pOver, pp = Math.max(pr, 1 - pr);
+                if (!b || pp > b.p) b = { k, p: pp }; });
+              return b;
+            };
+            const LBL = { PTS: "PTS", REB: "REB", AST: "AST", FG3M: "3PT", PR: "P+R", PRA: "PRA" };
+            const tag = (x) => { const inj = injOf(x.id), ii = inj && injInfo(inj);
+              if (ii && ii.lvl === "out") return `<span class="pbadge out">Fuera</span>`;
+              const b = best(x); return b ? `<span class="pbadge">${LBL[b.k]} ${Math.round(b.p * 100)}%</span>` : ""; };
+            const sub = (x) => { const inj = injOf(x.id), ii = inj && injInfo(inj);
+              return `${POS_LABEL[x.pos] || "Jugador"} · ${inactive(x) ? `sin jugar desde ${gDate(lastDate(x))}` : `${minsL10(x)} min`}${ii && ii.lvl !== "out" ? ` · <i class="inj ${ii.lvl}">${ii.txt}</i>` : starterOf(x) === "yes" ? ` · <span class="pok">✓ Titular</span>` : ""}`; };
+            const cur = p ? `<button class="psel" id="pSel" aria-expanded="${!!st.plOpen}">${photo(p.id, p.n, "pa")}<span class="pst"><b>${esc(p.n)}</b><small>${sub(p)}</small></span>${tag(p)}<i aria-hidden="true">${st.plOpen ? "▴" : "▾"}</i></button>` : `<div class="empty">Sin jugadores con partidos esta temporada.</div>`;
+            const list = st.plOpen ? `<div class="plist" role="listbox" aria-label="Jugador"><div class="plh"><span>Jugador · minutos</span><span>Mejor prop</span></div>
+              ${shown.map((x) => { const inj = injOf(x.id), ii = inj && injInfo(inj), off = inactive(x) || (ii && ii.lvl === "out");
+                return `<button class="pli${off ? " off" : ""}" data-pid="${x.id}" role="option" aria-selected="${x.id === st.pid}">${photo(x.id, x.n, "pa")}<span class="pst"><b>${esc(x.n)}</b><small>${sub(x)}</small></span>${tag(x)}${x.id === st.pid ? `<i class="pck" aria-hidden="true">✓</i>` : ""}</button>`; }).join("")}
+              ${ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver los ${ps.length} ›`}</button>` : ""}</div>` : "";
+            return cur + list;
+          })()}
+        </section>
+        <section class="card pcard2">
+          <div class="ptyh"><b>Tipo de apuesta</b><label class="pnsel"><span>Últimos</span><select id="nSel" aria-label="Cuántos partidos usar">${N_OPTIONS.map((k) => `<option value="${k}"${k === st.n ? " selected" : ""}>${k}</option>`).join("")}</select><i aria-hidden="true">▾</i></label></div>
+          <div class="ptypes" role="group" aria-label="Tipo de apuesta">
+            ${STATS.filter((s2) => s2.k !== "SB").map((s2) => `<button data-stat="${s2.k}" aria-pressed="${s2.k === st.stat}"><span>${s2.k === "AST" ? "Asist." : s2.k === "PR" ? "P+R" : s2.k === "PRA" ? "P+R+A" : s2.label}</span><b>${statAvg(s2)}</b></button>`).join("")}
           </div>
-          <div class="sub"><label for="line">Línea de tu casa</label></div>
-          <div class="stepper">
+          <div class="pline">
             <button id="lineDown" aria-label="Bajar la línea 1">−</button>
-            <input id="line" inputmode="decimal" value="${esc(st.line)}" aria-describedby="lineHint">
+            <label class="plv"><input id="line" inputmode="decimal" value="${esc(st.line)}" aria-describedby="lineHint"><small id="lineHint"></small></label>
             <button id="lineUp" aria-label="Subir la línea 1">+</button>
           </div>
-          <div class="hint" id="lineHint"></div>
-          <details class="odds" id="odds"${st.oddsOpen || st.oOver || st.oUnder ? " open" : ""}>
-            <summary>Cuotas <span>${st.oddsAuto && (st.oOver || st.oUnder) ? "· automáticas" : "· opcional"}</span></summary>
+          <details class="odds" id="odds"${st.oddsOpen ? " open" : ""}>
+            <summary>Cuotas de tu casa <span>· opcional</span></summary>
             <div class="fields">
               <div class="field"><label for="oOver">Momio MÁS</label><input id="oOver" inputmode="decimal" placeholder="ej. 1.87" value="${esc(st.oOver)}"></div>
               <div class="field"><label for="oUnder">Momio MENOS</label><input id="oUnder" inputmode="decimal" placeholder="ej. -115" value="${esc(st.oUnder)}"></div>
@@ -428,10 +447,11 @@ ${tabs.replace(/^        /gm, "    ")}
     if (st.tab === "odds") { renderOdds(); return; }
     if (st.tab === "ia") { renderIA(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
-    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; autoLine(); renderAll(); }));
-    view.querySelectorAll("[data-n2]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n2)));
+    view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.plOpen = false; autoLine(); renderAll(); }));
+    const pSel = $("#pSel"); if (pSel) pSel.addEventListener("click", () => { st.plOpen = !st.plOpen; keepScroll(renderAll); });
+    const nSel = $("#nSel"); if (nSel) nSel.addEventListener("change", () => setN(+nSel.value));
     const more = $("#plMore");
-    if (more) more.addEventListener("click", () => { st.showAll = !st.showAll; renderAll(); });
+    if (more) more.addEventListener("click", () => { st.showAll = !st.showAll; keepScroll(renderAll); });
     const bump = (d) => { const v = parseFloat(String(st.line).replace(",", ".")); st.line = (isFinite(v) ? Math.max(0.5, v + d) : 0.5).toFixed(1); st.lineAuto = false; $("#line").value = st.line; syncOdds(); renderResult(); };
     $("#lineDown").addEventListener("click", () => bump(-1));
     $("#lineUp").addEventListener("click", () => bump(1));
@@ -451,9 +471,9 @@ ${tabs.replace(/^        /gm, "    ")}
     const sd = statDef();
     const hint = $("#lineHint");
     const bk = bookOf(st.pid, st.stat);
-    hint.textContent = bk && st.oddsAuto
-      ? `${String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")} · ${agoTxt(D.oddsUpdated)}`
-      : st.lineAuto ? `Sugerida · cámbiala por la de tu casa` : "";
+    hint.textContent = bk && bk.main && st.oddsAuto && Math.abs(parseFloat(st.line) - bk.main[0]) < 0.01
+      ? `línea ${String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")} · ${fmtDec(bk.main[1])} / ${fmtDec(bk.main[2])}`
+      : st.lineAuto ? "sugerida · pon la de tu casa" : "tu línea";
     if (!p) { res.innerHTML = `<div class="card">Este equipo no tiene jugadores con partidos esta temporada.</div>`; return; }
     const line = parseFloat(String(st.line).replace(",", "."));
     if (!isFinite(line)) { res.innerHTML = `<div class="card">Escribe la línea (por ejemplo 24.5) para ver el análisis.</div>`; return; }
@@ -495,40 +515,60 @@ ${tabs.replace(/^        /gm, "    ")}
     });
     const minsN = Math.round(avg(p.g.slice(-st.n).map((g) => g[3])));
     const inj = injOf(p.id), ii = inj && injInfo(inj);
+    const gCur = gameOf(p.t);
+    const vsTxt = `${esc(p.t)} · ${POSN[p.pos] || "Jugador"} · vs ${esc(o)} (${home ? "local" : "visita"})`;
+    const bkName = String(D.oddsBook || "Casino").replace(/^Draft Kings$/i, "DraftKings");
+    const ps0 = Math.round((over ? m.pStat : 1 - m.pStat) * 100), pm0 = m.pMkt != null ? Math.round((over ? m.pMkt : 1 - m.pMkt) * 100) : book && book.p ? Math.round(book.p * 100) : null;
+    const kp0 = gCur && D.kalshi && D.kalshi[gCur.id] && D.kalshi[gCur.id].props && D.kalshi[gCur.id].props[String(p.id)];
+    const krow = kp0 && kp0[sd.k] && kp0[sd.k].find((x) => Math.abs(x[0] - line) < 0.01);
+    const kz0 = krow ? Math.round((over ? krow[1] : 1 - krow[1]) * 100) : null;
+    const defPct = Math.round((m.fDef - 1) * 100);
+    // Gráfica de barras: últimos N partidos contra la línea
+    const lastN = m.G.slice(-st.n), vmax = Math.max(line * 1.3, ...lastN.map((g) => val(g, sd)), 1);
+    const passN = lastN.filter((g) => (over ? val(g, sd) > line : val(g, sd) < line)).length;
+    const barsHTML = lastN.map((g) => { const v = val(g, sd), ok = over ? v > line : v < line;
+      return `<div class="pbar"><span>${r1(v)}</span><i class="${ok ? "ok" : "no"}" style="height:${Math.max(3, Math.round(v / vmax * 96))}px" title="${esc(gDate(g[0]))} vs ${esc(g[1])}"></i></div>`; }).join("");
+    const srcRow = (n, v, cls, w) => `<div class="psrc ${cls}"><span>${n}</span><div><i style="width:${v}%"></i></div><b>${v}%</b><small>${w}</small></div>`;
     const verdictHTML = `
-    <section class="pcard" aria-live="polite">
+    <section class="pcard pcard3" aria-live="polite">
       <div class="pch">
         ${photo(p.id, p.n, "pa")}
-        <div class="pcn"><b>${esc(p.n)}</b><small>${esc(p.t)} · ${POSN[p.pos] || "Jugador"} · ${minsN} min</small></div>
+        <div class="pcn"><b>${esc(p.n)}</b><small>${vsTxt}</small></div>
         ${ii ? `<span class="ptag ${ii.lvl}">${esc(ii.txt)}</span>` : starterOf(p) === "yes" ? `<span class="ptag ok">✓ Titular</span>` : starterOf(p) === "no" ? `<span class="ptag no">Banca</span>` : ""}
       </div>
       <div class="pcm">
-        <div>
-          <div class="pck">${esc(sd.label)}</div>
-          <div class="pcl">${over ? "Más" : "Menos"} de ${r1(line)}</div>
-        </div>
-        <div class="pcp ${lvC}"><b>${pctV}%</b></div>
+        <div><div class="pck">${esc(sd.label)}</div><div class="pcl">${over ? "Más" : "Menos"} de ${r1(line)}</div></div>
+        <div class="pcp ${lvC}"><b>${pctV}%</b><small class="pcps">probabilidad</small></div>
       </div>
       <div class="pcbar ${lvC}"><i style="width:${pctV}%"></i></div>
-      ${(() => { const bkName = String(D.oddsBook || "Casino").replace(/^Draft Kings$/i, "DraftKings");
-        const ps = Math.round((over ? m.pStat : 1 - m.pStat) * 100), pm = m.pMkt != null ? Math.round((over ? m.pMkt : 1 - m.pMkt) * 100) : book && book.p ? Math.round(book.p * 100) : null;
-        const gm = gameOf(p.t), kp = gm && D.kalshi && D.kalshi[gm.id] && D.kalshi[gm.id].props && D.kalshi[gm.id].props[String(p.id)];
-        const row = kp && kp[sd.k] && kp[sd.k].find((x) => Math.abs(x[0] - line) < 0.01);
-        const kz = row ? Math.round((over ? row[1] : 1 - row[1]) * 100) : null;
-        return `<div class="pills">${chip("Esperamos", r1(m.proj))}${sideOdds ? chip("Cuota", fmtDec(sideOdds)) : ""}</div>
+      <div class="p3box">
+        <div><small>Esperamos</small><b>${r1(m.proj)}</b></div>
+        <div><small>${sideOdds ? (st.oddsAuto && bk ? "Cuota DK" : "Tu cuota") : "Cuota"}</small><b>${sideOdds ? fmtDec(sideOdds) : "—"}</b></div>
+        <div><small>Rival permite</small><b class="${defPct > 0 ? (over ? "up" : "dn") : defPct < 0 ? (over ? "dn" : "up") : ""}">${defPct > 0 ? "+" : defPct < 0 ? "−" : ""}${Math.abs(defPct)}%</b></div>
+      </div>
+      ${lastN.length ? `<div class="pchart"><div class="pchh"><b>Últimos ${lastN.length} partidos</b><span>${passN} de ${lastN.length} ${over ? "pasó" : "quedó debajo de"} ${r1(line)}</span></div>
+        <div class="pbars">${barsHTML}<u style="bottom:${Math.round(line / vmax * 96)}px"></u></div></div>` : ""}
       <div class="hits">${hits.map((x) => `<div class="${x.c}"><small>Últ. ${x.k}</small><b>${x.h}/${x.n}</b></div>`).join("")}</div>
-      <div class="pills">${chip("Stats", ps + "%", ps >= 60 ? "g" : "")}${pm != null ? chip(esc(bkName), pm + "%") : ""}${kz != null ? chip("Kalshi", kz + "%") : ""}</div>
-      ${info(`<p><b>${pctV}%</b> = ${m.pMkt != null ? `65% la línea de ${esc(bkName)} (sin su margen) + 35% estadísticas. Probado con líneas reales: las estadísticas solas se sobreconfiaban.` : "sin cuota del casino, el % se acerca al 50% porque las estadísticas solas suelen exagerar."}</p>
-        <p><b>Últ. 5/10/15/20</b> = cuántas veces ${over ? "pasó" : "quedó debajo de"} ${r1(line)} en esos partidos.</p>
-        <p><b>Stats</b> = solo números (promedios, rival, minutos). ${pm != null ? `<b>${esc(bkName)}</b> = lo que marca su cuota.` : ""}${kz != null ? ` <b>Kalshi</b> = solo como dato (${row[2] ? row[2] + " contratos" : "casi sin movimiento"}), no se mezcla.` : ""}</p>`)}`; })()}
+      <div class="psrcs"><div class="pchh"><b>De dónde sale el ${pctV}%</b><span>peso</span></div>
+        ${srcRow("Estadísticas", ps0, "s1", m.pMkt != null ? "35%" : "")}
+        ${pm0 != null ? srcRow(esc(bkName), pm0, "s2", m.pMkt != null ? "65%" : "") : ""}
+        ${kz0 != null ? srcRow("Kalshi", kz0, "s3", "dato") : ""}
+        ${info(`<p>${m.pMkt != null ? `El ${pctV}% mezcla 65% la línea de ${esc(bkName)} (sin su margen) y 35% las estadísticas. Probado con líneas reales: las estadísticas solas se sobreconfiaban.` : "Sin cuota del casino para este jugador: el % se acerca al 50% porque las estadísticas solas suelen exagerar."}</p>${kz0 != null ? `<p>Kalshi solo como dato (${krow[2] ? krow[2] + " contratos" : "casi sin movimiento"}): no se mezcla.</p>` : ""}<p>Los cuadritos dicen cuántas veces ${over ? "pasó" : "quedó debajo de"} ${r1(line)} en sus últimos 5, 10, 15 y 20.</p>`)}
+      </div>
+      <div class="pacts"><button id="whyBtn" aria-expanded="${!!st.whyOpen}">¿Por qué? ${st.whyOpen ? "▴" : "▾"}</button><button id="toIA" class="pri">＋ A mi Props IA</button></div>
       ${(() => { if (!inj) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
         return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${inj.part ? ` (${esc(partEs(inj.part))})` : ""} en el reporte de lesiones.</div>`; })()}
       ${starterOf(p) === "no" && usualStarter(p) && !inj ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : ""}
       ${m.nGames < 8 ? `<div class="alert dtd">Pocos partidos (${m.nGames}): menos seguro.</div>` : ""}
     </section>`;
 
-    res.innerHTML = verdictHTML + injuriesHTML() + `<details class="card dd more"${st.whyOpen ? " open" : ""} id="whyDD"><summary><div><h2>¿Por qué?</h2><small>Minutos, rival y partidos</small></div><i aria-hidden="true">▾</i></summary><div class="row2">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div></details>` + gamesHTML(p, sd, m, o, line);
-    const wdd = $("#whyDD"); if (wdd) wdd.addEventListener("toggle", () => { st.whyOpen = wdd.open; });
+    res.innerHTML = verdictHTML + (st.whyOpen ? `<div class="row2" id="whyBox">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line) : "") + injuriesHTML();
+    const wb = $("#whyBtn"); if (wb) wb.addEventListener("click", () => { st.whyOpen = !st.whyOpen; keepScroll(renderResult); });
+    const ti = $("#toIA"); if (ti) ti.addEventListener("click", () => {
+      st.ia.mlegs = st.ia.mlegs || [];
+      if (!st.ia.mlegs.some((x) => x.pid === p.id && x.k === sd.k)) st.ia.mlegs.push({ pid: p.id, k: sd.k, line, side: over ? "o" : "u" });
+      st.ia.manual = true; st.ia.view = null; st.ia.val = false; st.ia.sec = "gen"; st.tab = "ia"; renderAll(); window.scrollTo(0, 0);
+    });
 
     res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n)));
     res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
@@ -1295,7 +1335,7 @@ ${tabs.replace(/^        /gm, "    ")}
     <details class="card dd" open>
       <summary><div><h2>Líderes por equipo</h2><small>Top 4</small></div><i aria-hidden="true">▾</i></summary>
       <div class="lseg" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asist."]].map(([k, l]) => `<button data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
-      <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}"><i style="background:${tcol(t)}"></i>${esc(teamName(t))}</button>`).join("")}</div>
+      <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
       <div class="lhead"><span>Jugador · línea ${esc(String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings"))}</span><span>% líder</span></div>
       <div class="lrows">${scorers.map((x, i) => { const pc = Math.round(x.pr * 100), cl = x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo";
         const POSN = { G: "Base", F: "Alero", C: "Pívot" };
@@ -1956,7 +1996,7 @@ ${tabs.replace(/^        /gm, "    ")}
     box.innerHTML = `<section class="card">
         <div class="ch"><h2>Movimiento de líneas</h2><small>${esc(book)}${started ? " · congelado" : ""}</small></div>
         <div class="osum"><div class="up"><b>▲ ${nUp}</b><small>Subieron</small></div><div class="down"><b>▼ ${nDn}</b><small>Bajaron</small></div><div class="flat"><b>= ${nEq}</b><small>Igual</small></div></div>
-        <div class="bmode" role="group" aria-label="Equipo">${[g.away, g.home].map((t) => `<button data-ot="${t}" aria-pressed="${t === oT}">${esc(teamName(t))}</button>`).join("")}</div>
+        <div class="lteams" role="group" aria-label="Equipo">${[g.away, g.home].map((t) => `<button data-ot="${t}" aria-pressed="${t === oT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
       </section>
       ${cards}
       ${info("La línea se revisa cada ~4 minutos desde que sale hasta que empieza el partido. Si sube, la casa espera más puntos; si baja, menos. Si la cuota de Más o Menos baja, está entrando más dinero a ese lado.", "¿Qué significa que suba o baje?")}`;
