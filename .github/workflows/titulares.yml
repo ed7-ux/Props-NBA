@@ -34,22 +34,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set +e                          # ningún error detiene la vigilancia (sobre todo el movimiento de líneas)
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           guardar() {
             for f in data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json; do [ ! -f "$f" ] || git add "$f"; done
             git diff --staged --quiet && return 0
             git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
-            git push -q || echo "push rechazado: se reintenta en el siguiente ciclo"
+            # Si otra actualización subió algo al mismo tiempo, se junta y se reintenta (no se pierde el registro)
+            for i in 1 2 3; do
+              git push -q && return 0
+              git pull -q --rebase -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
+            done
+            echo "push rechazado 3 veces: se reintenta en el siguiente ciclo"
           }
           inicio=$(date +%s)
           ciclos=0
           while true; do
+            # Si quedó algo sin subir del ciclo anterior, se intenta antes de traer lo nuevo
+            if [ -n "$(git log origin/main..HEAD --oneline 2>/dev/null)" ]; then git pull -q --rebase -X theirs origin main && git push -q; fi
             git fetch -q origin main && git reset -q --hard origin/main
-            python scripts/update_data.py --lineups || true
+            python scripts/update_data.py --lineups
             guardar
             ciclos=$((ciclos+1))
-            python scripts/update_data.py --active-day || break      # ya terminaron todos los partidos
+            python scripts/update_data.py --active-day; rc=$?
+            [ "$rc" -eq 3 ] && break                                 # ya terminaron todos los partidos (un error no corta)
             if [ $(( $(date +%s) - inicio )) -gt 19800 ]; then        # 5.5 h: relevo antes del límite
               echo "Relevo: se lanza otra revisión para seguir vigilando"
               gh workflow run titulares.yml --ref main -R "$GITHUB_REPOSITORY" || true

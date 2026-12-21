@@ -1135,8 +1135,11 @@ def record_odds(games, odds, team_of, now):
     try:
         with open(HIST_ODDS_FILE, encoding="utf-8") as f:
             H = json.load(f)
-    except (OSError, ValueError):
-        H = {}
+    except OSError:
+        H = {}                                         # todavía no existe: se crea
+    except ValueError:
+        log("   movimiento de líneas: archivo dañado, no se sobrescribe")
+        return
     G = H.get("games") or {}
     t = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     n = 0
@@ -1165,8 +1168,10 @@ def record_odds(games, odds, team_of, now):
                 n += 1
     cut = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
     G = {k: v for k, v in G.items() if v.get("utc", "")[:16] >= cut}
-    with open(HIST_ODDS_FILE, "w", encoding="utf-8") as f:
+    tmp = HIST_ODDS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"updated": t, "games": G}, f, separators=(",", ":"))
+    os.replace(tmp, HIST_ODDS_FILE)
     log(f"   movimiento de líneas: {n} cambios guardados")
 
 
@@ -1389,16 +1394,18 @@ def lineups_only():
         try:
             odds, book = src.player_odds(up)
             if odds:
-                try:
-                    record_odds(up, {str(k): v for k, v in odds.items()}, team_of, now)
-                except Exception as e:  # noqa: BLE001
-                    log(f"   movimiento de líneas: error {e.__class__.__name__}")
                 out["odds"] = {**keep, **{str(k): v for k, v in odds.items()}}
                 out["oddsUpdated"], out["oddsBook"] = out["updated"], book or out["oddsBook"]
                 if out["odds"] != (live.get("odds") or {}):      # alguna línea o cuota se movió
                     out["oddsChanged"] = out["updated"]
         except Exception as e:  # noqa: BLE001
             log(f"   cuotas de jugadores: error {e.__class__.__name__}")
+    # Movimiento de líneas: se registra en CADA vuelta (jugadores y partido), pase lo que pase con lo demás
+    if up:
+        try:
+            record_odds(up, out.get("odds") or {}, team_of, now)
+        except Exception as e:  # noqa: BLE001
+            log(f"   movimiento de líneas: error {e.__class__.__name__}: {e}")
     # Kalshi (segunda opinión del mercado): cada ~5 min, con pausas; se congela al empezar cada partido
     out["kalshi"] = {k: v for k, v in (live.get("kalshi") or {}).items() if any(g.get("id") == k for g in games)}
     out["kalshiUpdated"] = live.get("kalshiUpdated")
