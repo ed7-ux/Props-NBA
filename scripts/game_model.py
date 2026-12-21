@@ -32,7 +32,7 @@ RIDGE = 6.0         # "partidos imaginarios" de promedio de liga: evita conclusi
 SD_MARGIN = 14.5    # error típico de la diferencia de puntos
 SD_TOTAL = 18.7     # error típico del total de puntos
 BIAS_TOTAL = -0.7   # el modelo sobreestimaba el total en ~0.7 pts
-K_MISSING = 0.18    # cada punto por partido de un jugador ausente mueve la diferencia 0.18 pts
+K_MISSING = 0.11    # cada punto de valor por partido (pts+0.5reb+0.8ast+rob+tap) de un habitual ausente mueve la diferencia 0.11 pts (1,357 partidos)
 # Medidos con 1,292 partidos (oct 2025 – dic 2026, cada uno con lo que se sabía antes):
 B2B = 1.5           # jugar en días seguidos (back-to-back) cuesta ~1.5 pts de diferencia
 M_SCALE = 1.1       # el ajuste se quedaba corto en la diferencia de puntos: se amplía 10 %

@@ -82,7 +82,7 @@ def predict(base, g, injuries):
 
     def missing(team):
         ps = bt.get(team, [])
-        dates = set(_team_dates(ps))
+        dates = set(_team_dates(ps, 15))
         n = max(1, len(dates))
         pts = 0.0
         for p in ps:
@@ -93,9 +93,10 @@ def predict(base, g, injuries):
             if lvl == "ok":
                 continue
             rec = [x for x in p["g"] if x[0] in dates]
-            if sum(x[3] for x in rec) / n < 8:
+            if sum(x[3] for x in rec) / n < 12:
                 continue
-            pts += sum(x[4] for x in rec) / n * (1 if lvl == "out" else 0.5)
+            val = sum(x[4] + 0.5 * x[5] + 0.8 * x[6] + (x[8] if len(x) > 8 else 0) + (x[9] if len(x) > 9 else 0) for x in rec) / n
+            pts += val * (1 if lvl == "out" else 0.5)
         return pts
 
     # Diferencia del modelo ampliada (se quedaba corta) y cansancio por partido el día anterior
