@@ -1391,6 +1391,19 @@ def lineups_only():
                     out["oddsChanged"] = out["updated"]
         except Exception as e:  # noqa: BLE001
             log(f"   cuotas de jugadores: error {e.__class__.__name__}")
+    # Kalshi (segunda opinión del mercado): cada ~5 min, con pausas; se congela al empezar cada partido
+    out["kalshi"] = {k: v for k, v in (live.get("kalshi") or {}).items() if any(g.get("id") == k for g in games)}
+    out["kalshiUpdated"] = live.get("kalshiUpdated")
+    if up and _age(live.get("kalshiUpdated")) >= 290:
+        try:
+            import kalshi
+            kd = kalshi.fetch([{"id": g["id"], "home": g["home"], "away": g["away"]} for g in up], base.get("players", []), log=log)
+            for gid, v in kd.items():
+                if v:
+                    out["kalshi"][gid] = v
+            out["kalshiUpdated"] = out["updated"]
+        except Exception as e:  # noqa: BLE001  (incluye 429: se reintenta en la siguiente vuelta)
+            log(f"   Kalshi: sin datos esta vez ({e.__class__.__name__})")
     # Sin cambios (y hace menos de 4 min de la última escritura): no se reescribe, para no subir el archivo cada minuto
     same = {k: v for k, v in out.items() if k != "updated"} == {k: v for k, v in live.items() if k != "updated"}
     if same and _age(live.get("updated")) < 240:

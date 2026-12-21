@@ -853,3 +853,4 @@ details.dd:not([open]) { gap: 0; }
 .osum .up { background: var(--goodbg); } .osum .up b { color: var(--good); }
 .osum .down { background: var(--badbg); } .osum .down b { color: var(--bad); }
 .osum .flat { background: #222C3B; }
+.cmpr i.kz { background: #A78BFA; }
