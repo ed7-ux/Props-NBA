@@ -709,8 +709,9 @@ class EspnSource(CdnSource):
         return n
 
     def today_games(self):
-        """La próxima jornada que aún no termina (hoy o mañana)."""
-        for k in range(3):
+        """La próxima jornada que aún no termina. Empieza por la de ayer (hora del Este): los partidos
+        de la noche terminan después de medianoche y no deben desaparecer antes de acabar."""
+        for k in range(-1, 3):
             day = et_today() + timedelta(days=k)
             data = self._get(f"{ESPN}/scoreboard?dates={day:%Y%m%d}") or {}
             games, pending = [], 0
@@ -1292,6 +1293,16 @@ def games_active(margin_before=80, margin_after=240):
         mins = (t0 - now).total_seconds() / 60
         if -margin_after <= mins <= margin_before and not (res.get(g.get("id")) or {}).get("done"):
             return True
+    # Partidos recientes que todavía no tienen su resultado en el historial
+    try:
+        with open(os.path.join(ROOT, "data", "historial.json"), encoding="utf-8") as f:
+            hist = json.load(f).get("games") or {}
+        for h in hist.values():
+            t0 = datetime.strptime(h["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+            if not h.get("res") and timedelta(0) < now - t0 < timedelta(hours=8):
+                return True
+    except (OSError, ValueError, KeyError):
+        pass
     return False
 
 
