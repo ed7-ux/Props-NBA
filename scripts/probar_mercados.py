@@ -1,38 +1,42 @@
 """Prueba temporal: ¿qué datos de NBA dan Kalshi y Polymarket (APIs públicas)?"""
-import json
-import urllib.request
+import json, time, urllib.request
 
-def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "props-nba/1.0", "Accept": "application/json"})
+def get(url, accept=True):
+    h = {"User-Agent": "Mozilla/5.0 props-nba"}
+    if accept: h["Accept"] = "application/json"
+    req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode())
 
-print("=== KALSHI ===")
-try:
-    s = get("https://api.elections.kalshi.com/trade-api/v2/series?category=Sports")
-    nba = [x for x in s.get("series", []) if "NBA" in (x.get("ticker", "") + x.get("title", "")).upper()]
-    print("series NBA:", len(nba))
-    for x in nba[:40]:
-        print("  ", x.get("ticker"), "|", x.get("title"))
-    for x in nba[:40]:
-        t = x.get("ticker")
-        try:
-            m = get(f"https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker={t}&status=open&limit=200")
-            ms = m.get("markets", [])
-            if ms:
-                ex = ms[0]
-                print(f"   {t}: {len(ms)} mercados abiertos · ej: {ex.get('title')} | yes_bid {ex.get('yes_bid')} yes_ask {ex.get('yes_ask')} last {ex.get('last_price')} vol {ex.get('volume')}")
-        except Exception as e:
-            print("   error", t, e)
-except Exception as e:
-    print("error kalshi", e)
+K = "https://api.elections.kalshi.com/trade-api/v2"
+s = get(f"{K}/series?category=Sports")
+tick = [x["ticker"] for x in s.get("series", []) if x.get("ticker", "").startswith("KXNBA")]
+want = [t for t in tick if any(w in t for w in ("GAME", "SPREAD", "TOTAL", "PTS", "REB", "AST", "3PT", "PR", "PRA"))
+        and not any(b in t for b in ("SERIES", "DRAFT", "SUMMER", "STREAK", "LEADER", "SEASON", "MVP", "HIGHEST", "H2H", "CUP"))]
+print("series elegidas:", want)
+for t in want:
+    time.sleep(1.2)
+    try:
+        m = get(f"{K}/markets?series_ticker={t}&status=open&limit=1000").get("markets", [])
+    except Exception as e:
+        print(t, "error", e); continue
+    print(f"\n## {t}: {len(m)} mercados abiertos")
+    if m:
+        ex = m[0]
+        print("   campos:", sorted(k for k in ex.keys())[:60])
+        for x in m[:4]:
+            print("   ", x.get("event_ticker"), "|", x.get("title") or x.get("subtitle"), "|", x.get("yes_sub_title"),
+                  "| bid", x.get("yes_bid_dollars", x.get("yes_bid")), "ask", x.get("yes_ask_dollars", x.get("yes_ask")),
+                  "| vol", x.get("volume_fp", x.get("volume")), "| cierra", x.get("close_time"))
 
-print("=== POLYMARKET ===")
-try:
-    ev = get("https://gamma-api.polymarket.com/events?tag_slug=nba&closed=false&limit=100")
-    print("eventos NBA abiertos:", len(ev))
-    for e in ev[:25]:
-        ms = e.get("markets", [])
-        print("  ", e.get("title"), "| mercados:", len(ms), "| ej:", (ms[0].get("question"), ms[0].get("outcomePrices"), ms[0].get("volume")) if ms else "")
-except Exception as e:
-    print("error polymarket", e)
+print("\n=== POLYMARKET ===")
+for url in ("https://gamma-api.polymarket.com/events?tag_slug=nba&closed=false&limit=100",
+            "https://gamma-api.polymarket.com/events?closed=false&limit=50&tag_slug=basketball"):
+    try:
+        ev = get(url, accept=False)
+        print(url, "->", len(ev), "eventos")
+        for e in ev[:15]:
+            ms = e.get("markets", [])
+            print("  ", e.get("title"), "| mercados:", len(ms), "|", [(x.get("question"), x.get("outcomePrices")) for x in ms[:2]])
+    except Exception as e:
+        print("error", url, e)
