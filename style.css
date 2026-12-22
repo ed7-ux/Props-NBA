@@ -1202,3 +1202,9 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .pgt em { font: 700 16px var(--display); font-style: normal; color: var(--muted); } .pgt em.w { color: var(--txt); }
 .pgs { min-width: 62px; text-align: center; display: flex; flex-direction: column; } .pgs b { font: 700 22px var(--display); } .pgs b.up { color: var(--good); } .pgs b.dn { color: var(--bad); } .pgs small { font-size: 10px; color: var(--muted); }
 .pgm > i { color: var(--muted); font-style: normal; font-size: 18px; }
+.osvg2 { width: 100%; height: auto; display: block; border-radius: 10px; background: var(--bg2, #0F151F); padding: 6px 2px 0; margin: 4px 0; }
+.osvg2 text { font: 500 9px Inter, sans-serif; fill: var(--muted); }
+.osides button.pill { border: 1px solid transparent; cursor: pointer; font-family: inherit; font-size: 12px; color: var(--muted); }
+.osides button.pill.on { border-color: #38BDF8; }
+.olsteps { font-size: 12px; color: var(--txt2); padding: 7px 10px; border-radius: 9px; background: var(--bg2, #0F151F); margin-top: 6px; }
+.olsteps i { color: var(--muted); font-style: normal; } .olsteps b { color: var(--txt, #E8EDF5); }

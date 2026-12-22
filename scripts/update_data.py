@@ -1131,7 +1131,7 @@ HIST_ODDS_FILE = os.path.join(ROOT, "data", "odds_hist.json")
 
 
 def record_odds(games, odds, team_of, now):
-    """Guarda cada cambio de la línea de puntos (y cuotas de Más/Menos) antes del inicio de cada partido."""
+    """Guarda la línea de puntos y las cuotas de Más/Menos antes del inicio de cada partido: cada cambio y un punto cada ~10 min."""
     try:
         with open(HIST_ODDS_FILE, encoding="utf-8") as f:
             H = json.load(f)
@@ -1163,7 +1163,12 @@ def record_odds(games, odds, team_of, now):
                 continue
             row = [t, m[0], m[1], m[2] if len(m) > 2 else None]
             seq = e["p"].setdefault(str(pid), [])
-            if not seq or seq[-1][1:] != row[1:]:
+            # cada cambio al momento, y aunque no cambie, un punto cada ~10 min para la gráfica detallada
+            try:
+                old = (now - datetime.strptime(seq[-1][0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() >= 570 if seq else True
+            except (TypeError, ValueError):
+                old = True
+            if not seq or seq[-1][1:] != row[1:] or old:
                 seq.append(row)
                 n += 1
     cut = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
