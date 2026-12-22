@@ -178,7 +178,7 @@ def result_from_box(src, gid, h):
     return out
 
 
-def update(base, injuries=None, lines=None, src=None, log=print, now=None):
+def update(base, injuries=None, lines=None, src=None, log=print, now=None, live=None):
     now = now or datetime.now(timezone.utc)
     try:
         with open(HIST_FILE, encoding="utf-8") as f:
@@ -189,6 +189,22 @@ def update(base, injuries=None, lines=None, src=None, log=print, now=None):
     injuries = injuries if injuries is not None else base.get("injuries")
     lines = lines or {}
     saved = done = 0
+    # El pronóstico que se guarda es EL MISMO que muestra la app (núcleo core.js con Node).
+    # Si no hay Node, se usa el cálculo de respaldo de aquí (solo estadísticas).
+    shown = None
+    if any((_utc(g.get("utc")) or now) > now for g in base.get("today", [])):
+        try:
+            import corebridge
+            live_in = live
+            if live_in is None:
+                try:
+                    with open(os.path.join(os.path.dirname(HIST_FILE), "titulares.json"), encoding="utf-8") as f:
+                        live_in = json.load(f)
+                except (OSError, ValueError):
+                    live_in = {}
+            shown = corebridge.call("predict", live_in, "", now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"   historial: núcleo no disponible ({e.__class__.__name__})")
     # 1) Antes del partido: guarda (y va actualizando) el pronóstico
     for g in base.get("today", []):
         t0 = _utc(g.get("utc"))
@@ -198,9 +214,13 @@ def update(base, injuries=None, lines=None, src=None, log=print, now=None):
         if not pr:
             continue
         ln = lines.get(g["id"]) or g.get("lines") or {}
+        if shown and shown.get(g["id"]):
+            top = pr.get("top")
+            pr = dict(shown[g["id"]])
+            pr["top"] = top
         try:
             qm = base.get("qm")
-            if qm:
+            if qm and "v" not in pr:
                 tg = base.get("tg") or {}
                 q = cuartos.predict(pr["ph"], pr["pa"], pr["sdM"], pr["sdT"], ln, qm,
                                     cuartos.team_share(tg.get(g["home"]), qm["tot"]),

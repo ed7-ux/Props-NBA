@@ -242,7 +242,14 @@ def run(base, live, games, now, log=print):
         start = datetime.fromisoformat(g["utc"].replace("Z", "+00:00"))
         # justo al empezar (hasta 90 min después), con la línea y la cuota finales congeladas
         if start <= now <= start + timedelta(minutes=90):
-            pk = picks_for(g, base, live)
+            pk = None
+            try:                                   # las mismas cuotas con valor que muestra la app (core.js con Node)
+                import corebridge
+                pk = corebridge.call("value", live, gid, now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
+            except Exception as e:  # noqa: BLE001
+                log(f"   valor: núcleo no disponible ({e.__class__.__name__})")
+            if pk is None:
+                pk = picks_for(g, base, live)      # respaldo sin Node
             G[gid] = {"date": (start - timedelta(hours=5)).strftime("%Y%m%d"), "utc": g["utc"],
                       "home": g["home"], "away": g["away"], "picks": pk}
             changed = True

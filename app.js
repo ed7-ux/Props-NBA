@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v117";
+const APP_VER = "propsnba-v118";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -715,7 +715,7 @@ ${tabs.replace(/^        /gm, "    ")}
   }
   // Cuotas de un partido pasado: la Predicción IA guardada contra las líneas finales de DraftKings y Kalshi
   function pastCuotasHTML(h, a) {
-    const L = (a && a.lines) || h.lines || {}, p = h.pred, r = h.res;
+    const L = (a && a.lines) || h.lines || {}, p = shownPred(h), r = h.res;
     if (!p || (L.total == null && L.spreadHome == null && !L.mlHome)) return "";
     const T = p.ph + p.pa, M = p.ph - p.pa, RT = r.hs + r.as, RM = r.hs - r.as;
     const K = a && a.k, nm = (t) => teamName(t);
@@ -767,7 +767,7 @@ ${tabs.replace(/^        /gm, "    ")}
       if (arc === undefined) { loadDay(h.date).then(() => { if (st.tab === "game" && st.gMode === "cal") renderPast(); }); }
       const a = arc && arc[st.pGid];
       const H2 = teamName(h.home), A2 = teamName(h.away);
-      const half = a && a.half ? halfCardHTML({ g: { id: st.pGid, home: h.home, away: h.away, done: true }, P: { home: h.home, away: h.away, poss: 98 }, QP: { T: h.pred.ph + h.pred.pa, M: h.pred.ph - h.pred.pa }, QM: null, GL: a.lines || h.lines, H: H2, A: A2, hf: a.half, K0: a.k, past: true }) : "";
+      const half = a && a.half ? halfCardHTML({ g: { id: st.pGid, home: h.home, away: h.away, done: true }, P: { home: h.home, away: h.away, poss: 98 }, QP: { T: shownPred(h).ph + shownPred(h).pa, M: shownPred(h).ph - shownPred(h).pa }, QM: null, GL: a.lines || h.lines, H: H2, A: A2, hf: a.half, K0: a.k, past: true }) : "";
       box.innerHTML = `<button class="pback" id="pBack">‹ Volver a ${esc(fmtDay(h.date))}</button>
         ${finalCardHTML(h)}
         ${pastCuotasHTML(h, a)}
@@ -1385,8 +1385,20 @@ ${tabs.replace(/^        /gm, "    ")}
   }
   // ---------- Verificación del pronóstico ----------
   // Compara lo que dijo la app ANTES del partido (guardado en data/historial.json) con lo que pasó.
+  // Pronóstico que vio el usuario. Desde el 22 dic GitHub guarda exactamente ese (lleva versión "v").
+  // Los guardados antes eran solo estadísticas: se rearma la Predicción IA con las líneas guardadas (85% mercado).
+  function shownPred(h) {
+    const p = h.pred || {};
+    if (p.v) return p;
+    const L = h.lines || {};
+    if (L.total == null || L.spreadHome == null) return p;
+    const sm = p.ph - p.pa, sT = p.ph + p.pa;
+    const M = W_CASINO * -L.spreadHome + (1 - W_CASINO) * sm, T = W_CASINO * +L.total + (1 - W_CASINO) * sT;
+    const sdM = p.sdM * 0.9, sdT = p.sdT * 0.9;
+    return { ...p, ph: (T + M) / 2, pa: (T - M) / 2, sdM, sdT, pHome: Phi(M / sdM) };
+  }
   function histChecks(h) {
-    const p = h.pred, r = h.res, L = h.lines || {};
+    const p = shownPred(h), r = h.res, L = h.lines || {};
     if (!p || !r) return null;
     const nm = (t) => teamName(t);
     const out = [];
@@ -1438,9 +1450,9 @@ ${tabs.replace(/^        /gm, "    ")}
     return `<section class="card fin">
       <div class="finhead"><span class="fintag">TERMINÓ</span><span>${new Date(h.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
       <div class="finteams">
-        <div class="ft ${homeWon ? "lost" : ""}">${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><span>${h.res.as}</span><small>esperado ${Math.round(h.pred.pa)}</small></div>
+        <div class="ft ${homeWon ? "lost" : ""}">${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><span>${h.res.as}</span><small>esperado ${Math.round(shownPred(h).pa)}</small></div>
         <div class="fdash">–</div>
-        <div class="ft ${homeWon ? "" : "lost"}">${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><span>${h.res.hs}</span><small>esperado ${Math.round(h.pred.ph)}</small></div>
+        <div class="ft ${homeWon ? "" : "lost"}">${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><span>${h.res.hs}</span><small>esperado ${Math.round(shownPred(h).ph)}</small></div>
       </div>
       <div class="finverd ${good ? "ok" : "no"}"><i>${good ? "✓" : "✕"}</i><div><b>${verdict}</b><small>${sub}</small></div></div>
       ${cs.map((c) => `<div class="fchk"><div><b>${c.t}</b><span><em>La app dijo:</em> ${esc(c.said)}</span><span><em>Pasó:</em> ${esc(c.real)}</span></div>
@@ -1474,8 +1486,8 @@ ${tabs.replace(/^        /gm, "    ")}
       const acc = { ia: [0, 0, 0], dk: [0, 0, 0] };
       xs.forEach((h) => {
         const rm = h.res.hs - h.res.as, rt = h.res.hs + h.res.as;
-        const dm = -h.lines.spreadHome, dt = +h.lines.total, sm = h.pred.ph - h.pred.pa, sT = h.pred.ph + h.pred.pa;
-        const im = W_CASINO * dm + (1 - W_CASINO) * sm, it = W_CASINO * dt + (1 - W_CASINO) * sT;
+        const dm = -h.lines.spreadHome, dt = +h.lines.total, sp = shownPred(h);
+        const im = sp.ph - sp.pa, it = sp.ph + sp.pa;           // la Predicción IA que se mostró
         acc.ia[0] += (im > 0) === (rm > 0); acc.ia[1] += Math.abs(im - rm); acc.ia[2] += Math.abs(it - rt);
         acc.dk[0] += (dm > 0) === (rm > 0); acc.dk[1] += Math.abs(dm - rm); acc.dk[2] += Math.abs(dt - rt);
       });

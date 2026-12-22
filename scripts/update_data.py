@@ -1577,7 +1577,7 @@ def lineups_only():
         log(f"   resultados: error {e.__class__.__name__}")
     try:
         import historial
-        historial.update(base, injuries=out.get("injuries"), lines=out.get("lines"), src=src, log=log)
+        historial.update(base, injuries=out.get("injuries"), lines=out.get("lines"), src=src, log=log, live=out)
     except Exception as e:  # noqa: BLE001
         log(f"   historial: error {e.__class__.__name__}: {e}")
     try:
