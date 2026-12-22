@@ -1189,3 +1189,16 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .vstk2 > div { border-radius: 8px; background: var(--bg2, #0F151F); padding: 5px 8px; display: flex; justify-content: space-between; align-items: baseline; }
 .vstk2 small { font-size: 11px; color: var(--muted); } .vstk2 b { font: 700 14px var(--display); }
 .vstk2 .up { background: var(--goodbg); } .vstk2 .up b { color: var(--good); } .vstk2 .dn { background: var(--badbg); } .vstk2 .dn b { color: var(--bad); }
+/* Análisis IA · calendario */
+.gmode { margin-bottom: 10px; background: var(--card); }
+.pback { align-self: flex-start; border: 1px solid var(--line2); background: var(--card); color: var(--txt); border-radius: 10px; padding: 9px 14px; font-weight: 600; font-size: 14px; min-height: 40px; }
+.pdh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; }
+.pdh > b { font-family: var(--display); font-size: 17px; } .pdh span { font-size: 12px; color: var(--muted); } .pdh span b.up { color: var(--good); } .pdh span b.dn { color: var(--bad); }
+.plist2 { display: flex; flex-direction: column; gap: 8px; }
+.pgm { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--txt); text-align: left; cursor: pointer; }
+.pgt { flex-grow: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-right: 10px; border-right: 1px solid var(--line); }
+.pgt > div { display: flex; align-items: center; gap: 8px; } .pgt b { flex-grow: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgt .tlogo { width: 26px; height: 26px; font-size: 8px; flex: none; background: #222C3B; } .pgt .tlogo img { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+.pgt em { font: 700 16px var(--display); font-style: normal; color: var(--muted); } .pgt em.w { color: var(--txt); }
+.pgs { min-width: 62px; text-align: center; display: flex; flex-direction: column; } .pgs b { font: 700 22px var(--display); } .pgs b.up { color: var(--good); } .pgs b.dn { color: var(--bad); } .pgs small { font-size: 10px; color: var(--muted); }
+.pgm > i { color: var(--muted); font-style: normal; font-size: 18px; }

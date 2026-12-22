@@ -1372,6 +1372,60 @@ def games_active(margin_before=80, margin_after=240):
     return False
 
 
+DAYS_DIR = os.path.join(ROOT, "data", "dias")
+
+
+def archive_day(games, live):
+    """Copia del día (data/dias/AAAAMMDD.json) para revisar después el análisis de cada partido en el calendario:
+    líneas finales y de apertura, Kalshi antes del partido, movimiento de líneas y medio tiempo."""
+    if not games:
+        return
+    try:
+        with open(RES_FILE, encoding="utf-8") as f:
+            res = json.load(f).get("games") or {}
+    except (OSError, ValueError):
+        res = {}
+    try:
+        with open(HIST_ODDS_FILE, encoding="utf-8") as f:
+            oh = json.load(f).get("games") or {}
+    except (OSError, ValueError):
+        oh = {}
+    by_day = {}
+    for g in games:
+        if not g.get("id") or not g.get("utc"):
+            continue
+        day = (datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M") - timedelta(hours=5)).strftime("%Y%m%d")
+        gid = g["id"]
+        k = {kk: vv for kk, vv in ((live.get("kalshi") or {}).get(gid) or {}).items() if kk in ("win", "spread", "total")}
+        by_day.setdefault(day, {})[gid] = {
+            "home": g["home"], "away": g["away"], "utc": g["utc"], "lines": (live.get("lines") or {}).get(gid) or g.get("lines"),
+            "lo": (live.get("linesOpen") or {}).get(gid), "k": k or None, "ko": (live.get("kalshiOpen") or {}).get(gid),
+            "l": (oh.get(gid) or {}).get("l"), "half": (res.get(gid) or {}).get("half")}
+    os.makedirs(DAYS_DIR, exist_ok=True)
+    for day, gs in by_day.items():
+        path = os.path.join(DAYS_DIR, f"{day}.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                old = json.load(f).get("games") or {}
+        except (OSError, ValueError):
+            old = {}
+        for gid, v in gs.items():
+            o = old.get(gid) or {}
+            # no se borra lo ya guardado si hoy falta (ej. el medio tiempo ya congelado)
+            old[gid] = {kk: (vv if vv is not None else o.get(kk)) for kk, vv in v.items()}
+        new = {"day": day, "games": old}
+        try:
+            with open(path, encoding="utf-8") as f:
+                if json.load(f) == new:
+                    continue
+        except (OSError, ValueError):
+            pass
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(new, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, path)
+
+
 def lineups_only():
     """Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas.
     Escribe data/titulares.json; la app lo mezcla con nba.json."""
@@ -1512,6 +1566,10 @@ def lineups_only():
         historial.update(base, injuries=out.get("injuries"), lines=out.get("lines"), src=src, log=log)
     except Exception as e:  # noqa: BLE001
         log(f"   historial: error {e.__class__.__name__}: {e}")
+    try:
+        archive_day(games, out)
+    except Exception as e:  # noqa: BLE001
+        log(f"   archivo del día: error {e.__class__.__name__}: {e}")
 
 
 def main():

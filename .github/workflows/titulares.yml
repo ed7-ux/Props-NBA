@@ -38,7 +38,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           guardar() {
-            for f in data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json; do [ ! -f "$f" ] || git add "$f"; done
+            for f in data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json; do [ ! -f "$f" ] || git add "$f"; done; [ ! -d data/dias ] || git add data/dias
             git diff --staged --quiet && return 0
             git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
             # Si otra actualización subió algo al mismo tiempo, se junta y se reintenta (no se pierde el registro)

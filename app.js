@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v106";
+const APP_VER = "propsnba-v107";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -366,8 +366,9 @@ ${tabs.replace(/^        /gm, "    ")}
     <div id="sSlot"></div>
     <div class="layout">
       <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
-        ${gSel}
-        <div class="games" id="gamesList"${st.gOpen ? "" : " hidden"}>
+        ${st.tab === "game" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `Hoy · ${esc(new Date().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gMode || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
+        ${st.tab === "game" && st.gMode === "cal" ? "" : gSel}
+        <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") ? "" : " hidden"}>
           ${gameBtns || `<div class="empty">No hay partidos hoy. Elige los equipos a mano.</div>`}
           <button class="linkbtn" id="manualBtn" aria-expanded="${st.manual}">${st.manual ? "Partido elegido a mano" : "Otro partido…"}</button>
         </div>
@@ -444,7 +445,8 @@ ${tabs.replace(/^        /gm, "    ")}
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
     view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tab = b.dataset.tab; renderAll(); }));
-    if (st.tab === "game") { renderGame(); return; }
+    view.querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => { st.gMode = b.dataset.gm; st.pGid = null; renderAll(); }));
+    if (st.tab === "game") { if (st.gMode === "cal") renderPast(); else renderGame(); return; }
     if (st.tab === "odds") { renderOdds(); return; }
     if (st.tab === "ia") { renderIA(); return; }
     view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
@@ -923,6 +925,243 @@ ${tabs.replace(/^        /gm, "    ")}
     return { pts: top("pts", 5), reb: top("reb", 1)[0], ast: top("ast", 1)[0], team: tm("pts"), lead: { pts: tm("pts"), reb: tm("reb"), ast: tm("ast") } };
   }
 
+  // ---------- Análisis IA · días pasados (calendario) ----------
+  const pastArc = {};      // copias de cada día (data/dias/AAAAMMDD.json)
+  async function loadDay(k) {
+    if (pastArc[k] !== undefined) return pastArc[k];
+    try { const r = await fetch(`data/dias/${k}.json?h=${Math.floor(Date.now() / 300000)}`, { cache: "no-store" }); pastArc[k] = r.ok ? (await r.json()).games || {} : null; }
+    catch (e) { pastArc[k] = null; }
+    return pastArc[k];
+  }
+  // Cuotas de un partido pasado: la Predicción IA guardada contra las líneas finales de DraftKings y Kalshi
+  function pastCuotasHTML(h, a) {
+    const L = (a && a.lines) || h.lines || {}, p = h.pred, r = h.res;
+    if (!p || (L.total == null && L.spreadHome == null && !L.mlHome)) return "";
+    const T = p.ph + p.pa, M = p.ph - p.pa, RT = r.hs + r.as, RM = r.hs - r.as;
+    const K = a && a.k, nm = (t) => teamName(t);
+    const kTot = (x) => { const l = (K && K.total) || []; const e = l.find((y) => y[0] === x); return e ? e[1] : null; };
+    const kMar = (x) => { const l = ((K && K.spread) || []).filter((y) => y[0] === h.home || y[0] === h.away).map(([tm, s, q]) => (tm === h.home ? [s, q] : [-s, 1 - q])); const e = l.find((y) => y[0] === x); return e ? e[1] : null; };
+    const rows = [];
+    if (L.total != null) {
+      const t0 = +L.total, po = 1 - Phi((t0 - T) / p.sdT), ov = po >= 0.5, f = fair(+L.over, +L.under), kz = kTot(t0);
+      rows.push({ kind: `Total ${r1(t0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(t0)}`, team: null, p: ov ? po : 1 - po, cs: f != null ? (ov ? f : 1 - f) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? L.over : L.under,
+        r: RT === t0 ? "push" : (RT > t0) === ov ? "ok" : "ko", mv: a && a.lo && a.lo.total != null && +a.lo.total !== t0 ? `Línea ${r1(+a.lo.total)} → ${r1(t0)}` : "" });
+    }
+    if (L.spreadHome != null) {
+      const S = +L.spreadHome, pc = 1 - Phi((-S - M) / p.sdM), hs = pc >= 0.5, ln = hs ? S : -S, f = fair(+L.spreadHomeOdds, +L.spreadAwayOdds), kz = kMar(-S);
+      rows.push({ kind: "Hándicap", pick: `${esc(nm(hs ? h.home : h.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: hs ? h.home : h.away, p: hs ? pc : 1 - pc,
+        cs: f != null ? (hs ? f : 1 - f) : null, kz: kz != null ? (hs ? kz : 1 - kz) : null, o: hs ? L.spreadHomeOdds : L.spreadAwayOdds,
+        r: RM === -S ? "push" : (RM > -S) === hs ? "ok" : "ko", mv: a && a.lo && a.lo.spreadHome != null && +a.lo.spreadHome !== S ? `Línea ${hs ? "" : "rival "}${r1(+a.lo.spreadHome)} → ${r1(S)} (local)` : "" });
+    }
+    if (L.mlHome || L.mlAway) {
+      const fh = p.pHome >= 0.5, f = fair(+L.mlHome, +L.mlAway), w = (K && K.win) || {};
+      const kz = w[h.home] != null ? (fh ? w[h.home] : w[h.away]) : null;
+      rows.push({ kind: "Ganador", pick: esc(nm(fh ? h.home : h.away)), team: fh ? h.home : h.away, p: fh ? p.pHome : 1 - p.pHome, cs: f != null ? (fh ? f : 1 - f) : null, kz, o: fh ? L.mlHome : L.mlAway, r: (RM > 0) === fh ? "ok" : "ko", mv: "" });
+    }
+    const g2 = rows.filter((x) => x.r !== "push"), ok = g2.filter((x) => x.r === "ok").length;
+    const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
+    return `<section class="card ccard2">
+      <div class="ch"><h2>Cuotas</h2><small>DraftKings${K ? " + Kalshi" : ""} · líneas finales</small></div>
+      ${g2.length ? `<div class="hsum ${ok / g2.length >= 0.5 ? "ok" : "ko"}"><b>${ok}/${g2.length}</b><span>La Predicción IA <b>acertó ${ok} de ${g2.length}</b>. Final: ${esc(h.away)} ${r.as} – ${r.hs} ${esc(h.home)}</span></div>` : ""}
+      <div class="cuh"><span>Stats</span><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
+      ${rows.map((c) => { const pc = Math.round(c.p * 100); return `<div class="cuit r-${c.r}"><div class="cubody">
+        <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small><em class="hres ${c.r}">${c.r === "ok" ? "✓ Se dio" : c.r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em></div></div>
+        <div class="custrip">${pct(null)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
+        ${c.mv ? `<div class="pills"><span class="pill">${c.mv}</span></div>` : ""}
+      </div></div>`; }).join("")}
+    </section>`;
+  }
+  function renderPast() {
+    const box = $("#gview");
+    const all = Object.entries(D.hist || {}).filter(([, h]) => h && h.res && h.date);
+    const byDay = new Map();
+    all.forEach(([gid, h]) => { if (!byDay.has(h.date)) byDay.set(h.date, []); byDay.get(h.date).push([gid, h]); });
+    const days = [...byDay.keys()].sort();
+    if (!days.length) { box.innerHTML = `<section class="card"><h2>Calendario</h2><p class="note">Aún no hay partidos terminados guardados.</p></section>`; return; }
+    const sel = st.pDay && byDay.has(st.pDay) ? st.pDay : days[days.length - 1];
+    const score = (h) => { const cs = histChecks(h) || []; return [cs.filter((c) => c.ok).length, cs.length]; };
+    const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); let x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
+    // Detalle de un partido
+    if (st.pGid && D.hist[st.pGid] && D.hist[st.pGid].res) {
+      const h = D.hist[st.pGid], arc = pastArc[h.date];
+      if (arc === undefined) { loadDay(h.date).then(() => { if (st.tab === "game" && st.gMode === "cal") renderPast(); }); }
+      const a = arc && arc[st.pGid];
+      const H2 = teamName(h.home), A2 = teamName(h.away);
+      const half = a && a.half ? halfCardHTML({ g: { id: st.pGid, home: h.home, away: h.away, done: true }, P: { home: h.home, away: h.away, poss: 98 }, QP: { T: h.pred.ph + h.pred.pa, M: h.pred.ph - h.pred.pa }, QM: null, GL: a.lines || h.lines, H: H2, A: A2, hf: a.half, K0: a.k, past: true }) : "";
+      box.innerHTML = `<button class="pback" id="pBack">‹ Volver a ${esc(fmtDay(h.date))}</button>
+        ${finalCardHTML(h)}
+        ${pastCuotasHTML(h, a)}
+        ${half}
+        ${arc === undefined ? `<p class="note">Cargando el análisis guardado…</p>` : !a ? `<p class="note">De este día solo quedó guardado el resultado del pronóstico. Las cuotas y el medio tiempo se guardan desde el 22 de diciembre.</p>` : ""}`;
+      $("#pBack").addEventListener("click", () => { st.pGid = null; keepScroll(renderPast); window.scrollTo({ top: 0 }); });
+      return;
+    }
+    // Calendario
+    const ym = st.pcM || Math.floor(sel / 100), y = Math.floor(ym / 100), mo = ym % 100;
+    const first = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
+    let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mName = mName.charAt(0).toUpperCase() + mName.slice(1);
+    const cells = []; for (let i = 0; i < lead; i++) cells.push(`<span></span>`);
+    for (let d = 1; d <= nd; d++) {
+      const k = ym * 100 + d, gs = byDay.get(k);
+      if (!gs) { cells.push(`<span>${d}<i></i></span>`); continue; }
+      const [ok, n] = gs.reduce((t, [, h]) => { const [a2, b2] = score(h); return [t[0] + a2, t[1] + b2]; }, [0, 0]);
+      cells.push(`<button class="${k === sel ? "on" : ""}" data-pday="${k}" aria-pressed="${k === sel}" aria-label="${fmtDay(k)}: la IA acertó ${ok} de ${n}">${d}<i class="${n && ok / n >= 0.5 ? "win" : "loss"}"></i></button>`);
+    }
+    const list = (byDay.get(sel) || []).slice().sort((x, z) => Date.parse(x[1].utc) - Date.parse(z[1].utc));
+    const tot = list.reduce((t, [, h]) => { const [a2, b2] = score(h); return [t[0] + a2, t[1] + b2]; }, [0, 0]);
+    box.innerHTML = `<section class="card">
+        <div class="cal">
+          <div class="calh"><button id="pPrev" aria-label="Mes anterior">‹</button><b>${esc(mName)}</b><button id="pNext" aria-label="Mes siguiente">›</button></div>
+          <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>
+          <div class="call"><span><i class="win"></i>acertó la mitad o más</span><span><i class="loss"></i>menos de la mitad</span></div>
+        </div>
+      </section>
+      <div class="pdh"><b>${esc(fmtDay(sel))}</b><span>${list.length} partidos · IA <b class="${tot[1] && tot[0] / tot[1] >= 0.5 ? "up" : "dn"}">${tot[0]}/${tot[1]}</b>${tot[1] ? ` (${Math.round((tot[0] / tot[1]) * 100)}%)` : ""}</span></div>
+      <div class="plist2">${list.map(([gid, h]) => { const [ok, n] = score(h), r = h.res; return `<button class="pgm" data-pgid="${gid}">
+          <div class="pgt"><div>${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><em class="${r.as > r.hs ? "w" : ""}">${r.as}</em></div><div>${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><em class="${r.hs > r.as ? "w" : ""}">${r.hs}</em></div></div>
+          <div class="pgs"><b class="${n && ok / n >= 0.5 ? "up" : "dn"}">${ok}/${n}</b><small>aciertos IA</small></div><i aria-hidden="true">›</i></button>`; }).join("")}</div>`;
+    box.querySelectorAll("[data-pday]").forEach((b) => b.addEventListener("click", () => { st.pDay = +b.dataset.pday; keepScroll(renderPast); }));
+    box.querySelectorAll("[data-pgid]").forEach((b) => b.addEventListener("click", () => { st.pGid = b.dataset.pgid; renderPast(); window.scrollTo({ top: 0 }); }));
+    const cm = (dx) => { let yy = y, mm = mo + dx; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.pcM = yy * 100 + mm; keepScroll(renderPast); };
+    $("#pPrev").addEventListener("click", () => cm(-1)); $("#pNext").addEventListener("click", () => cm(1));
+  }
+
+  // Tarjeta de medio tiempo (hoy y días pasados del calendario)
+  function halfCardHTML(c) {
+    const { g, P, QP, QM, GL, H, A } = c;
+    const hf = c.hf;
+    if (!hf || !hf.teams || !hf.teams[P.home] || !hf.teams[P.away]) return "";
+    const tH = hf.teams[P.home], tA = hf.teams[P.away];
+    const hs = tH.pts, as = tA.pts, h1 = hs + as, m1 = hs - as;
+    const tot = QM ? QM.tot : [0.25, 0.25, 0.25, 0.25], mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
+    // 1) Modelo medido con 1,404 partidos reales (validación cruzada):
+    //    total 2º tiempo = línea de antes + ritmo (lo anotado en el 1er tiempo NO se arrastra)
+    //    diferencia 2º tiempo = ventaja esperada − 13% de la ventaja al descanso − suerte en triples (el que va abajo recupera)
+    const PRE0 = hf.pre || GL || {};
+    const preTot = PRE0.total != null ? +PRE0.total : QP.T, preMar = PRE0.spreadHome != null ? -PRE0.spreadHome : QP.M;
+    const exp1 = preTot * 0.5;
+    const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
+    const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
+    const rPace = poss1 ? poss1 / (P.poss / 2) : null;
+    const T2s = poss1 ? -8.25 + 0.474 * preTot + 0.279 * poss1 : -4.77 + 0.518 * preTot;
+    const L3 = 0.358, lk3 = (t) => (t.tpa != null ? 3 * ((t.tpm || 0) - t.tpa * L3) : null);
+    const l3d = lk3(tH) != null && lk3(tA) != null ? lk3(tH) - lk3(tA) : null;
+    const M2s = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1;
+    const sdT2 = 13.75, sdM2 = 10.6;
+    // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
+    const kal = hf.kal || null;
+    const mainTot = (K) => { const t = (K && K.total) || []; return t.length ? t.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
+    const marList = (K) => ((K && K.spread) || []).filter((x) => x[0] === P.home || x[0] === P.away).map(([tm, x, p, v]) => (tm === P.home ? [x, p, v] : [-x, 1 - p, v]));
+    const mainMar = (K) => { const l = marList(K); return l.length ? l.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
+    const kT = mainTot(kal), kM = mainMar(kal);
+    // 3) Mezcla: mitad nuestro cálculo, mitad lo que dice el mercado en vivo
+    const W_LIVE = 0.7;   // en vivo el mercado ya sabe lo que pasa en la cancha: pesa más
+    const Tf = kT ? (1 - W_LIVE) * (h1 + T2s) + W_LIVE * kT[0] : h1 + T2s;
+    const Mf = kM ? (1 - W_LIVE) * (m1 + M2s) + W_LIVE * kM[0] : m1 + M2s;
+    const T2 = Tf - h1, M2 = Mf - m1;
+    const s3 = 0.514, m3 = 0.514;   // reparto real Q3 / Q4
+    const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
+    const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);
+    const FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
+    const frozen = c.past || !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
+    // Antes del partido: Kalshi congelado al inicio (misma casa); si no, DraftKings
+    const PRE = hf.pre || GL || {};
+    const K0 = c.K0, pT0 = mainTot(K0), pM0 = mainMar(K0);
+    const preT = pT0 ? pT0[0] : PRE.total != null ? +PRE.total : null;
+    const preM = pM0 ? pM0[0] : PRE.spreadHome != null ? -PRE.spreadHome : null;
+    // Líneas para las predicciones: las de tu casa si las escribes; si no, Kalshi en vivo; si no, las de antes
+    st.hl = st.hl || {}; const my = st.hl[g.id] || {};
+    const has = (x) => x !== undefined && x !== "" && isFinite(+x);
+    const tLine = has(my.t) ? +my.t : kT ? kT[0] : preT;
+    const mLine = has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
+    const src = (mine) => (mine ? "TU CASA" : kal ? "EN VIVO" : "ANTES DEL PARTIDO");
+    const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
+    const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
+    const rows = [];
+    if (tLine != null) {
+      const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
+      rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
+    }
+    if (mLine != null) {
+      const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
+      const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
+      const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
+      const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
+      rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
+    }
+    const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
+    rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
+    // Valor con cuota de 1.7 o más en todas las líneas de Kalshi en vivo (también las alternas)
+    let best = null;
+    // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
+    const tryV = (o) => { if (o.vol != null && o.vol < 2000) return; if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
+    if (kal) {
+      (kal.total || []).forEach(([x, kp, vol]) => {
+        const po = pOverT(x);
+        tryV({ k: "TOTAL", v: `Más de ${r1(x)}`, crest: "", p: po, kp, vol, odds: 1 / kp, chk: (T) => (T === x ? "push" : T > x ? "ok" : "ko") });
+        tryV({ k: "TOTAL", v: `Menos de ${r1(x)}`, crest: "", p: 1 - po, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T) => (T === x ? "push" : T < x ? "ok" : "ko") });
+      });
+      marList(kal).forEach(([x, kp, vol]) => {
+        const ph = pHomeBy(x);
+        tryV({ k: "HÁNDICAP", v: `${esc(H)} ${sgn(-x)}`, crest: photoTeam(P.home), p: ph, kp, vol, odds: 1 / kp, chk: (T, M) => (M === x ? "push" : M > x ? "ok" : "ko") });
+        tryV({ k: "HÁNDICAP", v: `${esc(A)} ${sgn(x)}`, crest: photoTeam(P.away), p: 1 - ph, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T, M) => (M === x ? "push" : M < x ? "ok" : "ko") });
+      });
+      const w = kal.win || {};
+      if (w[P.home]) tryV({ k: "GANADOR", v: `${esc(H)} gana`, crest: photoTeam(P.home), p: pH, kp: w[P.home], odds: 1 / w[P.home], chk: (T, M) => (M > 0 ? "ok" : "ko") });
+      if (w[P.away]) tryV({ k: "GANADOR", v: `${esc(A)} gana`, crest: photoTeam(P.away), p: 1 - pH, kp: w[P.away], odds: 1 / w[P.away], chk: (T, M) => (M < 0 ? "ok" : "ko") });
+    }
+    // Al terminar el partido: se califica lo que dio el medio tiempo
+    const RS = D.hist && D.hist[g.id] && D.hist[g.id].res;
+    const fin = RS && RS.hs != null ? { T: RS.hs + RS.as, M: RS.hs - RS.as, qa: (RS.q && RS.q[0]) || [], qh: (RS.q && RS.q[1]) || [] } : null;
+    const gOver = c.past || !!(g.done || (liveBox[g.id] && liveBox[g.id].done));
+    const mark = (o) => { if (!fin || !o.chk) return ""; const r = o.chk(fin.T, fin.M); return `<em class="hres ${r}">${r === "ok" ? "✓ Se dio" : r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>`; };
+    const graded = fin ? [...rows, ...(best ? [best] : [])].map((o) => o.chk(fin.T, fin.M)).filter((r) => r !== "push") : [];
+    const nOk = graded.filter((r) => r === "ok").length;
+    const valHTML = !kal ? "" : best ? `<div class="hval${fin ? " r-" + best.chk(fin.T, fin.M) : ""}">
+        <div class="hvh"><span>★ VALOR · CUOTA 1.7 O MÁS</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
+        <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
+      </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga 1.7 o más con una ventaja creíble.</small></div></div>`;
+    // Barras de movimiento: desde antes del partido hasta ahora
+    const bar = (lbl, a, b, fmt, why, inv) => {
+      if (a == null || b == null) return "";
+      const d = inv ? a - b : b - a, up = d > 0, w = Math.min(48, (Math.abs(d) / 12) * 48);
+      const tag = d === 0 ? `<span class="mvtag flat">= Igual</span>` : `<span class="mvtag ${up ? "up" : "dn"}">${up ? "▲ " + (inv ? "Más favorito" : "Subió") : "▼ " + (inv ? "Menos favorito" : "Bajó")} ${r1(Math.abs(d))}</span>`;
+      return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span>${tag}</div>
+        <div class="mvnum"><span>${fmt(a)}</span><i>→</i><b class="${d === 0 ? "" : up ? "up" : "dn"}">${fmt(b)}</b><small>${d === 0 ? "sin cambio" : why(up)}</small></div>
+        <div class="mvtr"><i class="${up ? "up" : "dn"}" style="${up ? "left" : "right"}:50%;width:${w.toFixed(1)}%"></i><em></em></div>
+        <div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
+    };
+    const favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null;
+    const hcOf = (m, tm) => (m == null ? null : tm === P.home ? -m : m);
+    const bars = kal ? bar("Total", preT, kT && kT[0], r1, (up) => (up ? "la casa espera más puntos" : "la casa espera menos puntos"))
+      + (favLive ? bar(`${photoTeam(favLive)} Hándicap ${esc(favLive === P.home ? H : A)}`, hcOf(preM, favLive), hcOf(kM[0], favLive), sgn, (up) => (up ? "ahora es más favorito" : "ahora es menos favorito"), true) : "") : "";
+    const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+    const tk = kal && kal.t ? new Date(kal.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : null;
+    const C = (v, cls) => `<span class="${cls}">${v == null ? "–" : v}</span>`;
+    const winH = FH > FA;
+    const CR = (real, pred, w) => `<span class="r f${w ? " w" : ""}">${real}<small>IA ${pred}</small></span>`;
+    const row = (tm, t, q3, q4, f, w, rq, rf) => `<b>${photoTeam(tm)}</b>${C(t.q && t.q[0], "r")}${C(t.q && t.q[1], "r")}` + (fin && rq.length >= 4 ? `${CR(rq[2], q3)}${CR(rq[3], q4)}${CR(rf, f, w)}` : `${C(q3, "p")}${C(q4, "p")}${C(f, w ? "p w" : "p")}`);
+    return `<section class="card htcard2">
+      <div class="ch"><h2>Medio tiempo</h2><span class="htag ${fin ? "fn" : frozen ? "fz" : ""}">${fin ? "TERMINÓ" : frozen ? "CONGELADO" : "● DESCANSO"}</span></div>
+      ${fin && graded.length ? `<div class="hsum ${nOk / graded.length >= 0.5 ? "ok" : "ko"}"><b>${nOk}/${graded.length}</b><span>El análisis del medio tiempo <b>acertó ${nOk} de ${graded.length}</b>. Final: ${esc(P.away)} ${RS.as} – ${RS.hs} ${esc(P.home)}</span></div>` : frozen && !fin ? `<div class="hsum wait"><span>Análisis guardado al descanso. ${gOver ? "Esperando el resultado final…" : "Se marca ✓ o ✕ al terminar el partido."}</span></div>` : ""}
+      <div class="hsc">${photoTeam(P.away)}<b class="${as < hs ? "lo" : ""}">${as}</b><i>–</i><b class="${hs < as ? "lo" : ""}">${hs}</b>${photoTeam(P.home)}</div>
+      <div class="hq"><span></span><small>Q1</small><small>Q2</small><small class="pp">Q3</small><small class="pp">Q4</small><small class="pp">Final</small>
+        ${row(P.away, tA, Q3[1], Q4[1], FA, fin ? RS.as > RS.hs : !winH, fin ? fin.qa : [], fin && RS.as)}${row(P.home, tH, Q3[0], Q4[0], FH, fin ? RS.hs > RS.as : winH, fin ? fin.qh : [], fin && RS.hs)}</div>
+      <div class="hlg">${fin ? `<span>Resultado real · abajo lo que dijo la IA</span>` : `<span><i class="r"></i>Ya pasó</span><span><i class="p"></i>Predicción IA</span>`}</div>
+      <div class="pills">${chip("1er tiempo", `${h1} · esperábamos ${Math.round(exp1)}`)}${chip("Total final ≈", Math.round(Tf))}</div>
+      <div class="hlive">
+        <div class="hlh"><b>${kal ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${tk ? `al descanso · ${esc(tk)}` : "se usan las de antes del partido"}</small></div>
+        ${bars}
+        ${c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
+          <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
+          <small>Hándicap del local (${esc(H)}).</small></details>`}
+      </div>
+      ${valHTML}
+      ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
+      ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
+    </section>`;
+  }
+
   function renderGame() {
     const box = $("#gview");
     const P = gamePredict(st.game.home, st.game.away);
@@ -1223,139 +1462,7 @@ ${tabs.replace(/^        /gm, "    ")}
     });
 
     // ---------- Análisis al medio tiempo ----------
-    function halfHTML() {
-      const hf = g && D.half && D.half[g.id];
-      if (!hf || !hf.teams || !hf.teams[P.home] || !hf.teams[P.away]) return "";
-      const tH = hf.teams[P.home], tA = hf.teams[P.away];
-      const hs = tH.pts, as = tA.pts, h1 = hs + as, m1 = hs - as;
-      const tot = QM ? QM.tot : [0.25, 0.25, 0.25, 0.25], mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
-      // 1) Modelo medido con 1,404 partidos reales (validación cruzada):
-      //    total 2º tiempo = línea de antes + ritmo (lo anotado en el 1er tiempo NO se arrastra)
-      //    diferencia 2º tiempo = ventaja esperada − 13% de la ventaja al descanso − suerte en triples (el que va abajo recupera)
-      const PRE0 = hf.pre || GL || {};
-      const preTot = PRE0.total != null ? +PRE0.total : QP.T, preMar = PRE0.spreadHome != null ? -PRE0.spreadHome : QP.M;
-      const exp1 = preTot * 0.5;
-      const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
-      const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
-      const rPace = poss1 ? poss1 / (P.poss / 2) : null;
-      const T2s = poss1 ? -8.25 + 0.474 * preTot + 0.279 * poss1 : -4.77 + 0.518 * preTot;
-      const L3 = 0.358, lk3 = (t) => (t.tpa != null ? 3 * ((t.tpm || 0) - t.tpa * L3) : null);
-      const l3d = lk3(tH) != null && lk3(tA) != null ? lk3(tH) - lk3(tA) : null;
-      const M2s = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1;
-      const sdT2 = 13.75, sdM2 = 10.6;
-      // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
-      const kal = hf.kal || null;
-      const mainTot = (K) => { const t = (K && K.total) || []; return t.length ? t.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
-      const marList = (K) => ((K && K.spread) || []).filter((x) => x[0] === P.home || x[0] === P.away).map(([tm, x, p, v]) => (tm === P.home ? [x, p, v] : [-x, 1 - p, v]));
-      const mainMar = (K) => { const l = marList(K); return l.length ? l.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
-      const kT = mainTot(kal), kM = mainMar(kal);
-      // 3) Mezcla: mitad nuestro cálculo, mitad lo que dice el mercado en vivo
-      const W_LIVE = 0.7;   // en vivo el mercado ya sabe lo que pasa en la cancha: pesa más
-      const Tf = kT ? (1 - W_LIVE) * (h1 + T2s) + W_LIVE * kT[0] : h1 + T2s;
-      const Mf = kM ? (1 - W_LIVE) * (m1 + M2s) + W_LIVE * kM[0] : m1 + M2s;
-      const T2 = Tf - h1, M2 = Mf - m1;
-      const s3 = 0.514, m3 = 0.514;   // reparto real Q3 / Q4
-      const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
-      const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);
-      const FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
-      const frozen = !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
-      // Antes del partido: Kalshi congelado al inicio (misma casa); si no, DraftKings
-      const PRE = hf.pre || GL || {};
-      const K0 = D.kalshi && D.kalshi[g.id], pT0 = mainTot(K0), pM0 = mainMar(K0);
-      const preT = pT0 ? pT0[0] : PRE.total != null ? +PRE.total : null;
-      const preM = pM0 ? pM0[0] : PRE.spreadHome != null ? -PRE.spreadHome : null;
-      // Líneas para las predicciones: las de tu casa si las escribes; si no, Kalshi en vivo; si no, las de antes
-      st.hl = st.hl || {}; const my = st.hl[g.id] || {};
-      const has = (x) => x !== undefined && x !== "" && isFinite(+x);
-      const tLine = has(my.t) ? +my.t : kT ? kT[0] : preT;
-      const mLine = has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
-      const src = (mine) => (mine ? "TU CASA" : kal ? "EN VIVO" : "ANTES DEL PARTIDO");
-      const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
-      const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
-      const rows = [];
-      if (tLine != null) {
-        const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
-        rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
-      }
-      if (mLine != null) {
-        const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
-        const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
-        const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
-        const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
-        rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
-      }
-      const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
-      rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
-      // Valor con cuota de 1.7 o más en todas las líneas de Kalshi en vivo (también las alternas)
-      let best = null;
-      // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
-      const tryV = (o) => { if (o.vol != null && o.vol < 2000) return; if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
-      if (kal) {
-        (kal.total || []).forEach(([x, kp, vol]) => {
-          const po = pOverT(x);
-          tryV({ k: "TOTAL", v: `Más de ${r1(x)}`, crest: "", p: po, kp, vol, odds: 1 / kp, chk: (T) => (T === x ? "push" : T > x ? "ok" : "ko") });
-          tryV({ k: "TOTAL", v: `Menos de ${r1(x)}`, crest: "", p: 1 - po, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T) => (T === x ? "push" : T < x ? "ok" : "ko") });
-        });
-        marList(kal).forEach(([x, kp, vol]) => {
-          const ph = pHomeBy(x);
-          tryV({ k: "HÁNDICAP", v: `${esc(H)} ${sgn(-x)}`, crest: photoTeam(P.home), p: ph, kp, vol, odds: 1 / kp, chk: (T, M) => (M === x ? "push" : M > x ? "ok" : "ko") });
-          tryV({ k: "HÁNDICAP", v: `${esc(A)} ${sgn(x)}`, crest: photoTeam(P.away), p: 1 - ph, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T, M) => (M === x ? "push" : M < x ? "ok" : "ko") });
-        });
-        const w = kal.win || {};
-        if (w[P.home]) tryV({ k: "GANADOR", v: `${esc(H)} gana`, crest: photoTeam(P.home), p: pH, kp: w[P.home], odds: 1 / w[P.home], chk: (T, M) => (M > 0 ? "ok" : "ko") });
-        if (w[P.away]) tryV({ k: "GANADOR", v: `${esc(A)} gana`, crest: photoTeam(P.away), p: 1 - pH, kp: w[P.away], odds: 1 / w[P.away], chk: (T, M) => (M < 0 ? "ok" : "ko") });
-      }
-      // Al terminar el partido: se califica lo que dio el medio tiempo
-      const RS = D.hist && D.hist[g.id] && D.hist[g.id].res;
-      const fin = RS && RS.hs != null ? { T: RS.hs + RS.as, M: RS.hs - RS.as, qa: (RS.q && RS.q[0]) || [], qh: (RS.q && RS.q[1]) || [] } : null;
-      const gOver = !!(g.done || (liveBox[g.id] && liveBox[g.id].done));
-      const mark = (o) => { if (!fin || !o.chk) return ""; const r = o.chk(fin.T, fin.M); return `<em class="hres ${r}">${r === "ok" ? "✓ Se dio" : r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>`; };
-      const graded = fin ? [...rows, ...(best ? [best] : [])].map((o) => o.chk(fin.T, fin.M)).filter((r) => r !== "push") : [];
-      const nOk = graded.filter((r) => r === "ok").length;
-      const valHTML = !kal ? "" : best ? `<div class="hval${fin ? " r-" + best.chk(fin.T, fin.M) : ""}">
-          <div class="hvh"><span>★ VALOR · CUOTA 1.7 O MÁS</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
-          <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
-        </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga 1.7 o más con una ventaja creíble.</small></div></div>`;
-      // Barras de movimiento: desde antes del partido hasta ahora
-      const bar = (lbl, a, b, fmt, why, inv) => {
-        if (a == null || b == null) return "";
-        const d = inv ? a - b : b - a, up = d > 0, w = Math.min(48, (Math.abs(d) / 12) * 48);
-        const tag = d === 0 ? `<span class="mvtag flat">= Igual</span>` : `<span class="mvtag ${up ? "up" : "dn"}">${up ? "▲ " + (inv ? "Más favorito" : "Subió") : "▼ " + (inv ? "Menos favorito" : "Bajó")} ${r1(Math.abs(d))}</span>`;
-        return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span>${tag}</div>
-          <div class="mvnum"><span>${fmt(a)}</span><i>→</i><b class="${d === 0 ? "" : up ? "up" : "dn"}">${fmt(b)}</b><small>${d === 0 ? "sin cambio" : why(up)}</small></div>
-          <div class="mvtr"><i class="${up ? "up" : "dn"}" style="${up ? "left" : "right"}:50%;width:${w.toFixed(1)}%"></i><em></em></div>
-          <div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
-      };
-      const favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null;
-      const hcOf = (m, tm) => (m == null ? null : tm === P.home ? -m : m);
-      const bars = kal ? bar("Total", preT, kT && kT[0], r1, (up) => (up ? "la casa espera más puntos" : "la casa espera menos puntos"))
-        + (favLive ? bar(`${photoTeam(favLive)} Hándicap ${esc(favLive === P.home ? H : A)}`, hcOf(preM, favLive), hcOf(kM[0], favLive), sgn, (up) => (up ? "ahora es más favorito" : "ahora es menos favorito"), true) : "") : "";
-      const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
-      const tk = kal && kal.t ? new Date(kal.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : null;
-      const C = (v, cls) => `<span class="${cls}">${v == null ? "–" : v}</span>`;
-      const winH = FH > FA;
-      const CR = (real, pred, w) => `<span class="r f${w ? " w" : ""}">${real}<small>IA ${pred}</small></span>`;
-      const row = (tm, t, q3, q4, f, w, rq, rf) => `<b>${photoTeam(tm)}</b>${C(t.q && t.q[0], "r")}${C(t.q && t.q[1], "r")}` + (fin && rq.length >= 4 ? `${CR(rq[2], q3)}${CR(rq[3], q4)}${CR(rf, f, w)}` : `${C(q3, "p")}${C(q4, "p")}${C(f, w ? "p w" : "p")}`);
-      return `<section class="card htcard2">
-        <div class="ch"><h2>Medio tiempo</h2><span class="htag ${fin ? "fn" : frozen ? "fz" : ""}">${fin ? "TERMINÓ" : frozen ? "CONGELADO" : "● DESCANSO"}</span></div>
-        ${fin && graded.length ? `<div class="hsum ${nOk / graded.length >= 0.5 ? "ok" : "ko"}"><b>${nOk}/${graded.length}</b><span>El análisis del medio tiempo <b>acertó ${nOk} de ${graded.length}</b>. Final: ${esc(P.away)} ${RS.as} – ${RS.hs} ${esc(P.home)}</span></div>` : frozen && !fin ? `<div class="hsum wait"><span>Análisis guardado al descanso. ${gOver ? "Esperando el resultado final…" : "Se marca ✓ o ✕ al terminar el partido."}</span></div>` : ""}
-        <div class="hsc">${photoTeam(P.away)}<b class="${as < hs ? "lo" : ""}">${as}</b><i>–</i><b class="${hs < as ? "lo" : ""}">${hs}</b>${photoTeam(P.home)}</div>
-        <div class="hq"><span></span><small>Q1</small><small>Q2</small><small class="pp">Q3</small><small class="pp">Q4</small><small class="pp">Final</small>
-          ${row(P.away, tA, Q3[1], Q4[1], FA, fin ? RS.as > RS.hs : !winH, fin ? fin.qa : [], fin && RS.as)}${row(P.home, tH, Q3[0], Q4[0], FH, fin ? RS.hs > RS.as : winH, fin ? fin.qh : [], fin && RS.hs)}</div>
-        <div class="hlg">${fin ? `<span>Resultado real · abajo lo que dijo la IA</span>` : `<span><i class="r"></i>Ya pasó</span><span><i class="p"></i>Predicción IA</span>`}</div>
-        <div class="pills">${chip("1er tiempo", `${h1} · esperábamos ${Math.round(exp1)}`)}${chip("Total final ≈", Math.round(Tf))}</div>
-        <div class="hlive">
-          <div class="hlh"><b>${kal ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${tk ? `al descanso · ${esc(tk)}` : "se usan las de antes del partido"}</small></div>
-          ${bars}
-          <details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
-            <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
-            <small>Hándicap del local (${esc(H)}).</small></details>
-        </div>
-        ${valHTML}
-        ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
-        ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
-      </section>`;
-    }
+    const halfHTML = () => halfCardHTML({ g, P, QP, QM, GL, H, A, hf: g && D.half && D.half[g.id], K0: g && D.kalshi && D.kalshi[g.id] });
     box.innerHTML = `
     ${hNow ? finalCardHTML(hNow) : ""}
     <section class="card qcard">
