@@ -1293,7 +1293,7 @@ def live_results(src, games, now):
                     half["kal"] = pk
                 need_kal.append(g)
             res[g["id"]]["half"] = half
-        elif prev_half and prev_half.get("status") in ("STATUS_HALFTIME", "STATUS_END_PERIOD") and prev_half.get("pre", prev_half.get("lines")) is not None:
+        elif prev_half and prev_half.get("teams"):
             res[g["id"]]["half"] = prev_half          # ya empezó el 3er cuarto: queda congelado
         n += 1
     if need_kal:
