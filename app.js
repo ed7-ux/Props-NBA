@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v111";
+const APP_VER = "propsnba-v112";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -2246,6 +2246,20 @@ ${tabs.replace(/^        /gm, "    ")}
   }
 
   // ---------- Odds: movimiento de líneas de los principales anotadores ----------
+  // Lectura del movimiento de una línea de jugador [[t, línea, cuotaMás, cuotaMenos], ...]
+  // Medido el 21 dic: lo que más acierta es hacia dónde se movió la LÍNEA (1 pt o más: 67%);
+  // la cuota sola casi no dice nada, y cuando contradice a la línea, la línea manda.
+  function oddsRead(seq) {
+    const a = seq[0], b = seq[seq.length - 1], dL = b[1] - a[1];
+    let oddsSide = null;
+    if (a[2] != null && a[3] != null && b[2] != null && b[3] != null && (Math.abs(b[2] - a[2]) >= 0.03 || Math.abs(b[3] - a[3]) >= 0.03)) {
+      if (b[3] < a[3] && b[2] >= a[2]) oddsSide = "u"; else if (b[2] < a[2] && b[3] >= a[3]) oddsSide = "o";
+    }
+    const lineSide = dL > 0 ? "o" : dL < 0 ? "u" : null;
+    const side = lineSide || oddsSide;
+    const force = !side ? "none" : lineSide && Math.abs(dL) >= 1 ? "strong" : lineSide ? "mid" : "weak";
+    return { side, force, lineSide, oddsSide, dL };
+  }
   // Odds · días pasados (calendario): movimiento de las líneas de puntos y si acertó el dinero
   function renderOddsPast() {
     const box = $("#gview");
@@ -2259,9 +2273,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const arc = pastArc[sel];
     if (arc === undefined) { box.innerHTML = `<p class="note">Cargando…</p>`; loadDay(sel).then(() => { if (st.tab === "odds" && st.oMode === "cal") renderOddsPast(); }); return; }
     // ¿acertó el lado al que entró el dinero? (misma regla que la pestaña Odds)
-    const money = (seq) => { const a = seq[0], b = seq[seq.length - 1];
-      if (a[2] != null && a[3] != null && (Math.abs(b[2] - a[2]) >= 0.03 || Math.abs(b[3] - a[3]) >= 0.03)) { if (b[3] < a[3] && b[2] >= a[2]) return "u"; if (b[2] < a[2] && b[3] >= a[3]) return "o"; }
-      return b[1] > a[1] ? "o" : b[1] < a[1] ? "u" : null; };
+    const money = (seq) => oddsRead(seq).side;
     const read = (a) => { let ok = 0, n = 0; if (!a || !a.p) return null;
       // los 4 de cada equipo con la línea más alta, igual que en la vista del partido
       const rows = Object.entries(a.p).map(([pid, seq]) => ({ pid, seq, t: (a.team || {})[pid] })).filter((r) => r.seq.length);
@@ -2284,11 +2296,11 @@ ${tabs.replace(/^        /gm, "    ")}
     const items = list.map(([gid, h]) => { const a = arc && arc[gid], rr = a && a.p ? read({ ...a }) : null; if (rr) { tok += rr[0]; tn += rr[1]; }
       return `<button class="pgm" data-ogid="${gid}"${a && a.p ? "" : " disabled"}>
         <div class="pgt"><div>${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><em class="${h.res.as > h.res.hs ? "w" : ""}">${h.res.as}</em></div><div>${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><em class="${h.res.hs > h.res.as ? "w" : ""}">${h.res.hs}</em></div></div>
-        <div class="pgs">${rr ? `<b class="${rr[0] / rr[1] >= 0.5 ? "up" : "dn"}">${rr[0]}/${rr[1]}</b><small>acertó el dinero</small>` : `<small>${a && a.p ? "sin movimiento" : "sin datos"}</small>`}</div><i aria-hidden="true">›</i></button>`; }).join("");
+        <div class="pgs">${rr ? `<b class="${rr[0] / rr[1] >= 0.5 ? "up" : "dn"}">${rr[0]}/${rr[1]}</b><small>acertó la lectura</small>` : `<small>${a && a.p ? "sin movimiento" : "sin datos"}</small>`}</div><i aria-hidden="true">›</i></button>`; }).join("");
     box.innerHTML = `<section class="card"><div class="cal">
         <div class="calh"><button id="oPrev" aria-label="Mes anterior">‹</button><b>${esc(mName)}</b><button id="oNext" aria-label="Mes siguiente">›</button></div>
         <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div></div></section>
-      <div class="pdh"><b>${esc(fmtDay(sel))}</b><span>${tn ? `el dinero acertó <b class="${tok / tn >= 0.5 ? "up" : "dn"}">${tok}/${tn}</b> (${Math.round((tok / tn) * 100)}%)` : arc ? "" : "sin datos guardados ese día"}</span></div>
+      <div class="pdh"><b>${esc(fmtDay(sel))}</b><span>${tn ? `la lectura acertó <b class="${tok / tn >= 0.5 ? "up" : "dn"}">${tok}/${tn}</b> (${Math.round((tok / tn) * 100)}%)` : arc ? "" : "sin datos guardados ese día"}</span></div>
       <div class="plist2">${items}</div>`;
     box.querySelectorAll("[data-oday]").forEach((b) => b.addEventListener("click", () => { st.oDay = +b.dataset.oday; keepScroll(renderOddsPast); }));
     box.querySelectorAll("[data-ogid]").forEach((b) => b.addEventListener("click", () => { st.oGid = b.dataset.ogid; renderOddsPast(); window.scrollTo({ top: 0 }); }));
@@ -2342,15 +2354,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home, gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day));
       return gg ? (gg[3] > 0 ? val(gg, STATS[0]) : null) : null;
     };
-    const moneyOf = (r) => {
-      const o0 = r.first[2], o1 = r.last[2], u0 = r.first[3], u1 = r.last[3];
-      if (o0 != null && u0 != null && (Math.abs(o1 - o0) >= 0.03 || Math.abs(u1 - u0) >= 0.03)) {
-        if (u1 < u0 && o1 >= o0) return "u";
-        if (o1 < o0 && u1 >= u0) return "o";
-      }
-      const d = r.last[1] - r.first[1];
-      return d > 0 ? "o" : d < 0 ? "u" : null;
-    };
+    const moneyOf = (r) => oddsRead(r.seq).side;
     let nOk = 0, nRead = 0;
     if (gDone) top.forEach((r) => {
       r.made = madeOf(r.pl); r.money = moneyOf(r);
@@ -2386,6 +2390,7 @@ ${tabs.replace(/^        /gm, "    ")}
             else parts.push("Subieron las dos cuotas: la casa bajó su margen.");
           }
           if (!parts.length) parts.push("Sin movimiento importante: la casa no ha cambiado de opinión.");
+          { const rd = oddsRead(r.seq); if (rd.lineSide && rd.oddsSide && rd.lineSide !== rd.oddsSide) parts.push(`La línea manda: la lectura es <b class="${rd.lineSide === "o" ? "up" : "dn"}">${rd.lineSide === "o" ? "Más" : "Menos"}</b>.`); }
           if (gDone) parts.forEach((x, i) => (parts[i] = x.replace("Está entrando", "Entraba").replace("ahora espera", "esperaba")));
           return `<p class="omean"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><span>${parts.join(" ")}</span></p>`;
         })()}
@@ -2394,14 +2399,14 @@ ${tabs.replace(/^        /gm, "    ")}
           const side = push ? `Igual a ${L}: se devuelve` : `${ok ? "Más" : "Menos"} de ${L}${r.money === r.res ? " ✓" : ""}`;
           const mn = r.money === "o" ? "Más" : "Menos";
           const read = push || !r.money ? `<div class="ores2 na"><span>Sin lectura: ${push ? "quedó en la línea" : "no hubo movimiento claro"}</span></div>`
-            : `<div class="ores2 ${r.money === r.res ? "ok" : "ko"}"><b>${r.money === r.res ? "✓" : "✕"}</b><span>El dinero ${r.money === r.res ? "acertó" : "falló"}: fue al ${mn}</span></div>`;
+            : `<div class="ores2 ${r.money === r.res ? "ok" : "ko"}"><b>${r.money === r.res ? "✓" : "✕"}</b><span>La lectura ${r.money === r.res ? "acertó" : "falló"}: apuntaba al ${mn}</span></div>`;
           return `<div class="ores ${push ? "na" : r.money ? (r.money === r.res ? "ok" : "ko") : "na"}"><div class="ores1"><span>Hizo <b>${r.made}</b> pts</span><em class="${ok ? "up" : push ? "" : "dn"}">${side}</em></div>${read}</div>`;
         })() : gDone ? `<div class="ores na"><div class="ores2 na"><span>Esperando el resultado de ESPN…</span></div></div>` : ""}
       </article>`;
     }).join("");
     box.innerHTML = `<section class="card">
         <div class="ch"><h2>Movimiento de líneas</h2><small>${esc(book)}${gDone ? " · final" : started ? " · congelado" : ""}</small></div>
-        ${gDone && nRead ? `<div class="oacc"><div><b class="${nOk / nRead >= 0.5 ? "up" : "dn"}">${nOk}/${nRead}</b><small>${Math.round((nOk / nRead) * 100)}%</small></div><p>El lado al que entró el dinero <b>acertó ${nOk} de ${nRead}</b> veces en este partido.</p></div>` : ""}
+        ${gDone && nRead ? `<div class="oacc"><div><b class="${nOk / nRead >= 0.5 ? "up" : "dn"}">${nOk}/${nRead}</b><small>${Math.round((nOk / nRead) * 100)}%</small></div><p>La lectura del movimiento <b>acertó ${nOk} de ${nRead}</b> veces en este partido.</p></div>` : ""}
         <div class="osum"><div class="up"><b>▲ ${nUp}</b><small>Subieron</small></div><div class="down"><b>▼ ${nDn}</b><small>Bajaron</small></div><div class="flat"><b>= ${nEq}</b><small>Igual</small></div></div>
         <div class="lteams" role="group" aria-label="Equipo">${[g.away, g.home].map((t) => `<button data-ot="${t}" aria-pressed="${t === oT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
       </section>
