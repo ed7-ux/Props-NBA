@@ -1,8 +1,0 @@
-name: probe-mt
-on: workflow_dispatch
-jobs:
-  p:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/probe_mt.py

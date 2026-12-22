@@ -1,0 +1,15 @@
+name: mt-collect
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/mt_collect.py
+      - run: |
+          git config user.name "ed7-ux"; git config user.email "ed7-ux@users.noreply.github.com"
+          git checkout -b mtdata
+          git add -f mt_back.json && git commit -qm "Datos históricos de medio tiempo" && git push -f origin mtdata
