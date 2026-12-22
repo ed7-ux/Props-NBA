@@ -62,15 +62,30 @@ const todayTickets = () => loadB().filter((t) => ticketDay(t) === dayKey(Date.no
 
 async function start(saved) {
   try {
-    const r = await fetch("data/nba.json?h=" + Math.floor(Date.now() / 600000), { cache: "no-store" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    D = await r.json();
+    // Hasta 3 intentos: al cambiar de versión el teléfono puede cortar la descarga ("operation was aborted")
+    let err = null;
+    D = null;
+    for (let i = 0; i < 3 && !D; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 1200 * i));
+      try {
+        const r = await fetch("data/nba.json?h=" + Math.floor(Date.now() / 600000) + (i ? "&r=" + i : ""), { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        D = await r.json();
+      } catch (e) { err = e; }
+    }
+    // Último recurso: la copia guardada en el teléfono
+    if (!D && window.caches) {
+      try { const c = await caches.match("data/nba.json"); if (c) D = await c.json(); } catch (e) { /* sin copia */ }
+    }
+    if (!D) throw err || new Error("sin respuesta");
     // Validación ligera: sin equipos o jugadores el archivo no sirve
     if (!D || typeof D.teams !== "object" || !Array.isArray(D.players) || !D.players.length) throw new Error("datos incompletos (ESPN)");
     D.today = Array.isArray(D.today) ? D.today : [];
   } catch (e) {
     view.innerHTML = `<div class="err"><b>No se pudieron cargar los datos.</b><br>
-      Revisa que exista <code>data/nba.json</code> (ejecuta <code>actualizar_datos.bat</code>) y que abras la app con <code>abrir_app.bat</code>, no con doble clic al archivo.<br><small>${esc(e.message)}</small></div>`;
+      Revisa tu conexión e inténtalo de nuevo.<br><small>${esc(e.message)}</small><br><button class="addbtn" id="retryLoad" style="margin-top:12px">Reintentar</button></div>`;
+    const rb = $("#retryLoad");
+    if (rb) rb.onclick = () => location.reload();
     $("#updated").textContent = "Sin datos";
     return;
   }
