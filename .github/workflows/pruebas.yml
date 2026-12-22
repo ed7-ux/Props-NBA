@@ -1,0 +1,23 @@
+# Revisa en cada cambio que los cálculos no se muevan sin querer (núcleo core.js y respaldo en Python).
+name: Pruebas
+
+on:
+  push:
+    paths: ["core.js", "app.js", "scripts/**", "tests/**"]
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Núcleo igual a lo esperado
+        run: node tests/core_snapshot.js
+      - name: Respaldo en Python igual al núcleo
+        run: python tests/test_respaldo.py
+      - name: Sintaxis
+        run: node --check core.js && node --check app.js && python -m py_compile scripts/*.py
