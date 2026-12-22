@@ -1,3 +1,4 @@
+const APP_VER = "propsnba-v99";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -2681,12 +2682,15 @@ ${tabs.replace(/^        /gm, "    ")}
     const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
     let busy = false, lastRefresh = Date.now();
     // Versión de la app: si se publicó una nueva, se recarga sola (sin perder lo que tenías elegido)
-    let myVer = null;
+    // La versión va escrita dentro de app.js: así se nota si el teléfono tomó un app.js viejo de su memoria
+    const myVer = APP_VER;
     const verOf = async () => { try { const r = await fetch("sw.js?v=" + Date.now(), { cache: "no-store" }); const m = r.ok && (await r.text()).match(/propsnba-v\d+/); return m ? m[0] : null; } catch (e) { return null; } };
-    verOf().then((v) => { myVer = v; });
     const newVersion = async () => {
       const v = await verOf();
-      if (!v || !myVer || v === myVer || typing()) return false;
+      if (!v || v === myVer || typing()) return false;
+      let tries = 0; try { tries = +(sessionStorage.getItem("propsnba-try-" + v) || 0); sessionStorage.setItem("propsnba-try-" + v, tries + 1); } catch (e) { /* sin almacenamiento */ }
+      if (tries >= 3) return false;                       // no recargar sin fin si el servidor aún no la entrega
+      try { const c = await caches.keys(); await Promise.all(c.map((k) => caches.delete(k))); } catch (e) { /* sin caché */ }
       try { sessionStorage.setItem("propsnba-st", JSON.stringify({ tab: st.tab, game: st.game, pid: st.pid, stat: st.stat, n: st.n, team: st.team })); } catch (e) { /* sin almacenamiento */ }
       const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
       if (reg) { try { await reg.update(); } catch (e) { /* sigue */ } }

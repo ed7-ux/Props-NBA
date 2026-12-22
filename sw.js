@@ -1,9 +1,9 @@
 // Props NBA — funciona sin internet con la última copia guardada.
-const CACHE = "propsnba-v98";
+const CACHE = "propsnba-v99";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -13,7 +13,8 @@ const dataKey = (u) => (u.includes("data/nba.json") ? "data/nba.json" : u.includ
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
-    fetch(e.request).then((r) => {
+    // "no-cache": siempre pregunta al servidor si hay versión nueva (sin usar la memoria del teléfono)
+    fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => {
       const copy = r.clone();
       const key = dataKey(e.request.url) || e.request;
       caches.open(CACHE).then((c) => c.put(key, copy));
