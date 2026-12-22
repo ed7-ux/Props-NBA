@@ -34,8 +34,27 @@ function predict(g) {
   };
 }
 
+// Props de un partido: el lado que marca la pestaña Props con la línea principal de DraftKings
+function props(g) {
+  const rows = [];
+  [[g.home, g.away, true], [g.away, g.home, false]].forEach(([t, opp, home]) => C.teamPlayers(t).forEach((p) => {
+    PNCore.STATS.filter((s) => s.k !== "SB").forEach((sd) => {
+      const b = D.odds && D.odds[String(p.id)] && D.odds[String(p.id)][sd.k];
+      if (!b || !b.main || b.main[0] == null) return;
+      const [line, oO, oU] = b.main, m = C.model(p, sd, opp, home, line);
+      if (!m || m.pOver == null || !isFinite(m.pOver)) return;
+      const ov = m.pOver >= 0.5;
+      rows.push({ pid: p.id, k: sd.k, line, side: ov ? "o" : "u", p: r(ov ? m.pOver : 1 - m.pOver, 3), odds: (ov ? oO : oU) || null });
+    });
+  }));
+  return rows;
+}
+
 let out = {};
-if (cmd === "predict") {
+if (cmd === "props") {
+  const g = D.today.find((x) => x.id === gidArg);
+  out = g ? props(g) : [];
+} else if (cmd === "predict") {
   D.today.forEach((g) => { if (g.id && g.utc && Date.parse(g.utc) > now) { const p = predict(g); if (p) out[g.id] = p; } });
 } else if (cmd === "value") {
   const g = D.today.find((x) => x.id === gidArg);

@@ -38,7 +38,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           # Archivos que SOLO escribe este ciclo: la copia local siempre es la más completa
-          PROPIOS="data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json"
+          PROPIOS="data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json data/aciertos.json"
           subir() {                       # push con reintentos; en un choque se queda con lo nuestro
             for i in 1 2 3 4 5; do
               git push -q && return 0

@@ -1562,6 +1562,12 @@ def lineups_only():
         valor.run(base, out, games, now, log=log)
     except Exception as e:  # noqa: BLE001
         log(f"   valor: error {e.__class__.__name__}")
+    # Aciertos de la app en Props: se guardan al empezar cada partido y se califican al terminar (data/aciertos.json)
+    try:
+        import aciertos
+        aciertos.run(out, games, now, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"   aciertos: error {e.__class__.__name__}: {e}")
     # Validación ligera: se quita lo dañado antes de guardarlo (y queda en el registro de qué fuente vino)
     try:
         import validar

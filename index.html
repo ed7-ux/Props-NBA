@@ -53,7 +53,7 @@
     else if (/[?&]dev\b/.test(q)) localStorage.setItem("propsnba_dev", "1");
     dev = localStorage.getItem("propsnba_dev") === "1";
   } catch (e) { dev = /[?&]dev\b/.test(q); }
-  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/propsia.js", "js/odds.js", "js/main.js"]); if (MANT) document.title = "Props NBA · prueba"; return; }
+  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/propsia.js", "js/odds.js", "js/aciertos.js", "js/main.js"]); if (MANT) document.title = "Props NBA · prueba"; return; }
   document.body.innerHTML = '<div class="mant"><div class="mant-logo" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0B0F17" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/></svg></div><h1>Props NBA</h1><p class="mant-t">En mantenimiento</p><p class="mant-s">Estamos mejorando la app por dentro. Los datos se siguen guardando y vuelve en cuanto terminemos.</p></div>';
   // Se recarga sola cuando termina el mantenimiento (cambia la versión)
   var v0 = null;

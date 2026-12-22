@@ -185,6 +185,10 @@ async function loadLive() {
       const r4 = await fetch("data/valor.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
       if (r4.ok) D.valor = await r4.json();
     } catch (e) { /* todavía sin cuotas con valor guardadas */ }
+    try {
+      const r5 = await fetch("data/aciertos.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+      if (r5.ok) { const j = await r5.json(); if (j && typeof j.games === "object") D.aciertos = j; }
+    } catch (e) { /* todavía sin aciertos guardados */ }
     return true;
   } catch (e) { return false; }
 }

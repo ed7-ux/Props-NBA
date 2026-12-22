@@ -54,9 +54,9 @@ function renderAll() {
       </div>`;
   view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
-  <div id="sSlot"></div>
+  <div id="sSlot" class="sslot">${st.tab === "player" ? `<button class="acbtn${st.acOpen ? " on" : ""}" id="acBtn" aria-label="Aciertos de la app">📊 <span>${acBtnTxt()}</span></button>` : ""}</div>
   <div class="layout">
-    <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
+    <aside class="side"${st.tab === "ia" || (st.tab === "player" && st.acOpen) ? " hidden" : ""}>
       ${st.tab === "game" || st.tab === "odds" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `${slateDate().toDateString() === new Date().toDateString() ? "Hoy" : slateDate().toDateString() === new Date(Date.now() + 864e5).toDateString() ? "Mañana" : "Partidos"} · ${esc(slateDate().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${((st.tab === "odds" ? st.oMode : st.gMode) || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
       ${(st.tab === "game" && st.gMode === "cal") || (st.tab === "odds" && st.oMode === "cal") ? "" : gSel}
       <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") && !(st.tab === "odds" && st.oMode === "cal") ? "" : " hidden"}>
@@ -67,7 +67,7 @@ ${tabs.replace(/^        /gm, "    ")}
     </aside>
 
     <main class="main">
-      ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
+      ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : st.acOpen ? `<div id="acView" style="display:flex;flex-direction:column;gap:12px"></div>` : `
       <section class="card pcard1">
         <div class="lteams pteams" role="group" aria-label="Equipo">
           ${[st.game.away, st.game.home].map((t) => `<button data-team="${t}" aria-pressed="${st.team === t}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}
@@ -121,7 +121,9 @@ ${tabs.replace(/^        /gm, "    ")}
 
   // Buscador fijo debajo de las pestañas (solo en Props)
   const sb = $("#searchBox") || searchEl;
-  if (st.tab === "player") { $("#sSlot").appendChild(sb); sb.hidden = false; } else { sb.hidden = true; document.body.appendChild(sb); }
+  if (st.tab === "player") { $("#sSlot").insertBefore(sb, $("#acBtn")); sb.hidden = false; } else { sb.hidden = true; document.body.appendChild(sb); }
+  const acB = $("#acBtn");
+  if (acB) acB.addEventListener("click", () => { st.acOpen = !st.acOpen; renderAll(); window.scrollTo(0, 0); });
   // Eventos
   view.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => { st.gOpen = false; setGame(today[+b.dataset.game], false); renderAll(); }));
   const gs = $("#gSel");
@@ -140,6 +142,7 @@ ${tabs.replace(/^        /gm, "    ")}
   if (st.tab === "game") { if (st.gMode === "cal") renderPast(); else renderGame(); return; }
   if (st.tab === "odds") { renderOdds(); return; }
   if (st.tab === "ia") { renderIA(); return; }
+  if (st.acOpen) { renderAciertos(); return; }
   view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
   view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.plOpen = false; autoLine(); renderAll(); }));
   const pSel = $("#pSel"); if (pSel) pSel.addEventListener("click", () => { st.plOpen = !st.plOpen; keepScroll(renderAll); });
