@@ -1128,3 +1128,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .ores1 b { font-family: var(--display); font-size: 20px; color: var(--txt, #E8EDF5); } .ores1 em { font-style: normal; font-weight: 700; } .ores1 em.up { color: var(--good); } .ores1 em.dn { color: var(--bad); }
 .ores2 { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0F151F; font-size: 12px; color: var(--txt2); }
 .ores2 b { font-size: 14px; } .ores2.ok b { color: var(--good); } .ores2.ko b { color: var(--bad); }
+.bshare { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 9px 14px; border-radius: 10px; border: 1px solid #FF8A3D; background: #2A1C12; color: #FF8A3D; font: 700 14px Inter, sans-serif; cursor: pointer; }
+.bshare:disabled { opacity: .7; } .bact .bdel { margin-left: auto; }

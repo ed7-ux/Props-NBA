@@ -1773,6 +1773,74 @@ ${tabs.replace(/^        /gm, "    ")}
     const s = rs.some((r) => r.s === "loss") ? "loss" : rs.some((r) => r.s === "live") ? "live" : rs.some((r) => r.s === "pend") ? (t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "live" : "pend") : rs.every((r) => r.s === "void") ? "void" : "win";
     return { s, rs };
   }
+  // Imagen del boleto para compartir (canvas → PNG → menú de compartir del celular o descarga en PC)
+  async function shareTicket(t, btn) {
+    const old = btn.innerHTML; btn.disabled = true; btn.textContent = "Creando imagen…";
+    try {
+      const r = ticketResult(t), S = 2, Wd = 360, rowH = 54, n = t.legs.length;
+      const H = 70 + 92 + 10 + n * rowH + 14 + 42;
+      const cv = document.createElement("canvas"); cv.width = Wd * S; cv.height = H * S;
+      const c = cv.getContext("2d"); c.scale(S, S);
+      await (document.fonts && document.fonts.ready);
+      const F = (w, z, f) => `${w} ${z}px ${f === "d" ? "'Space Grotesk'," : ""} Inter, system-ui, sans-serif`;
+      const rr = (x, y, w, h, rad) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, rad) : c.rect(x, y, w, h); };
+      const ST = { win: ["GANADO", "#4ADE80", "#0B0F17", "#4ADE80"], loss: ["PERDIDO", "#FF6B81", "#0B0F17", "#FF6B81"], live: ["EN JUEGO", "#3A2E0A", "#F5B800", "#263042"], pend: ["PENDIENTE", "#1E2735", "#C3CCDA", "#263042"], void: ["ANULADO", "#1E2735", "#C3CCDA", "#263042"] }[r.s] || ["", "#1E2735", "#C3CCDA", "#263042"];
+      // fondo
+      const bgc = r.s === "win" ? "#123222" : r.s === "loss" ? "#33141B" : "#1A2232";
+      const gr = c.createLinearGradient(0, 0, Wd * 0.6, H); gr.addColorStop(0, bgc); gr.addColorStop(0.7, "#0B0F17"); gr.addColorStop(1, "#0B0F17");
+      rr(0, 0, Wd, H, 20); c.fillStyle = gr; c.fill(); c.lineWidth = 1.5; c.strokeStyle = ST[3]; c.stroke();
+      c.save(); rr(0, 0, Wd, H, 20); c.clip();
+      // cabecera
+      rr(18, 20, 32, 32, 8); c.fillStyle = "#FF8A3D"; c.fill();
+      c.font = "18px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("🏀", 34, 37);
+      c.textAlign = "left"; c.fillStyle = "#E8EDF5"; c.font = F(700, 17, "d"); c.fillText("Props NBA", 60, 37);
+      const dd = new Date(t.saved || Date.now()).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " ");
+      c.textAlign = "right"; c.fillStyle = "#8A97AB"; c.font = F(500, 12); c.fillText(dd.charAt(0).toUpperCase() + dd.slice(1), Wd - 18, 37);
+      // cuota total
+      rr(18, 70, Wd - 36, 82, 14); c.fillStyle = "#0F151F"; c.fill();
+      c.textAlign = "left"; c.fillStyle = "#8A97AB"; c.font = F(600, 11); c.fillText("CUOTA TOTAL", 32, 92);
+      c.fillStyle = r.s === "win" ? "#4ADE80" : "#E8EDF5"; c.font = F(700, 34, "d"); c.fillText(fmtDec(t.total), 32, 124);
+      const done = r.rs.filter((x) => x.s === "win" && !x.live).length + r.rs.filter((x) => x.s === "win" && x.live).length;
+      const tag = `${r.s === "win" ? "✓ " : r.s === "loss" ? "✕ " : ""}${ST[0]} · ${done}/${n}`;
+      c.font = F(800, 12); const tw = c.measureText(tag).width + 20;
+      rr(Wd - 32 - tw, 88, tw, 26, 8); c.fillStyle = ST[1]; c.fill();
+      c.fillStyle = ST[2]; c.textAlign = "center"; c.fillText(tag, Wd - 32 - tw / 2, 101);
+      c.fillStyle = "#8A97AB"; c.font = F(500, 11); c.textAlign = "right"; c.fillText(`${n} selecciones`, Wd - 32, 132);
+      // logos
+      const logo = (abbr) => new Promise((ok) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png`; setTimeout(() => ok(null), 4000); });
+      const teams = t.legs.map((l) => l.team || (byId.get(l.pid) || {}).t || "");
+      const imgs = await Promise.all(teams.map((x) => (x ? logo(x) : null)));
+      const shortN = (nm) => { const w = nm.split(" "); return w.length > 1 ? w[0][0] + ". " + w.slice(1).join(" ") : nm; };
+      const LC = { win: ["#4ADE80", "✓"], loss: ["#FF6B81", "✕"], live: ["#F5B800", "▸"], pend: ["#3A4557", "•"], void: ["#3A4557", "–"] };
+      t.legs.forEach((l, i) => {
+        const y = 162 + i * rowH, x = r.rs[i], lc = LC[x.s] || LC.pend;
+        c.strokeStyle = "#1E2735"; c.lineWidth = 1; c.beginPath(); c.moveTo(18, y); c.lineTo(Wd - 18, y); c.stroke();
+        const cy = y + rowH / 2;
+        c.beginPath(); c.arc(29, cy, 11, 0, 7); c.fillStyle = lc[0]; c.fill();
+        c.fillStyle = "#0B0F17"; c.font = F(800, 11); c.textAlign = "center"; c.fillText(lc[1], 29, cy + 1);
+        c.beginPath(); c.arc(58, cy, 12, 0, 7); c.fillStyle = TCOL[teams[i]] || "#222C3B"; c.fill();
+        if (imgs[i]) { c.save(); c.beginPath(); c.arc(58, cy, 12, 0, 7); c.fillStyle = "#1A2232"; c.fill(); c.clip(); c.drawImage(imgs[i], 46, cy - 12, 24, 24); c.restore(); }
+        else { c.fillStyle = "#fff"; c.font = F(700, 7); c.fillText(teams[i], 58, cy + 1); }
+        c.textAlign = "left"; c.fillStyle = "#E8EDF5"; c.font = F(700, 14); c.fillText(shortN(l.n), 80, cy - 8);
+        c.fillStyle = "#8A97AB"; c.font = F(500, 12);
+        c.fillText(`${l.side === "u" ? "Menos" : "Más"} de ${r1(l.line)} ${(STATS.find((q) => q.k === l.k) || {}).unit || ""}`, 80, cy + 10);
+        const rt = x.s === "win" && x.live ? `Lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `Hizo ${r1(x.v)}` : x.s === "void" ? "No jugó" : x.s === "live" ? (x.v != null ? `Lleva ${r1(x.v)}` : "En juego") : `${l.away} @ ${l.home}`;
+        c.textAlign = "right"; c.fillStyle = x.s === "win" ? "#4ADE80" : x.s === "loss" ? "#FF6B81" : x.s === "live" ? "#F5B800" : "#8A97AB"; c.font = F(700, 13); c.fillText(rt, Wd - 18, cy);
+      });
+      // pie
+      c.fillStyle = "#0F151F"; c.fillRect(0, H - 40, Wd, 40);
+      c.fillStyle = "#8A97AB"; c.font = F(500, 11); c.textAlign = "center"; c.fillText("Análisis con estadísticas + Líneas DraftKings", Wd / 2, H - 20);
+      c.restore();
+      const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
+      const file = new File([blob], `boleto-${t.id}.png`, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Mi boleto · Props NBA" }); } catch (e) { /* cancelado */ }
+      } else {
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+    } catch (e) { alert("No se pudo crear la imagen del boleto."); }
+    btn.disabled = false; btn.innerHTML = old;
+  }
   function boletosHTML() {
     const all = loadB();
     if (!all.length) return "";
@@ -1828,7 +1896,7 @@ ${tabs.replace(/^        /gm, "    ")}
       ${res.length ? res.map(({ t, r }) => `<div class="bol ${r.s}">
         <div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${t.legs.length} selecciones</span><b>${fmtDec(t.total)}</b></div>
         <ul>${t.legs.map((l, i) => { const x = r.rs[i]; return `<li class="${x.s}"><i>${LEG[x.s]}</i><span><b>${esc(shortN(l.n))}</b> ${l.side === "u" ? "menos" : "más"} de ${r1(l.line)} ${esc((STATS.find((q) => q.k === l.k) || {}).unit || "")}</span><em>${x.s === "win" && x.live ? `lleva ${r1(x.v)}` : x.s === "win" || x.s === "loss" ? `hizo ${r1(x.v)}` : x.s === "void" ? "no jugó" : x.s === "live" ? (x.v != null ? `lleva ${r1(x.v)}` : "en juego") : esc(l.away) + " @ " + esc(l.home)}</em></li>`; }).join("")}</ul>
-        <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "Ver boleto" : "Abrir boleto"}</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
+        <div class="bact"><button class="bopen" data-bopen="${t.id}">${t.legs.some((l) => l.utc && Date.parse(l.utc) <= Date.now()) ? "Ver boleto" : "Abrir boleto"}</button><button class="bshare" data-bshare="${t.id}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Compartir</button><button class="bdel" data-bdel="${t.id}">Borrar</button></div>
       </div>`).join("") : `<div class="empty">${mode === "hoy" ? "Todavía no guardas boletos hoy." : "No guardaste boletos ese día."}</div>`}
       ${info(`"Más de": ✓ al pasar su línea, ✕ si su partido termina sin llegar. "Menos de": ✕ en cuanto pasa la línea, ✓ si termina debajo. Con una ✕ el boleto queda perdido. Se guardan solo en este navegador.`, "¿Cómo se marcan?")}
     </section>`;
@@ -2386,6 +2454,9 @@ ${tabs.replace(/^        /gm, "    ")}
     }));
     const cl = $("#iaClose");
     if (cl) cl.addEventListener("click", () => { st.ia.view = null; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.swapOpen = null; st.ia.total = ""; re(); });
+    box.querySelectorAll("[data-bshare]").forEach((b) => b.addEventListener("click", () => {
+      const t = loadB().find((x) => x.id === b.dataset.bshare); if (t) shareTicket(t, b);
+    }));
     box.querySelectorAll("[data-bdel]").forEach((b) => b.addEventListener("click", () => {
       if (!confirm("¿Borrar este boleto?")) return;
       saveB(loadB().filter((t) => t.id !== b.dataset.bdel)); re();
