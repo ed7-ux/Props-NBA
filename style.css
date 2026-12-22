@@ -1241,3 +1241,13 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .vcr span { font-size: 12px; color: var(--muted); }
 .vcr em { font-style: normal; font-weight: 700; }
 .vcr em.up { color: #4ADE80; } .vcr em.dn { color: #FF6B81; }
+
+/* Líderes por equipo: lo que lleva en vivo / lo que hizo, en la esquina de la foto */
+.lpw { position: relative; width: 40px; height: 40px; }
+.lbd { position: absolute; top: -8px; right: -7px; display: flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font: 700 12px var(--display); line-height: 16px; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); white-space: nowrap; z-index: 1; }
+.lbd.live { background: var(--bg); border: 1.5px solid #FF4D5E; color: #fff; }
+.lbd.live i { width: 6px; height: 6px; border-radius: 3px; background: #FF4D5E; animation: lvp 1.6s ease-in-out infinite; }
+.lbd.ok { background: #12301F; border: 1.5px solid #4ADE80; color: #4ADE80; }
+.lbd.no { background: #3A1620; border: 1.5px solid #FF6B81; color: #FF6B81; }
+.lvtag { color: #FF4D5E; font-weight: 700; }
+@keyframes lvp { 50% { opacity: .35; } }

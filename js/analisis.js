@@ -537,7 +537,9 @@ function renderGame() {
     const pl = x.c.p, bk = bookOf(pl.id, SK.k), ev = x.c[scK];
     const line = bk && bk.main ? bk.main[0] : Math.max(0.5, Math.round(ev) - 0.5);
     const lb = g && liveBox[g.id], gDone = !!(g && (g.done || (lb && lb.done)));
-    let made = null;
+    let made = null, liveV = null;
+    // En vivo: lo que lleva (box score de ESPN que ya se descarga para el partido)
+    if (!gDone && lb && g.utc && Date.parse(g.utc) <= Date.now()) { const ps = lb.ps && lb.ps[pl.id]; if (ps) liveV = val(ps, SK); }
     if (gDone) {
       const ps = lb && lb.ps && lb.ps[pl.id];
       if (ps && ps[3] > 0) made = val(ps, SK);
@@ -547,7 +549,7 @@ function renderGame() {
     const oppT = pl.t === P.home ? P.away : P.home, mm = model(pl, SK, oppT, pl.t === P.home, line);
     const ov = mm.pOver >= 0.5, pSide = ov ? mm.pOver : 1 - mm.pOver;
     const sideOdds = bk && bk.main ? (ov ? bk.main[1] : bk.main[2]) : null;
-    return { pl, team: x.c.team, pts: mm.proj, pr: x.pr, prG: x.prG, line, gDone, made, real: !!(bk && bk.main), odds: sideOdds, ov, pSide,
+    return { pl, team: x.c.team, pts: mm.proj, pr: x.pr, prG: x.prG, line, gDone, made, liveV, real: !!(bk && bk.main), odds: sideOdds, ov, pSide,
       hits: [5, 10, 15, 20].map((k) => { const gs = pl.g.slice(-k); const h = gs.filter((g) => (ov ? val(g, SK) > line : val(g, SK) < line)).length; return { k, h, n: gs.length, c: gs.length && h / gs.length >= 0.7 ? "hi" : gs.length && h / gs.length >= 0.5 ? "md" : "lo" }; }) };
   });
 
@@ -658,14 +660,14 @@ function renderGame() {
   </section>` : ""}
 
   <details class="card dd" open>
-    <summary><div><h2>Líderes por equipo</h2><small>Top 4</small></div><i aria-hidden="true">▾</i></summary>
+    <summary><div><h2>Líderes por equipo</h2><small>Top 4${scorers.some((x) => x.liveV != null) ? ` · <span class="lvtag">● En vivo</span>` : scorers.some((x) => x.gDone) ? " · Final" : ""}</small></div><i aria-hidden="true">▾</i></summary>
     <div class="lseg" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asist."]].map(([k, l]) => `<button data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
     <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
     <div class="lhead"><span>Jugador · su prop (igual que en Props)</span><span>% de ser el líder</span></div>
     <div class="lrows">${scorers.map((x, i) => { const pc = Math.round(x.pr * 100), cl = x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo";
       const POSN = { G: "Base", F: "Alero", C: "Pívot" };
       return `<button class="lrow${i === 0 ? " top" : ""}" data-goto="${x.pl.id}" data-st="${SK.k}">
-      <span class="lrk">${i + 1}</span>${photo(x.pl.id, x.pl.n, "pa")}
+      <span class="lrk">${i + 1}</span><span class="lpw">${photo(x.pl.id, x.pl.n, "pa")}${x.liveV != null ? `<span class="lbd live" title="Lleva en vivo"><i></i>${x.liveV}</span>` : x.gDone && x.made != null ? (() => { const hit = x.ov ? x.made > x.line : x.made < x.line; return `<span class="lbd ${hit ? "ok" : "no"}">${hit ? "✓" : "✕"} ${x.made}</span>`; })() : ""}</span>
       <span class="lnm"><b>${esc(x.pl.n)} <em>${POSN[x.pl.pos] || ""}</em></b><small>${x.ov ? "Más" : "Menos"} de <b>${r1(x.line)}</b>${x.odds ? ` · ${fmtDec(x.odds)}` : x.real ? "" : " · estimada"} · <b class="${x.pSide >= 0.6 ? "lpg" : x.pSide >= 0.52 ? "lpy" : ""}">${Math.round(x.pSide * 100)}%</b> · esperamos <b>${r1(x.pts)}</b></small></span>
       <span class="lpc ${cl}">${pc}%<small>líder</small></span>
       <span class="lbar ${cl}"><i style="width:${Math.max(3, pc)}%"></i></span>
