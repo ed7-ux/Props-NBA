@@ -1390,6 +1390,11 @@ def archive_day(games, live):
             oh = json.load(f).get("games") or {}
     except (OSError, ValueError):
         oh = {}
+    try:
+        with open(OUT_FILE, encoding="utf-8") as f:
+            team_of = {str(p["id"]): p["t"] for p in json.load(f).get("players", [])}
+    except (OSError, ValueError):
+        team_of = {}
     by_day = {}
     for g in games:
         if not g.get("id") or not g.get("utc"):
@@ -1400,7 +1405,11 @@ def archive_day(games, live):
         by_day.setdefault(day, {})[gid] = {
             "home": g["home"], "away": g["away"], "utc": g["utc"], "lines": (live.get("lines") or {}).get(gid) or g.get("lines"),
             "lo": (live.get("linesOpen") or {}).get(gid), "k": k or None, "ko": (live.get("kalshiOpen") or {}).get(gid),
-            "l": (oh.get(gid) or {}).get("l"), "half": (res.get(gid) or {}).get("half")}
+            "l": (oh.get(gid) or {}).get("l"), "half": (res.get(gid) or {}).get("half"),
+            # Odds: movimiento de la línea de puntos de cada jugador, su equipo y lo que hizo (minutos, puntos)
+            "p": (oh.get(gid) or {}).get("p"),
+            "team": {pid: team_of.get(pid) for pid in ((oh.get(gid) or {}).get("p") or {}) if team_of.get(pid)} or None,
+            "ps": {pid: v[:2] for pid, v in ((res.get(gid) or {}).get("ps") or {}).items()} or None}
     os.makedirs(DAYS_DIR, exist_ok=True)
     for day, gs in by_day.items():
         path = os.path.join(DAYS_DIR, f"{day}.json")

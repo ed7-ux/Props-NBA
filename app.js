@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v110";
+const APP_VER = "propsnba-v111";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -366,9 +366,9 @@ ${tabs.replace(/^        /gm, "    ")}
     <div id="sSlot"></div>
     <div class="layout">
       <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
-        ${st.tab === "game" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `${slateDate().toDateString() === new Date().toDateString() ? "Hoy" : slateDate().toDateString() === new Date(Date.now() + 864e5).toDateString() ? "Mañana" : "Partidos"} · ${esc(slateDate().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gMode || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
-        ${st.tab === "game" && st.gMode === "cal" ? "" : gSel}
-        <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") ? "" : " hidden"}>
+        ${st.tab === "game" || st.tab === "odds" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `${slateDate().toDateString() === new Date().toDateString() ? "Hoy" : slateDate().toDateString() === new Date(Date.now() + 864e5).toDateString() ? "Mañana" : "Partidos"} · ${esc(slateDate().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${((st.tab === "odds" ? st.oMode : st.gMode) || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
+        ${(st.tab === "game" && st.gMode === "cal") || (st.tab === "odds" && st.oMode === "cal") ? "" : gSel}
+        <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") && !(st.tab === "odds" && st.oMode === "cal") ? "" : " hidden"}>
           ${gameBtns || `<div class="empty">No hay partidos hoy. Elige los equipos a mano.</div>`}
           <button class="linkbtn" id="manualBtn" aria-expanded="${st.manual}">${st.manual ? "Partido elegido a mano" : "Otro partido…"}</button>
         </div>
@@ -445,7 +445,7 @@ ${tabs.replace(/^        /gm, "    ")}
       mA.addEventListener("change", upd); mH.addEventListener("change", upd);
     }
     view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tab = b.dataset.tab; renderAll(); }));
-    view.querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => { st.gMode = b.dataset.gm; st.pGid = null; renderAll(); }));
+    view.querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => { if (st.tab === "odds") { st.oMode = b.dataset.gm; st.oGid = null; } else { st.gMode = b.dataset.gm; st.pGid = null; } renderAll(); }));
     if (st.tab === "game") { if (st.gMode === "cal") renderPast(); else renderGame(); return; }
     if (st.tab === "odds") { renderOdds(); return; }
     if (st.tab === "ia") { renderIA(); return; }
@@ -2246,26 +2246,77 @@ ${tabs.replace(/^        /gm, "    ")}
   }
 
   // ---------- Odds: movimiento de líneas de los principales anotadores ----------
-  function renderOdds() {
+  // Odds · días pasados (calendario): movimiento de las líneas de puntos y si acertó el dinero
+  function renderOddsPast() {
     const box = $("#gview");
-    const g = st.game && (D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away);
+    const all = Object.entries(D.hist || {}).filter(([, h]) => h && h.res && h.date);
+    const byDay = new Map();
+    all.forEach(([gid, h]) => { if (!byDay.has(h.date)) byDay.set(h.date, []); byDay.get(h.date).push([gid, h]); });
+    const days = [...byDay.keys()].sort();
+    const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); let x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
+    if (!days.length) { box.innerHTML = `<section class="card"><h2>Calendario</h2><p class="note">Aún no hay partidos terminados guardados.</p></section>`; return; }
+    const sel = st.oDay && byDay.has(st.oDay) ? st.oDay : days[days.length - 1];
+    const arc = pastArc[sel];
+    if (arc === undefined) { box.innerHTML = `<p class="note">Cargando…</p>`; loadDay(sel).then(() => { if (st.tab === "odds" && st.oMode === "cal") renderOddsPast(); }); return; }
+    // ¿acertó el lado al que entró el dinero? (misma regla que la pestaña Odds)
+    const money = (seq) => { const a = seq[0], b = seq[seq.length - 1];
+      if (a[2] != null && a[3] != null && (Math.abs(b[2] - a[2]) >= 0.03 || Math.abs(b[3] - a[3]) >= 0.03)) { if (b[3] < a[3] && b[2] >= a[2]) return "u"; if (b[2] < a[2] && b[3] >= a[3]) return "o"; }
+      return b[1] > a[1] ? "o" : b[1] < a[1] ? "u" : null; };
+    const read = (a) => { let ok = 0, n = 0; if (!a || !a.p) return null;
+      // los 4 de cada equipo con la línea más alta, igual que en la vista del partido
+      const rows = Object.entries(a.p).map(([pid, seq]) => ({ pid, seq, t: (a.team || {})[pid] })).filter((r) => r.seq.length);
+      [a.away, a.home].forEach((t) => rows.filter((r) => r.t === t).sort((x, y) => y.seq[y.seq.length - 1][1] - x.seq[x.seq.length - 1][1]).slice(0, 4).forEach((r) => {
+        const m = money(r.seq), x = a.ps && a.ps[r.pid], L = r.seq[r.seq.length - 1][1];
+        if (!m || !x || !(x[0] > 0) || x[1] === L) return; n++; if ((x[1] > L ? "o" : "u") === m) ok++; }));
+      return n ? [ok, n] : null; };
+    if (st.oGid && arc && arc[st.oGid]) {
+      const a = arc[st.oGid];
+      renderOdds({ g: { id: st.oGid, home: a.home, away: a.away, utc: a.utc, done: true }, p: a.p, ps: a.ps, team: a.team, dayTxt: fmtDay(sel) });
+      return;
+    }
+    const ym = st.ocM || Math.floor(sel / 100), y = Math.floor(ym / 100), mo = ym % 100;
+    const first = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
+    let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mName = mName.charAt(0).toUpperCase() + mName.slice(1);
+    const cells = []; for (let i = 0; i < lead; i++) cells.push(`<span></span>`);
+    for (let d = 1; d <= nd; d++) { const k = ym * 100 + d; cells.push(byDay.has(k) ? `<button class="${k === sel ? "on" : ""}" data-oday="${k}" aria-pressed="${k === sel}" aria-label="${fmtDay(k)}">${d}<i class="void"></i></button>` : `<span>${d}<i></i></span>`); }
+    const list = (byDay.get(sel) || []).slice().sort((x, z) => Date.parse(x[1].utc) - Date.parse(z[1].utc));
+    let tok = 0, tn = 0;
+    const items = list.map(([gid, h]) => { const a = arc && arc[gid], rr = a && a.p ? read({ ...a }) : null; if (rr) { tok += rr[0]; tn += rr[1]; }
+      return `<button class="pgm" data-ogid="${gid}"${a && a.p ? "" : " disabled"}>
+        <div class="pgt"><div>${photoTeam(h.away)}<b>${esc(teamName(h.away))}</b><em class="${h.res.as > h.res.hs ? "w" : ""}">${h.res.as}</em></div><div>${photoTeam(h.home)}<b>${esc(teamName(h.home))}</b><em class="${h.res.hs > h.res.as ? "w" : ""}">${h.res.hs}</em></div></div>
+        <div class="pgs">${rr ? `<b class="${rr[0] / rr[1] >= 0.5 ? "up" : "dn"}">${rr[0]}/${rr[1]}</b><small>acertó el dinero</small>` : `<small>${a && a.p ? "sin movimiento" : "sin datos"}</small>`}</div><i aria-hidden="true">›</i></button>`; }).join("");
+    box.innerHTML = `<section class="card"><div class="cal">
+        <div class="calh"><button id="oPrev" aria-label="Mes anterior">‹</button><b>${esc(mName)}</b><button id="oNext" aria-label="Mes siguiente">›</button></div>
+        <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div></div></section>
+      <div class="pdh"><b>${esc(fmtDay(sel))}</b><span>${tn ? `el dinero acertó <b class="${tok / tn >= 0.5 ? "up" : "dn"}">${tok}/${tn}</b> (${Math.round((tok / tn) * 100)}%)` : arc ? "" : "sin datos guardados ese día"}</span></div>
+      <div class="plist2">${items}</div>`;
+    box.querySelectorAll("[data-oday]").forEach((b) => b.addEventListener("click", () => { st.oDay = +b.dataset.oday; keepScroll(renderOddsPast); }));
+    box.querySelectorAll("[data-ogid]").forEach((b) => b.addEventListener("click", () => { st.oGid = b.dataset.ogid; renderOddsPast(); window.scrollTo({ top: 0 }); }));
+    const cm = (dx) => { let yy = y, mm = mo + dx; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ocM = yy * 100 + mm; keepScroll(renderOddsPast); };
+    $("#oPrev").addEventListener("click", () => cm(-1)); $("#oNext").addEventListener("click", () => cm(1));
+  }
+
+  function renderOdds(pc) {
+    const box = $("#gview");
+    if (!pc && st.oMode === "cal") { renderOddsPast(); return; }
+    const g = pc ? pc.g : st.game && (D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away);
     const book = String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
     if (!g) { box.innerHTML = `<section class="card"><h2>Movimiento de líneas</h2><p class="note">Elige un partido de hoy.</p></section>`; return; }
-    const HG = (D.oddsHist && D.oddsHist.games && D.oddsHist.games[g.id]) || { p: {} };
+    const HG = pc ? { p: pc.p || {} } : (D.oddsHist && D.oddsHist.games && D.oddsHist.games[g.id]) || { p: {} };
     const started = !!(g.utc && Date.parse(g.utc) <= Date.now());
     // jugadores: los que tienen historial o línea actual de puntos
     const ids = new Set(Object.keys(HG.p || {}).map(Number));
-    [g.home, g.away].forEach((t) => (byTeam.get(t) || []).forEach((p) => { const o = D.odds && D.odds[p.id]; if (o && o.PTS && o.PTS.main) ids.add(p.id); }));
+    if (!pc) [g.home, g.away].forEach((t) => (byTeam.get(t) || []).forEach((p) => { const o = D.odds && D.odds[p.id]; if (o && o.PTS && o.PTS.main) ids.add(p.id); }));
     const rows = [...ids].map((pid) => {
-      const pl = byId.get(pid); if (!pl || (pl.t !== g.home && pl.t !== g.away)) return null;
+      const pl = byId.get(pid); if (!pl || (!pc && pl.t !== g.home && pl.t !== g.away)) return null;
       let seq = (HG.p[pid] || []).slice();
-      const cur = D.odds && D.odds[pid] && D.odds[pid].PTS && D.odds[pid].PTS.main;
+      const cur = !pc && D.odds && D.odds[pid] && D.odds[pid].PTS && D.odds[pid].PTS.main;
       if (!seq.length && cur) seq = [[D.oddsUpdated || new Date().toISOString(), cur[0], cur[1], cur[2]]];
       if (!seq.length) return null;
-      return { pl, seq, first: seq[0], last: seq[seq.length - 1] };
+      return { pl, t: (pc && pc.team && pc.team[pid]) || pl.t, seq, first: seq[0], last: seq[seq.length - 1] };
     }).filter(Boolean);
     const oT = st.oT === g.home || st.oT === g.away ? st.oT : g.away;
-    const top = [g.away, g.home].flatMap((t) => rows.filter((r) => r.pl.t === t).sort((a, b) => b.last[1] - a.last[1]).slice(0, 4));
+    const top = [g.away, g.home].flatMap((t) => rows.filter((r) => r.t === t).sort((a, b) => b.last[1] - a.last[1]).slice(0, 4));
     if (!top.length) {
       box.innerHTML = `<section class="card"><h2>Movimiento de líneas</h2><p class="note">${esc(book)} todavía no publica las líneas de puntos de este partido. El movimiento empieza a guardarse en cuanto salgan.</p></section>`;
       return;
@@ -2282,9 +2333,10 @@ ${tabs.replace(/^        /gm, "    ")}
       return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5"/>` + (stepped ? pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${color}"/>`).join("") : "");
     };
     // Partido terminado: puntos reales y si acertó el lado al que entró el dinero
-    const lb = liveBox[g.id], gDone = !!(g.done || (lb && lb.done));
+    const lb = liveBox[g.id], gDone = !!(pc || g.done || (lb && lb.done));
     const madeOf = (pl) => {
       if (!gDone) return null;
+      if (pc) { const x = pc.ps && pc.ps[pl.id]; return x && x[0] > 0 ? x[1] : null; }
       const ps = lb && lb.ps && lb.ps[pl.id];
       if (ps && ps[3] > 0) return val(ps, STATS[0]);
       const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home, gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day));
@@ -2314,9 +2366,9 @@ ${tabs.replace(/^        /gm, "    ")}
       const col = tr === "up" ? "#4ADE80" : tr === "down" ? "#FF6B81" : "#8A97AB";
       const lines = r.seq.map((x) => x[1]), lo = Math.min(...lines) - 0.5, hi = Math.max(...lines) + 0.5;
       const ov = r.seq.map((x) => x[2]), un = r.seq.map((x) => x[3]);
-      if (r.pl.t !== oT) return "";
+      if (r.t !== oT) return "";
       return `<article class="ocard">
-        <div class="och">${photo(r.pl.id, r.pl.n, "pa")}<div class="ocn"><b>${esc(r.pl.n)} <em>· ${esc(r.pl.t)}</em></b><small>Línea de puntos</small></div>
+        <div class="och">${photo(r.pl.id, r.pl.n, "pa")}<div class="ocn"><b>${esc(r.pl.n)} <em>· ${esc(r.t)}</em></b><small>Línea de puntos</small></div>
           <span class="otag ${tr}">${tr === "up" ? `▲ +${r1(d)}` : tr === "down" ? `▼ −${r1(-d)}` : "= Igual"}</span></div>
         <div class="obig"><span>${r1(r.first[1])}</span><i>→</i><b class="${tr}">${r1(r.last[1])}</b><small>${esc(tm(r.first[0]))} → ${esc(tm(r.last[0]))}</small></div>
         <svg viewBox="0 0 ${W} 56" class="osvg" role="img" aria-label="Movimiento de la línea de ${esc(r.pl.n)}"><line x1="0" y1="55" x2="${W}" y2="55" stroke="#222C3B"/>${chart(lines, 56, col, true, lo, hi)}</svg>
@@ -2355,7 +2407,11 @@ ${tabs.replace(/^        /gm, "    ")}
       </section>
       ${cards}
       ${info("La línea se revisa cada ~4 minutos desde que sale hasta que empieza el partido. Si sube, la casa espera más puntos; si baja, menos. Si la cuota de Más o Menos baja, está entrando más dinero a ese lado.", "¿Qué significa que suba o baje?")}`;
-    box.querySelectorAll("[data-ot]").forEach((b) => b.addEventListener("click", () => { st.oT = b.dataset.ot; keepScroll(renderOdds); }));
+    box.querySelectorAll("[data-ot]").forEach((b) => b.addEventListener("click", () => { st.oT = b.dataset.ot; keepScroll(() => renderOdds(pc)); }));
+    if (pc) {
+      box.insertAdjacentHTML("afterbegin", `<button class="pback" id="oBack">‹ Volver a ${esc(pc.dayTxt)}</button>`);
+      $("#oBack").addEventListener("click", () => { st.oGid = null; renderOddsPast(); window.scrollTo({ top: 0 }); });
+    }
   }
 
   function renderIA() {
