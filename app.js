@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v109";
+const APP_VER = "propsnba-v110";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -2750,9 +2750,9 @@ ${tabs.replace(/^        /gm, "    ")}
     day = day.charAt(0).toUpperCase() + day.slice(1);
     const n = (D.today || []).length;
     const hr = last ? last.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
-    const sameDay = last && last.toDateString() === now.toDateString();
+    const real = new Date(), sameDay = last && real - last < 20 * 36e5;
     const upd = last ? `Actualizado ${sameDay ? hr : last.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " " + hr}` : "";
-    const hm = (x) => { const d = new Date(x); return isNaN(d) ? "" : (d.toDateString() === now.toDateString() ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
+    const hm = (x) => { const d = new Date(x); return isNaN(d) ? "" : (real - d < 20 * 36e5 ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
     const bookN = String(D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
     const oc = D.oddsUpdated ? `Cuotas ${esc(bookN)} ${esc(hm(D.oddsUpdated))}${D.oddsChanged && hm(D.oddsChanged) !== hm(D.oddsUpdated) ? ` · cambiaron ${esc(hm(D.oddsChanged))}` : ""}` : "";
     el.innerHTML = `${esc(day)} · ${n ? `${n} partido${n === 1 ? "" : "s"}` : "sin partidos"}${D.demo ? `<span class="demo-tag">DATOS DE PRUEBA</span>` : ""}`;
