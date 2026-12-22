@@ -1285,3 +1285,24 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .aclast > div { flex: 1; min-width: 0; } .aclast b { display: block; font-size: 13.5px; } .aclast small { font-size: 11.5px; color: var(--muted); }
 .aclast > span { padding: 4px 8px; border-radius: 7px; font-weight: 700; font-size: 13px; }
 .aclast > span.ok { background: #12301F; color: #4ADE80; } .aclast > span.no { background: #3A1620; color: #FF6B81; }
+
+/* Cuotas: los dos lados (lado IA y contrario) y gráfica de dos líneas */
+.cu2s { display: flex; gap: 8px; margin: 2px 0 10px; }
+.cu2b { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.cu2b.pk { border: 1.5px solid var(--c); }
+.cu2b > small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.cu2b > small i { width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
+.cu2b > small b { color: var(--txt); }
+.cu2b > b { display: flex; align-items: center; gap: 6px; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu2b > b .tlogo, .cu2b > b img, .cu2b > b span { flex: none; }
+.cu2b > span { font-size: 12.5px; color: var(--muted); }
+.cu2b > span b { color: var(--txt); } .cu2b > span b.up { color: #4ADE80; } .cu2b > span b.dn { color: #FF6B81; }
+.cu2c { width: 100%; height: auto; display: block; margin-top: 4px; }
+.cu2c .cug { stroke: #222C3B; stroke-dasharray: 3 4; } .cu2c .cut { font-size: 9px; fill: var(--muted); }
+.cu2c .oax { stroke: #5B6880; stroke-width: 1.5; } .cu2c .otick { stroke: #8A97AB; stroke-width: 1.3; }
+.cu2c .culm { stroke: #FBBF24; stroke-opacity: .4; stroke-dasharray: 2 3; } .cu2c .culmt { font-size: 8.5px; fill: #FBBF24; }
+.cu2n { margin-top: 6px; padding: 8px 10px; border-radius: 9px; background: var(--card); font-size: 12px; color: var(--txt2); line-height: 1.4; }
+.cu2y { color: #FBBF24; }
+.cumv svg.cu2c { height: auto; }
+.cu2b .tlogo { width: 22px; height: 22px; flex: none; font-size: 7px; border-radius: 11px; background: #222C3B; }
+.cu2b .tlogo img { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }

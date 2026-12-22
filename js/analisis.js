@@ -495,6 +495,13 @@ function renderGame() {
     // serie de un campo de la historia (con la apertura y el valor actual en los extremos)
     const ser = (i, open, now, f = (x) => x) => { const xs = HL.map((r) => r[i]).filter((x) => x != null).map(f);
       if (open != null && (!xs.length || xs[0] !== f(open))) xs.unshift(f(open)); if (now != null && (!xs.length || xs[xs.length - 1] !== f(now))) xs.push(f(now)); return xs; };
+    // los dos lados en cada lectura: [hora, línea del lado IA, cuota del lado IA, cuota del contrario]
+    const two = (fa, fb, fl, nowA, nowB, nowL) => {
+      const rs = HL.filter((r) => fa(r) != null && fb(r) != null).map((r) => [Date.parse(r[0]), fl ? fl(r) : null, +fa(r), +fb(r)]);
+      const last = rs[rs.length - 1];
+      if (nowA != null && nowB != null && (!last || last[2] !== +nowA || last[3] !== +nowB || last[1] !== nowL)) rs.push([Date.parse(D.liveUpdated || D.updated) || Date.now(), nowL, +nowA, +nowB]);
+      return rs;
+    };
     const KS2 = g ? kalshiOf(g.id, P.home, P.away) : null;
     const sM = W.sH - W.sA, sT = W.sH + W.sA;              // solo estadísticas
     const mv = (a, b, sign) => (a == null || b == null || +a === +b ? "" : ` · abrió ${sign ? (a <= 0 ? "−" : "+") : ""}${r1(sign ? Math.abs(a) : +a)} → ${sign ? (b <= 0 ? "−" : "+") : ""}${r1(sign ? Math.abs(b) : +b)}`);
@@ -506,6 +513,8 @@ function renderGame() {
       const oi = ov ? 2 : 3;
       out.push({ kind: `Total ${r1(T0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(T0)}`, team: null,
         lser: ser(1, OPEN && OPEN.total, T0, Number), oser: ser(oi, null, ov ? +GL.over : +GL.under, Number), lfmt: (x) => r1(x),
+        pickS: `${ov ? "Más" : "Menos"} de ${r1(T0)}`, oppS: `${ov ? "Menos" : "Más"} de ${r1(T0)}`, mk: "t", ovr: ov,
+        tw: two((r) => r[oi], (r) => r[ov ? 3 : 2], (r) => +r[1], ov ? GL.over : GL.under, ov ? GL.under : GL.over, T0),
         chk: (T) => (T === T0 ? "push" : (T > T0) === ov ? "ok" : "ko"), k: `Total · ${r1(T0)}${OPEN ? mv(OPEN.total, T0) : ""}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, st: ov ? ps : 1 - ps, cs: pf != null ? (ov ? pf : 1 - pf) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? GL.over : GL.under });
     }
     if (S != null) {
@@ -516,6 +525,9 @@ function renderGame() {
       out.push({ kind: "Hándicap", pick: `${esc(teamName(homeSide ? P.home : P.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: homeSide ? P.home : P.away,
         lser: ser(4, OPEN && OPEN.spreadHome, S, (x) => sgn * Number(x)), oser: ser(sOdd, null, homeSide ? +GL.spreadHomeOdds : +GL.spreadAwayOdds, Number),
         lfmt: (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${r1(Math.abs(x))}`,
+        pickS: `${esc(teamName(homeSide ? P.home : P.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, oppS: `${esc(teamName(homeSide ? P.away : P.home))} ${-ln > 0 ? "+" : -ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`,
+        oppTeam: homeSide ? P.away : P.home, mk: "s",
+        tw: two((r) => r[sOdd], (r) => r[homeSide ? 6 : 5], (r) => sgn * Number(r[4]), homeSide ? GL.spreadHomeOdds : GL.spreadAwayOdds, homeSide ? GL.spreadAwayOdds : GL.spreadHomeOdds, ln),
         chk: (T, M) => (M === -S ? "push" : (M > -S) === homeSide ? "ok" : "ko"),
         k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${OPEN && OPEN.spreadHome != null ? mv(homeSide ? OPEN.spreadHome : -OPEN.spreadHome, ln, true) : ""}`,
         v: ln < 0 ? `${esc(team)} gana por más de ${r1(Math.abs(ln))}` : ln > 0 ? `${esc(team)} gana o pierde por menos de ${r1(Math.abs(ln))}` : `${esc(team)} gana`,
@@ -525,6 +537,8 @@ function renderGame() {
     if (GL.mlHome || GL.mlAway) {
       const pf = fair(+GL.mlHome, +GL.mlAway), ps = Phi(sM / P.sdM);
       out.push({ kind: "Ganador", pick: esc(W.favHome ? H : A), team: W.favHome ? P.home : P.away, lser: [], oser: ser(W.favHome ? 7 : 8, null, W.favHome ? +GL.mlHome : +GL.mlAway, Number),
+        pickS: esc(teamName(W.favHome ? P.home : P.away)), oppS: esc(teamName(W.favHome ? P.away : P.home)), oppTeam: W.favHome ? P.away : P.home, mk: "m",
+        tw: two((r) => r[W.favHome ? 7 : 8], (r) => r[W.favHome ? 8 : 7], null, W.favHome ? GL.mlHome : GL.mlAway, W.favHome ? GL.mlAway : GL.mlHome, null),
         chk: (T, M) => ((M > 0) === W.favHome ? "ok" : "ko"), k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), st: W.favHome ? ps : 1 - ps, cs: pf != null ? (W.favHome ? pf : 1 - pf) : null,
         kz: KS2 && KS2.pHome != null ? (W.favHome ? KS2.pHome : 1 - KS2.pHome) : null, o: W.favHome ? GL.mlHome : GL.mlAway });
     }
@@ -636,25 +650,50 @@ function renderGame() {
       const RSc = g && D.hist && D.hist[g.id] && D.hist[g.id].res, rr = RSc && RSc.hs != null && c.chk ? c.chk(RSc.hs + RSc.as, RSc.hs - RSc.as) : null;
       const edge = c.cs != null ? c.p - c.cs : 0, val = edge >= 0.03, pc = Math.round(c.p * 100);
       const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
-      // movimiento: escalones de la línea (o de la cuota si no hay línea) y chips de antes → ahora
-      const sl = c.lser || [], so = c.oser || [];
-      const moved = (xs) => xs.length > 1 && xs[0] !== xs[xs.length - 1];
-      const base = moved(sl) ? sl : moved(so) ? so : null;
+      // Los dos lados: recuadro del lado IA (con borde) y del contrario, y gráfica con las dos cuotas
+      const tw = c.tw || [], BL = "#38BDF8", RD = "#FF6B81";
+      const box = (lbl, team, name, xs, colr, pick) => {
+        const o0 = xs.length ? xs[0] : null, o1 = xs.length ? xs[xs.length - 1] : null, d = o0 != null ? o1 - o0 : 0;
+        return `<div class="cu2b${pick ? " pk" : ""}" style="--c:${colr}"><small><i></i>${lbl}${pick ? " · <b>IA</b>" : ""}</small><b>${team ? photoTeam(team) : ""}${name}</b>${o1 != null ? `<span>Cuota <b>${fmtDec(o0)}</b>${Math.abs(d) >= 0.005 ? ` → <b class="${d > 0 ? "up" : "dn"}">${fmtDec(o1)}</b>` : ""}</span>` : `<span>Cuota —</span>`}</div>`;
+      };
+      const lblA = c.mk === "t" ? (c.ovr ? "Más" : "Menos") : c.team, lblB = c.mk === "t" ? (c.ovr ? "Menos" : "Más") : c.oppTeam;
+      const sides = `<div class="cu2s">${box(lblA, c.mk === "t" ? null : c.team, c.pickS || c.pick, tw.map((r) => r[2]), BL, true)}${box(lblB, c.mk === "t" ? null : c.oppTeam, c.oppS || "", tw.map((r) => r[3]), RD, false)}</div>`;
       let mvh = "";
-      if (base) {
-        const up = base[base.length - 1] > base[0], col = up ? "#4ADE80" : "#FF6B81", Wd = 300, Hd = 40;
-        const lo = Math.min(...base), hi = Math.max(...base), n = base.length;
-        const P2 = base.map((v, k) => [8 + (k * (Wd - 16)) / Math.max(1, n - 1), 6 + ((hi - v) / (hi - lo || 1)) * (Hd - 12)]);
-        const d = `M${P2[0][0].toFixed(0)},${P2[0][1].toFixed(0)}` + P2.slice(1).map(([x, y]) => ` H${x.toFixed(0)} V${y.toFixed(0)}`).join("");
-        const chip = (lbl, xs, f) => (moved(xs) ? `<span class="pill">${lbl} <b>${f(xs[0])}</b> → <b class="${xs[xs.length - 1] > xs[0] ? "up" : "dn"}">${f(xs[xs.length - 1])}</b></span>` : "");
+      if (tw.length > 1) {
+        const Wd = 330, Hd = 128, l0 = 30, r0 = 8, t0 = 14, b0 = 20, yb = Hd - b0;
+        const ta = tw[0][0], tb = tw[tw.length - 1][0] || ta + 1;
+        const X = (t) => l0 + ((t - ta) / Math.max(1, tb - ta)) * (Wd - l0 - r0);
+        const vs = tw.flatMap((r) => [r[2], r[3]]), lo = Math.min(...vs) - 0.01, hi = Math.max(...vs) + 0.01;
+        const Y = (v) => t0 + ((hi - v) / (hi - lo)) * (yb - t0);
+        const path = (k) => tw.map((r, i) => (i ? ` H${X(r[0]).toFixed(1)} V${Y(r[k]).toFixed(1)}` : `M${X(r[0]).toFixed(1)},${Y(r[k]).toFixed(1)}`)).join("");
+        const grid = [lo + 0.01, (lo + hi) / 2, hi - 0.01].map((v) => `<line x1="${l0}" x2="${Wd - r0}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cug"/><text x="${l0 - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="cut">${v.toFixed(2)}</text>`).join("");
+        const ticks = tw.map((r) => `<line x1="${X(r[0]).toFixed(1)}" x2="${X(r[0]).toFixed(1)}" y1="${yb}" y2="${yb + 5}" class="otick"/>`).join("");
+        const lf = c.lfmt || ((x) => x);
+        let lastLx = -99;   // etiqueta de la línea solo si no se encima con la anterior
+        const marks = tw.map((r, i) => { if (!(i && r[1] != null && tw[i - 1][1] != null && r[1] !== tw[i - 1][1])) return "";
+          const x = X(r[0]), lab = x - lastLx >= 24 ? (lastLx = x, `<text x="${x.toFixed(1)}" y="${t0 - 6}" text-anchor="${x > Wd - r0 - 14 ? "end" : x < l0 + 14 ? "start" : "middle"}" class="culmt">${esc(String(lf(r[1])))}</text>`) : "";
+          return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${t0 - 4}" y2="${yb}" class="culm"/>${lab}`; }).join("");
+        const tmf = (t) => new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+        const end = (k, col) => `<circle cx="${X(tw[tw.length - 1][0]).toFixed(1)}" cy="${Y(tw[tw.length - 1][k]).toFixed(1)}" r="3.6" fill="${col}"/>`;
+        // a qué lado entra el dinero: primero la línea; si no se movió, las cuotas
+        const f0 = tw[0], f1 = tw[tw.length - 1], dA = f1[2] - f0[2], dB = f1[3] - f0[3];
+        const nA = `<b style="color:${BL}">${c.pickS || c.pick}</b>`, nB = `<b style="color:${RD}">${c.oppS || ""}</b>`;
+        let note;
+        if (f0[1] != null && f1[1] != null && f0[1] !== f1[1]) {
+          const toA = c.mk === "t" ? (f1[1] > f0[1]) === c.ovr : f1[1] < f0[1];
+          note = `La línea se movió de <b>${esc(String(lf(f0[1])))}</b> a <b>${esc(String(lf(f1[1])))}</b>: entra dinero a ${toA ? nA : nB}.`;
+        } else if (dA < -0.005 && dB > 0.005) note = `La cuota de ${nA} bajó y la de ${nB} subió: entra dinero a ${nA}.`;
+        else if (dA > 0.005 && dB < -0.005) note = `La cuota de ${nA} subió y la de ${nB} bajó: entra dinero a ${nB}.`;
+        else note = "Sin movimiento claro desde que abrió.";
         mvh = `<div class="cumv"><small>Movimiento desde que abrió</small>
-          <svg viewBox="0 0 ${Wd} ${Hd}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>${P2.map(([x, y]) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3.5" fill="${col}"/>`).join("")}</svg>
-          <div class="pills">${chip("Línea", sl, c.lfmt || ((x) => x))}${chip("Cuota", so, fmtDec)}</div></div>`;
+          <svg class="cu2c" viewBox="0 0 ${Wd} ${Hd}" aria-hidden="true">${grid}<line x1="${l0}" x2="${l0}" y1="${t0 - 4}" y2="${yb}" class="oax"/><line x1="${l0}" x2="${Wd - r0}" y1="${yb}" y2="${yb}" class="oax"/>${ticks}${marks}<path d="${path(3)}" fill="none" stroke="${RD}" stroke-width="2"/><path d="${path(2)}" fill="none" stroke="${BL}" stroke-width="2"/>${end(3, RD)}${end(2, BL)}<text x="${l0}" y="${Hd - 2}" class="cut">${tmf(ta)}</text><text x="${Wd - r0}" y="${Hd - 2}" text-anchor="end" class="cut">${tmf(tb)}</text></svg>
+          <div class="cu2n">${note}${marks ? ` <span class="cu2y">Amarillo = cambió la línea.</span>` : ""}</div></div>`;
       }
       return `<div class="cuit${val ? " val" : ""}${rr ? " r-" + rr : ""}">
         ${val ? `<div class="cuban"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>CON VALOR</b><span>paga de más · <b>+${Math.round(edge * 100)} pts</b></span></div>` : ""}
         <div class="cubody">
-          <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small>${rr ? `<em class="hres ${rr}">${rr === "ok" ? "✓ Se dio" : rr === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : ""}</div></div>
+          <div class="cutop"><div><small>${c.kind}</small>${c.pickS ? "" : `<b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b>`}</div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small>${rr ? `<em class="hres ${rr}">${rr === "ok" ? "✓ Se dio" : rr === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : ""}</div></div>
+          ${c.pickS ? sides : ""}
           <div class="custrip">${pct(c.st)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
           ${mvh}
         </div></div>`; }).join("")}
