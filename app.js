@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v116";
+const APP_VER = "propsnba-v117";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1839,40 +1839,16 @@ ${tabs.replace(/^        /gm, "    ")}
   // Cuotas con valor: donde las estadísticas dan más probabilidad que la que paga el momio
   function valueList() {
     const games = (D.today || []).filter((g, i) => (!st.ia.vGames || st.ia.vGames.includes(i)) && !started(g));
-    const used = usedElsewhere(), out = [];
-    games.forEach((gm) => {
-      [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
-        teamPlayers(team).forEach((p) => {
-          if (used.has(p.id) || inactive(p) || isOut(p) || starterOf(p) === "no") return;
-          if (avg(p.g.slice(-10).map((x) => x[3])) < 24) return;              // solo jugadores con minutos fijos
-          st.ia.types.forEach((k) => {
-            const sd = STATS.find((s) => s.k === k), b = bookOf(p.id, k);
-            if (!sd || !b || !b.main) return;
-            const [line, o, u] = b.main;
-            if (!o || !u || o < 1.3 || u < 1.3) return;
-            if (MIN_LINE[k] && line < MIN_LINE[k]) return;                          // nada de líneas mínimas tipo "1.5 asistencias"
-            const m = model(p, sd, opp, home, line), po = m.pOver;
-            const fo = (1 / o) / (1 / o + 1 / u);
-            [["over", po, fo, o], ["under", 1 - po, 1 - fo, u]].forEach(([side, pr, fair, odd]) => {
-              const edge = pr - fair, ev = pr * odd - 1;
-              // pr ya mezcla 65 % casino: +3 puntos aquí = las estadísticas se separan ~9 puntos del casino
-              if (odd < 1.7 || pr < 0.5 || edge < 0.03 || ev < 0.02) return;   // cuota mínima 1.70
-              const why = [];
-              if (m.fDef > 1.04 && side === "over") why.push(`${teamName(opp)} permite ${Math.round((m.fDef - 1) * 100)} % más`);
-              if (m.fDef < 0.96 && side === "under") why.push(`${teamName(opp)} permite ${Math.round((1 - m.fDef) * 100)} % menos`);
-              if (starterOf(p) === "yes") why.push("titular confirmado");
-              const mins = avg(p.g.slice(-10).map((x) => x[3]));
-              if (m.expMin > mins + 2 && side === "over") why.push(`más minutos esperados (${Math.round(m.expMin)})`);
-              out.push({ p, sd, gm, opp, home, line, side, pr, fair, odd, edge, ev, proj: m.proj, why });
-            });
-          });
-        });
-      });
+    // Los mismos candidatos que guarda GitHub para Rendimiento (core.js); aquí solo se agregan los "por qué"
+    return C.valueCandidates(games, st.ia.types, usedElsewhere()).map((x) => {
+      const { p, m, side, opp } = x, why = [];
+      if (m.fDef > 1.04 && side === "over") why.push(`${teamName(opp)} permite ${Math.round((m.fDef - 1) * 100)} % más`);
+      if (m.fDef < 0.96 && side === "under") why.push(`${teamName(opp)} permite ${Math.round((1 - m.fDef) * 100)} % menos`);
+      if (starterOf(p) === "yes") why.push("titular confirmado");
+      const mins = avg(p.g.slice(-10).map((g) => g[3]));
+      if (m.expMin > mins + 2 && side === "over") why.push(`más minutos esperados (${Math.round(m.expMin)})`);
+      return { ...x, why };
     });
-    // La más probable primero; las de diferencia sospechosa (posible noticia) al final
-    out.sort((x, y) => (x.edge >= 0.08) - (y.edge >= 0.08) || y.pr - x.pr);
-    const seen = new Set();
-    return out.filter((x) => (seen.has(x.p.id) ? false : seen.add(x.p.id)));
   }
   // Menú desplegable de partidos (Props IA y Cuotas con valor usan la misma selección)
   function gamePicker(id) {
@@ -2593,11 +2569,7 @@ ${tabs.replace(/^        /gm, "    ")}
     D.hist = D.hist || {};
     await loadResults();
     await loadLive();
-    D.starters = D.starters || {};
-    D.injuries = D.injuries || [];
-    D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
-    D.latest = Math.max(0, ...D.players.map((p) => (p.g.length ? p.g[p.g.length - 1][0] : 0)));
-    D.players.forEach((p) => { byId.set(p.id, p); if (!byTeam.has(p.t)) byTeam.set(p.t, []); byTeam.get(p.t).push(p); });
+    ({ byId, byTeam } = PNCore.prepare(D));
     showUpdated();
     const today = (D.today || []).filter((g) => D.teams[g.home] && D.teams[g.away]);
     D.today = today;
@@ -2676,23 +2648,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
       if (!r2.ok) return false;
       const LV = await r2.json();
-      if (LV.injuries && LV.injUpdated && (!D.injUpdated || LV.injUpdated > D.injUpdated)) {
-        D.injuries = LV.injuries; D.injUpdated = LV.injUpdated;
-        D.injById = new Map(D.injuries.filter((i) => i.id).map((i) => [i.id, i]));
-      }
-      (D.today || []).forEach((g) => { if (LV.lines && LV.lines[g.id]) g.lines = LV.lines[g.id]; });
-      D.starters = LV.starters || D.starters || {};
-      if (LV.odds && D.odds) Object.keys(LV.odds).forEach((k) => { if (!D.odds[k]) D.odds[k] = LV.odds[k]; });   // líneas de partidos ya empezados
-      if (LV.odds && LV.oddsUpdated && (!D.oddsUpdated || LV.oddsUpdated > D.oddsUpdated)) {
-        D.odds = Object.assign({}, D.odds || {}, LV.odds);
-        D.oddsUpdated = LV.oddsUpdated;
-        D.oddsChanged = LV.oddsChanged || LV.oddsUpdated;
-        if (LV.oddsBook) D.oddsBook = LV.oddsBook;
-      }
-      D.liveUpdated = LV.updated;
-      if (LV.linesOpen) D.linesOpen = LV.linesOpen;
-      if (LV.kalshi) { D.kalshi = LV.kalshi; D.kalshiUpdated = LV.kalshiUpdated; }
-      if (LV.kalshiOpen) D.kalshiOpen = LV.kalshiOpen;
+      PNCore.mergeLive(D, LV);                         // lo mismo que hace GitHub (core.js)
       try {
         const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
         if (r3.ok) D.oddsHist = await r3.json();
