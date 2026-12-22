@@ -1,5 +1,5 @@
 // Props NBA — funciona sin internet con la última copia guardada.
-const CACHE = "propsnba-v127";
+const CACHE = "propsnba-v128";
 const SHELL = ["./", "index.html", "style.css", "core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/propsia.js", "js/odds.js", "js/main.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

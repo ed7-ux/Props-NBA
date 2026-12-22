@@ -18,7 +18,7 @@ D.today.forEach((g) => {
   const o = {};
   [5, 10, 15, 20].forEach((N) => {
     const B = C.gameBlend(P, g, N, g.lines), Q = C.quarters(P, g, { T: B.T, M: B.M });
-    o["N" + N] = { a: r(B.a), h: r(B.h), sdM: r(B.sdM), sdT: r(B.sdT), q: [Q.qA, Q.qH] };
+    o["N" + N] = { a: r(B.a), h: r(B.h), sdM: r(B.sdM), sdT: r(B.sdT), q: [Q.qA, Q.qH], q2: [Q.nw.qA, Q.nw.qH] };
   });
   o.stats = { ph: r(P.ph), pa: r(P.pa), pHome: r(P.pHome) };
   out.games[g.id] = o;

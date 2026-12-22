@@ -416,7 +416,8 @@ function renderGame() {
   const TG = D.tg || {};
   const QP = { T: W.T, M: W.M, casino: !!W.mixed };   // mismo centro que el resto del análisis
   const QQ = C.quarters(P, g, QP);
-  const { QM, KQ, kqT, kqM, QT, qLeague, qShare, qA, qH } = QQ;
+  const { QM, KQ, kqT, kqM, QT, qLeague, qShare } = QQ;
+  const { qA, qH, dA, dH } = QQ.nw;   // fórmula nueva por cuartos (la de antes queda en QQ.qA/QQ.qH para comparar)
   const qFavHome = QP.M > 0;
   const favT = qFavHome ? P.home : P.away, favPct = Math.round(Phi(Math.abs(QP.M) / P.sdM) * 100);
   const half = (x) => Math.round(x - 0.5) + 0.5;
@@ -562,7 +563,8 @@ function renderGame() {
     <div class="qt">
       <div class="qr q5 qh"><b></b><span>Q1</span><span>Q2</span><span class="mt">MT</span><span>Q3</span><span>Q4</span><em>Final</em></div>
       ${qRow(P.away, qA, qH)}${qRow(P.home, qH, qA)}
-      <small class="qnote">El color marca quién gana cada cuarto</small>
+      ${[0, 1, 2, 3].some((i) => qA[i] === qH[i]) ? `<div class="qr q5 qedge"><b></b>${ins([0, 1, 2, 3].map((i) => { if (qA[i] !== qH[i]) return "<span></span>"; const d = dH[i] - dA[i]; return Math.abs(d) < 0.05 ? `<span class="pj">parejo</span>` : `<span>${esc(d > 0 ? P.home : P.away)} +${Math.abs(d).toFixed(1)}</span>`; }), "<span></span>").join("")}<em></em></div>` : ""}
+      <small class="qnote">El color marca quién gana cada cuarto · cada cuarto ±5 pts</small>
     </div>
     <div class="wbox2">
       <div><small>Gana al descanso</small><p><b><i style="background:${tcol(htFavHome ? P.home : P.away)}"></i>${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
@@ -757,7 +759,7 @@ function shownPred(h) {
   return { ...p, ph: (T + M) / 2, pa: (T - M) / 2, sdM, sdT, pHome: Phi(M / sdM) };
 }
 function histChecks(h) {
-  const p = shownPred(h), r = h.res, L = h.lines || {};
+  let p = shownPred(h); const r = h.res, L = h.lines || {};
   if (!p || !r) return null;
   const nm = (t) => teamName(t);
   const out = [];
@@ -782,6 +784,7 @@ function histChecks(h) {
         ok: homeCov === rm + S > 0, conf: homeCov ? pc : 1 - pc });
     }
   }
+  if (p.q2) p = { ...p, q: p.q2 };   // desde el 22 dic se muestra la fórmula nueva por cuartos
   if (p.q && r.q) {
     let hit = 0, n = 0;
     for (let i = 0; i < 4; i++) {

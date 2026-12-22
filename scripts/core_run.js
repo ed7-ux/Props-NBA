@@ -25,7 +25,8 @@ function predict(g) {
   const inj = (m) => m.list.map((x) => ({ id: x.p.id, n: x.p.n, lvl: x.lvl, v: r(x.ppg, 1) }));
   return {
     ph: r(B.h), pa: r(B.a), pHome: r(C.Phi(B.M / B.sdM), 4), sdM: r(B.sdM), sdT: r(B.sdT),
-    q: [Q.qA, Q.qH],                                     // [visitante, local], igual que antes
+    q: [Q.qA, Q.qH],                                     // [visitante, local]: fórmula de antes (se sigue midiendo)
+    q2: [Q.nw.qA, Q.nw.qH],                              // fórmula nueva por cuartos (la que se ve en la app desde el 22 dic)
     stats: { ph: r(P.ph), pa: r(P.pa), pHome: r(P.pHome, 4), sdM: r(P.sdM), sdT: r(P.sdT) },
     mkt: B.CC ? { T: r(B.CC.Tc), M: r(B.CC.Mc), kalshi: !!B.CC.kalshi } : null,
     ctx: { injHome: inj(P.mh), injAway: inj(P.ma), b2bHome: P.b2bH, b2bAway: P.b2bA },

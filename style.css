@@ -1251,3 +1251,8 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lbd.no { background: #3A1620; border: 1.5px solid #FF6B81; color: #FF6B81; }
 .lvtag { color: #FF4D5E; font-weight: 700; }
 @keyframes lvp { 50% { opacity: .35; } }
+
+/* Predicción por cuartos: ventaja en cuartos empatados */
+.qr.qedge { margin-top: -2px; }
+.qr.qedge span, .qr.qedge em { background: none !important; white-space: nowrap; letter-spacing: -.2px; font: 600 10px var(--body, Inter), sans-serif; color: var(--txt2); padding: 0; min-height: 0; }
+.qr.qedge span.pj { color: var(--muted); }

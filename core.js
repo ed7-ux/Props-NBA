@@ -305,13 +305,58 @@
         const k = QP.T / (sum(v) || 1);
         return v.map((x) => x * k);
       })();
+      // ---------- Fórmula nueva (B-híbrida, 22 dic): ataque y defensa de cada equipo por cuarto ----------
+      // Ataque = % de sus puntos en cada cuarto; defensa = % de los puntos que le anotan en cada cuarto
+      // (últimos 20, acercados a la liga con n/(n+40)). Se cruzan, se escalan a los puntos de cada equipo
+      // y el margen es 25% el reparto de la liga + 75% el de los perfiles. T y M no cambian.
+      // Probada en 357 partidos (elegida con noviembre, probada en diciembre).
+      const nw = (() => {
+        const L = QM ? QM.tot : qLeague;
+        const LM = kqM ? (() => { const v = KQ.q.map((x) => x.m), t = sum(v); return Math.abs(t) > 0.3 ? v.map((x) => x / t) : (QM ? QM.mar : [0.25, 0.25, 0.25, 0.25]); })() : QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
+        const oppQ = (team, r) => { const o = (TG[r[1]] || []).find((x) => x[0] === r[0] && x[1] === team); return o && Array.isArray(o[6]) ? o[6] : null; };
+        const shr = (rows, get) => {
+          const t = [0, 0, 0, 0]; let k = 0;
+          rows.forEach((r) => { const q = get(r); if (q) { q.forEach((v, i) => { t[i] += v; }); k++; } });
+          const sm = sum(t), w = k / (k + 40);
+          return L.map((l, i) => (sm ? w * (t[i] / sm) + (1 - w) * l : l));
+        };
+        const prof = (team) => { const rows = (TG[team] || []).filter((r) => Array.isArray(r[6])).slice(-20); return { a: shr(rows, (r) => r[6]), d: shr(rows, (r) => oppQ(team, r)) }; };
+        const pH = prof(P.home), pA = prof(P.away);
+        const H = (QP.T + QP.M) / 2, A = (QP.T - QP.M) / 2;
+        const hv = [0, 1, 2, 3].map((i) => pH.a[i] * pA.d[i] / L[i]), av = [0, 1, 2, 3].map((i) => pA.a[i] * pH.d[i] / L[i]);
+        const hb = hv.map((x) => H * x / sum(hv)), ab = av.map((x) => A * x / sum(av));
+        const Tq = kqT ? QT : hb.map((x, i) => x + ab[i]);
+        const Mq = [0, 1, 2, 3].map((i) => 0.25 * QP.M * LM[i] + 0.75 * (hb[i] - ab[i]));
+        const dH = Tq.map((t, i) => (t + Mq[i]) / 2), dA = Tq.map((t, i) => (t - Mq[i]) / 2);
+        // Final de cada equipo: redondeo normal; si empata, el punto va al favorito sin alejarse del total
+        let fH = Math.round(H), fA = Math.round(A);
+        if (fH === fA) { if (QP.M >= 0) { if (Math.abs(fH + 1 + fA - QP.T) <= Math.abs(fH + fA - 1 - QP.T)) fH++; else fA--; } else { if (Math.abs(fA + 1 + fH - QP.T) <= Math.abs(fH + fA - 1 - QP.T)) fA++; else fH--; } }
+        // Cuartos: suman exacto su final; el punto que falta va al cuarto más cercano a subir,
+        // sin borrar ni voltear al ganador de un cuarto cuando la ventaja es de 0.5 o más
+        const qH = dH.map(Math.floor), qA = dA.map(Math.floor);
+        const bad = (h2, a2) => [0, 1, 2, 3].reduce((t, i) => { const d = dH[i] - dA[i], r = h2[i] - a2[i]; return t + (Math.abs(d) >= 0.5 && (r === 0 || (r > 0) !== (d > 0)) ? 1 : 0); }, 0);
+        const fill = (mine, dec, other, fin, isH) => {
+          for (let n = fin - sum(mine); n > 0; n--) {
+            let best = null;
+            for (let i = 0; i < 4; i++) {
+              const m2 = mine.slice(); m2[i]++;
+              const sc = (dec[i] - mine[i]) - (isH ? bad(m2, other) : bad(other, m2));
+              if (!best || sc > best[0]) best = [sc, i];
+            }
+            mine[best[1]]++;
+          }
+          for (let n = sum(mine) - fin; n > 0; n--) { let i = 0; for (let j = 1; j < 4; j++) if (mine[j] - dec[j] > mine[i] - dec[i]) i = j; mine[i]--; }
+        };
+        fill(qH, dH, qA, fH, true); fill(qA, dA, qH, fA, false);
+        return { qA, qH, dA, dH };
+      })();
       const qSplit = (sign) => {
         const mar = kqM ? (() => { const v = KQ.q.map((x) => x.m), t = sum(v); return Math.abs(t) > 0.3 ? v.map((x) => x / t) : (QM ? QM.mar : [0.25, 0.25, 0.25, 0.25]); })() : QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
         const q = QT.map((t, i) => Math.round((t + sign * QP.M * mar[i]) / 2));
         q[3] += Math.round((QP.T + sign * QP.M) / 2) - sum(q);
         return q;
       };
-      return { QM, KQ, kqT, kqM, QT, qLeague, qShare, qA: qSplit(-1), qH: qSplit(1) };
+      return { QM, KQ, kqT, kqM, QT, qLeague, qShare, qA: qSplit(-1), qH: qSplit(1), nw };
     }
 
     // ---------- Lectura del movimiento de una línea [[t, línea, cuotaMás, cuotaMenos], ...] ----------
