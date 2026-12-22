@@ -1244,6 +1244,7 @@ def live_results(src, games, now):
     ids = {g["id"] for g in games if g.get("id")}
     res = {k: v for k, v in old.items() if k in ids}
     n = 0
+    need_kal = []
     for g in games:
         try:
             t0 = datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
@@ -1279,10 +1280,33 @@ def live_results(src, games, now):
             log(f"   medio tiempo {g.get('away')}@{g.get('home')}: error {e.__class__.__name__}")
             half = None
         if half:
+            # Líneas en vivo de Kalshi en el descanso (se reusan si tienen menos de 2 min)
+            pk = (prev_half or {}).get("kal")
+            try:
+                kal_age = (now - datetime.strptime(pk["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() if pk and pk.get("t") else 1e9
+            except (TypeError, ValueError):
+                kal_age = 1e9
+            if pk and kal_age < 120:
+                half["kal"] = pk
+            else:
+                if pk:
+                    half["kal"] = pk
+                need_kal.append(g)
             res[g["id"]]["half"] = half
         elif prev_half and prev_half.get("status") in ("STATUS_HALFTIME", "STATUS_END_PERIOD") and prev_half.get("pre", prev_half.get("lines")) is not None:
             res[g["id"]]["half"] = prev_half          # ya empezó el 3er cuarto: queda congelado
         n += 1
+    if need_kal:
+        try:
+            import kalshi
+            kd = kalshi.fetch([{"id": g["id"], "home": g["home"], "away": g["away"]} for g in need_kal], [], log=log, only_game=True)
+            for g in need_kal:
+                v = kd.get(g["id"])
+                if v and (v.get("total") or v.get("spread") or v.get("win")):
+                    v["t"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+                    res[g["id"]]["half"]["kal"] = v
+        except Exception as e:  # noqa: BLE001
+            log(f"   Kalshi en vivo: sin datos esta vez ({e.__class__.__name__})")
     with open(RES_FILE, "w", encoding="utf-8") as f:
         json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "games": res}, f, separators=(",", ":"))
     log(f"   resultados en vivo: {n} partidos revisados")

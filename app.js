@@ -1228,48 +1228,115 @@ ${tabs.replace(/^        /gm, "    ")}
       const hs = tH.pts, as = tA.pts, h1 = hs + as, m1 = hs - as;
       const tot = QM ? QM.tot : [0.25, 0.25, 0.25, 0.25], mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
       const exp1 = QP.T * (tot[0] + tot[1]), exp2 = QP.T * (tot[2] + tot[3]);
+      // 1) Estadísticas + ritmo del 1er tiempo
       const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
       const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
       const rPts = exp1 ? h1 / exp1 : 1, rPace = poss1 ? poss1 / (P.poss / 2) : null;
       const carry = 0.3 * (rPts - 1) + (rPace ? 0.2 * (rPace - 1) : 0);
-      const T2 = exp2 * (1 + carry);
-      const M2 = QP.M * (mar[2] + mar[3]) + 0.1 * (m1 - QP.M * (mar[0] + mar[1]));
-      const Tf = h1 + T2, Mf = m1 + M2;
+      const T2s = exp2 * (1 + carry);
+      const M2s = QP.M * (mar[2] + mar[3]) + 0.1 * (m1 - QP.M * (mar[0] + mar[1]));
       const sdT2 = P.sdT * 0.72, sdM2 = P.sdM * 0.72;
+      // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
+      const kal = hf.kal || null;
+      const mainTot = (K) => { const t = (K && K.total) || []; return t.length ? t.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
+      const marList = (K) => ((K && K.spread) || []).filter((x) => x[0] === P.home || x[0] === P.away).map(([tm, x, p]) => (tm === P.home ? [x, p] : [-x, 1 - p]));
+      const mainMar = (K) => { const l = marList(K); return l.length ? l.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
+      const kT = mainTot(kal), kM = mainMar(kal);
+      // 3) Mezcla: mitad nuestro cálculo, mitad lo que dice el mercado en vivo
+      const W_LIVE = 0.5;
+      const Tf = kT ? (1 - W_LIVE) * (h1 + T2s) + W_LIVE * kT[0] : h1 + T2s;
+      const Mf = kM ? (1 - W_LIVE) * (m1 + M2s) + W_LIVE * kM[0] : m1 + M2s;
+      const T2 = Tf - h1, M2 = Mf - m1;
+      const s3 = tot[2] / (tot[2] + tot[3] || 1), m3 = mar[2] / ((mar[2] + mar[3]) || 1);
+      const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
+      const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);
+      const FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
       const frozen = !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
-      // ESPN no publica líneas en vivo: se usan las que escribas de tu casa (si no, las de antes del partido como referencia)
-      st.hl = st.hl || {}; const my = st.hl[g.id] || {};
+      // Antes del partido: Kalshi congelado al inicio (misma casa); si no, DraftKings
       const PRE = hf.pre || GL || {};
+      const K0 = D.kalshi && D.kalshi[g.id], pT0 = mainTot(K0), pM0 = mainMar(K0);
+      const preT = pT0 ? pT0[0] : PRE.total != null ? +PRE.total : null;
+      const preM = pM0 ? pM0[0] : PRE.spreadHome != null ? -PRE.spreadHome : null;
+      // Líneas para las predicciones: las de tu casa si las escribes; si no, Kalshi en vivo; si no, las de antes
+      st.hl = st.hl || {}; const my = st.hl[g.id] || {};
       const has = (x) => x !== undefined && x !== "" && isFinite(+x);
-      const tLine = has(my.t) ? +my.t : PRE.total != null ? +PRE.total : null;
-      const sLine = has(my.s) ? +my.s : PRE.spreadHome != null ? +PRE.spreadHome : null;
+      const tLine = has(my.t) ? +my.t : kT ? kT[0] : preT;
+      const mLine = has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
+      const src = (mine) => (mine ? "TU CASA" : kal ? "EN VIVO" : "ANTES DEL PARTIDO");
+      const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
+      const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
       const rows = [];
       if (tLine != null) {
-        const po = 1 - Phi((tLine - Tf) / sdT2), ov = po >= 0.5, p = ov ? po : 1 - po;
-        rows.push({ k: `Total del partido · ${r1(tLine)}${has(my.t) ? " (tu casa)" : " (antes del partido)"}`, v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, p });
+        const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
+        rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, p });
       }
-      if (sLine != null) {
-        const pc = 1 - Phi((-sLine - Mf) / sdM2), homeSide = pc >= 0.5, p = homeSide ? pc : 1 - pc;
-        const ln = homeSide ? sLine : -sLine;
-        rows.push({ k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${has(my.s) ? " (tu casa)" : " (antes del partido)"}`, v: ln < 0 ? `${esc(homeSide ? H : A)} gana por más de ${r1(Math.abs(ln))}` : `${esc(homeSide ? H : A)} gana o pierde por menos de ${r1(Math.abs(ln))}`, p });
+      if (mLine != null) {
+        const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
+        const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
+        const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
+        const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
+        rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, p });
       }
       const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
-      rows.push({ k: "Ganador", v: `${esc(favH ? H : A)} gana`, p: favH ? pH : 1 - pH });
+      rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH });
+      // Valor con cuota de 1.7 o más en todas las líneas de Kalshi en vivo (también las alternas)
+      let best = null;
+      const tryV = (o) => { if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
+      if (kal) {
+        (kal.total || []).forEach(([x, kp]) => {
+          const po = pOverT(x);
+          tryV({ k: "TOTAL", v: `Más de ${r1(x)}`, crest: "", p: po, kp, odds: 1 / kp });
+          tryV({ k: "TOTAL", v: `Menos de ${r1(x)}`, crest: "", p: 1 - po, kp: 1 - kp, odds: 1 / (1 - kp) });
+        });
+        marList(kal).forEach(([x, kp]) => {
+          const ph = pHomeBy(x);
+          tryV({ k: "HÁNDICAP", v: `${esc(H)} ${sgn(-x)}`, crest: photoTeam(P.home), p: ph, kp, odds: 1 / kp });
+          tryV({ k: "HÁNDICAP", v: `${esc(A)} ${sgn(x)}`, crest: photoTeam(P.away), p: 1 - ph, kp: 1 - kp, odds: 1 / (1 - kp) });
+        });
+        const w = kal.win || {};
+        if (w[P.home]) tryV({ k: "GANADOR", v: `${esc(H)} gana`, crest: photoTeam(P.home), p: pH, kp: w[P.home], odds: 1 / w[P.home] });
+        if (w[P.away]) tryV({ k: "GANADOR", v: `${esc(A)} gana`, crest: photoTeam(P.away), p: 1 - pH, kp: w[P.away], odds: 1 / w[P.away] });
+      }
+      const valHTML = !kal ? "" : best ? `<div class="hval">
+          <div class="hvh"><span>★ VALOR · CUOTA 1.7 O MÁS</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>
+          <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
+        </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi paga 1.7 o más con más probabilidad que la suya.</small></div></div>`;
+      // Barras de movimiento: desde antes del partido hasta ahora
+      const bar = (lbl, a, b, fmt, why, inv) => {
+        if (a == null || b == null) return "";
+        const d = inv ? a - b : b - a, up = d > 0, w = Math.min(48, (Math.abs(d) / 12) * 48);
+        const tag = d === 0 ? `<span class="mvtag flat">= Igual</span>` : `<span class="mvtag ${up ? "up" : "dn"}">${up ? "▲ " + (inv ? "Más favorito" : "Subió") : "▼ " + (inv ? "Menos favorito" : "Bajó")} ${r1(Math.abs(d))}</span>`;
+        return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span>${tag}</div>
+          <div class="mvnum"><span>${fmt(a)}</span><i>→</i><b class="${d === 0 ? "" : up ? "up" : "dn"}">${fmt(b)}</b><small>${d === 0 ? "sin cambio" : why(up)}</small></div>
+          <div class="mvtr"><i class="${up ? "up" : "dn"}" style="${up ? "left" : "right"}:50%;width:${w.toFixed(1)}%"></i><em></em></div>
+          <div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
+      };
+      const favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null;
+      const hcOf = (m, tm) => (m == null ? null : tm === P.home ? -m : m);
+      const bars = kal ? bar("Total", preT, kT && kT[0], r1, (up) => (up ? "la casa espera más puntos" : "la casa espera menos puntos"))
+        + (favLive ? bar(`${photoTeam(favLive)} Hándicap ${esc(favLive === P.home ? H : A)}`, hcOf(preM, favLive), hcOf(kM[0], favLive), sgn, (up) => (up ? "ahora es más favorito" : "ahora es menos favorito"), true) : "") : "";
       const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
-      return `<section class="card htcard">
-        <div class="ch"><div><h2>Análisis al medio tiempo</h2><small>${frozen ? "Congelado en el 3er cuarto" : "Descanso"} · ${esc(t0)}</small></div><span class="iatag">${frozen ? "DESCANSO" : "EN VIVO"}</span></div>
-        <div class="qt">
-          <div class="qr qh qh2"><b></b><span>Q1</span><span>Q2</span><span>1er tiempo</span><span>2º tiempo*</span><em>Final*</em></div>
-          <div class="qr${Mf < 0 ? " fav" : ""}"><b>${esc(P.away)}</b><span>${tA.q && tA.q[0] ? tA.q[0] : "–"}</span><span>${tA.q && tA.q[1] ? tA.q[1] : "–"}</span><span>${as}</span><span>${Math.round((T2 - M2) / 2)}</span><em>${Math.round(as + (T2 - M2) / 2)}</em></div>
-          <div class="qr${Mf > 0 ? " fav" : ""}"><b>${esc(P.home)}</b><span>${tH.q && tH.q[0] ? tH.q[0] : "–"}</span><span>${tH.q && tH.q[1] ? tH.q[1] : "–"}</span><span>${hs}</span><span>${Math.round((T2 + M2) / 2)}</span><em>${Math.round(hs + (T2 + M2) / 2)}</em></div>
+      const tk = kal && kal.t ? new Date(kal.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : null;
+      const C = (v, cls) => `<span class="${cls}">${v == null ? "–" : v}</span>`;
+      const winH = FH > FA;
+      const row = (tm, t, q3, q4, f, w) => `<b>${photoTeam(tm)}</b>${C(t.q && t.q[0], "r")}${C(t.q && t.q[1], "r")}${C(q3, "p")}${C(q4, "p")}${C(f, w ? "p w" : "p")}`;
+      return `<section class="card htcard2">
+        <div class="ch"><h2>Medio tiempo</h2><span class="htag ${frozen ? "fz" : ""}">${frozen ? "CONGELADO" : "● DESCANSO"}</span></div>
+        <div class="hsc">${photoTeam(P.away)}<b class="${as < hs ? "lo" : ""}">${as}</b><i>–</i><b class="${hs < as ? "lo" : ""}">${hs}</b>${photoTeam(P.home)}</div>
+        <div class="hq"><span></span><small>Q1</small><small>Q2</small><small class="pp">Q3</small><small class="pp">Q4</small><small class="pp">Final</small>
+          ${row(P.away, tA, Q3[1], Q4[1], FA, !winH)}${row(P.home, tH, Q3[0], Q4[0], FH, winH)}</div>
+        <div class="hlg"><span><i class="r"></i>Ya pasó</span><span><i class="p"></i>Predicción IA</span></div>
+        <div class="pills">${chip("1er tiempo", `${h1} · esperábamos ${Math.round(exp1)}`)}${chip("Total final ≈", Math.round(Tf))}</div>
+        <div class="hlive">
+          <div class="hlh"><b>${kal ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${tk ? `al descanso · ${esc(tk)}` : "se usan las de antes del partido"}</small></div>
+          ${bars}
+          <details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
+            <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
+            <small>Hándicap del local (${esc(H)}).</small></details>
         </div>
-        <div class="pills">${chip("1er tiempo", `${h1} · esperábamos ${Math.round(exp1)}`)}${chip("Final ≈", Math.round(Tf))}</div>
-        ${rows.map((c) => `<div class="crow"><div><small>${c.k}</small><b>${c.v}</b><small>Valor si paga <b class="vok">más de ${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
-        <div class="hlin">
-          <label>Total en vivo de tu casa<input inputmode="decimal" data-hl="t" placeholder="ej. ${Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"></label>
-          <label>Hándicap de ${esc(P.home)} en vivo<input inputmode="decimal" data-hl="s" placeholder="ej. ${Mf > 0 ? "−" : "+"}${Math.max(0.5, Math.round(Math.abs(Mf)) - 0.5)}" value="${esc(my.s ?? "")}"></label>
-        </div>
-        ${info(`Escribe las líneas en vivo de tu casa (ESPN solo publica las de antes del partido) y se recalcula al momento. "Valor si paga más de…" es la cuota justa según nuestra probabilidad. El 2º tiempo usa lo esperado antes del partido, ajustado por el 1er tiempo${rPace ? ` (ritmo ${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""}. Cada equipo puede variar unos 7 puntos.`)}
+        ${valHTML}
+        ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%</span></div>`).join("")}
+        ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (mitad y mitad). "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
       </section>`;
     }
     box.innerHTML = `

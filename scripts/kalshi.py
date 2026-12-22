@@ -74,7 +74,7 @@ def _game_key(event_ticker):
     return tail[7:] if len(tail) > 7 else None
 
 
-def fetch(games, players, log=print):
+def fetch(games, players, log=print, only_game=False):
     """games: [{id, home, away, utc}] que aún no empiezan. players: [{id, n, t}]. Devuelve {gid: {...}}."""
     by_key = {(g["away"] + g["home"]): g for g in games}
     out = {g["id"]: {} for g in games}
@@ -88,7 +88,8 @@ def fetch(games, players, log=print):
         return by_key.get(_game_key(m.get("event_ticker", "")) or "")
 
     first = True
-    for kind, series in list(GAME.items()) + list(QTR.items()) + [("prop_" + k, v) for k, v in PROPS.items()]:
+    kinds = list(GAME.items()) if only_game else list(GAME.items()) + list(QTR.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
+    for kind, series in kinds:
         if not first:
             time.sleep(GAP)
         first = False
@@ -131,5 +132,8 @@ def fetch(games, players, log=print):
             for v in p.values():
                 v.sort()
     n = sum(1 for e in out.values() if e.get("win"))
+    if only_game:
+        log(f"   Kalshi en vivo: {n} partidos con líneas")
+        return out
     log(f"   Kalshi: {n} partidos con ganador, {sum(len(e.get('props') or {}) for e in out.values())} jugadores con props")
     return out
