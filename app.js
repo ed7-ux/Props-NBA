@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v107";
+const APP_VER = "propsnba-v108";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -992,7 +992,7 @@ ${tabs.replace(/^        /gm, "    ")}
         ${finalCardHTML(h)}
         ${pastCuotasHTML(h, a)}
         ${half}
-        ${arc === undefined ? `<p class="note">Cargando el análisis guardado…</p>` : !a ? `<p class="note">De este día solo quedó guardado el resultado del pronóstico. Las cuotas y el medio tiempo se guardan desde el 22 de diciembre.</p>` : ""}`;
+        ${arc === undefined ? `<p class="note">Cargando el análisis guardado…</p>` : !a ? `<p class="note">De este día solo quedó guardado el resultado del pronóstico. Las cuotas y el medio tiempo se guardan desde el 21 de diciembre.</p>` : ""}`;
       $("#pBack").addEventListener("click", () => { st.pGid = null; keepScroll(renderPast); window.scrollTo({ top: 0 }); });
       return;
     }
