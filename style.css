@@ -1178,3 +1178,6 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .hres.ok { background: var(--goodbg); color: var(--good); } .hres.ko { background: var(--badbg); color: var(--bad); } .hres.push { background: #222C3B; color: var(--txt2); }
 .hvr { display: flex; justify-content: flex-end; padding: 8px 12px 0; background: #0F1A14; } .hval.none .hvr { display: none; }
 .hval.r-ko { border-color: var(--bad); } .hval.r-ko .hvh { background: var(--bad); } .hval.r-ko .hvb, .hval.r-ko .hvr { background: #1E1216; }
+.cuit.r-ok { box-shadow: inset 0 0 0 1px var(--good); } .cuit.r-ko { box-shadow: inset 0 0 0 1px var(--bad); }
+.cup .hres { margin-top: 4px; }
+.ccard2 .hsum { margin-bottom: 8px; }

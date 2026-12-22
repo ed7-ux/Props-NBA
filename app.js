@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v100";
+const APP_VER = "propsnba-v101";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1176,7 +1176,7 @@ ${tabs.replace(/^        /gm, "    ")}
         const oi = ov ? 2 : 3;
         out.push({ kind: `Total ${r1(T0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(T0)}`, team: null,
           lser: ser(1, OPEN && OPEN.total, T0, Number), oser: ser(oi, null, ov ? +GL.over : +GL.under, Number), lfmt: (x) => r1(x),
-          k: `Total · ${r1(T0)}${OPEN ? mv(OPEN.total, T0) : ""}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, st: ov ? ps : 1 - ps, cs: pf != null ? (ov ? pf : 1 - pf) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? GL.over : GL.under });
+          chk: (T) => (T === T0 ? "push" : (T > T0) === ov ? "ok" : "ko"), k: `Total · ${r1(T0)}${OPEN ? mv(OPEN.total, T0) : ""}`, v: `${ov ? "Más" : "Menos"} de ${r1(T0)} pts`, p: ov ? po : 1 - po, st: ov ? ps : 1 - ps, cs: pf != null ? (ov ? pf : 1 - pf) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? GL.over : GL.under });
       }
       if (S != null) {
         const pc = 1 - Phi((-S - W.M) / W.sdM), homeSide = pc >= 0.5;
@@ -1186,6 +1186,7 @@ ${tabs.replace(/^        /gm, "    ")}
         out.push({ kind: "Hándicap", pick: `${esc(teamName(homeSide ? P.home : P.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: homeSide ? P.home : P.away,
           lser: ser(4, OPEN && OPEN.spreadHome, S, (x) => sgn * Number(x)), oser: ser(sOdd, null, homeSide ? +GL.spreadHomeOdds : +GL.spreadAwayOdds, Number),
           lfmt: (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${r1(Math.abs(x))}`,
+          chk: (T, M) => (M === -S ? "push" : (M > -S) === homeSide ? "ok" : "ko"),
           k: `Hándicap · ${esc(homeSide ? P.home : P.away)} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}${OPEN && OPEN.spreadHome != null ? mv(homeSide ? OPEN.spreadHome : -OPEN.spreadHome, ln, true) : ""}`,
           v: ln < 0 ? `${esc(team)} gana por más de ${r1(Math.abs(ln))}` : ln > 0 ? `${esc(team)} gana o pierde por menos de ${r1(Math.abs(ln))}` : `${esc(team)} gana`,
           p: homeSide ? pc : 1 - pc, st: homeSide ? ps : 1 - ps, cs: pf != null ? (homeSide ? pf : 1 - pf) : null,
@@ -1194,7 +1195,7 @@ ${tabs.replace(/^        /gm, "    ")}
       if (GL.mlHome || GL.mlAway) {
         const pf = fair(+GL.mlHome, +GL.mlAway), ps = Phi(sM / P.sdM);
         out.push({ kind: "Ganador", pick: esc(W.favHome ? H : A), team: W.favHome ? P.home : P.away, lser: [], oser: ser(W.favHome ? 7 : 8, null, W.favHome ? +GL.mlHome : +GL.mlAway, Number),
-          k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), st: W.favHome ? ps : 1 - ps, cs: pf != null ? (W.favHome ? pf : 1 - pf) : null,
+          chk: (T, M) => ((M > 0) === W.favHome ? "ok" : "ko"), k: "Ganador", v: `${esc(W.favHome ? H : A)} gana`, p: Math.max(W.pHome, 1 - W.pHome), st: W.favHome ? ps : 1 - ps, cs: pf != null ? (W.favHome ? pf : 1 - pf) : null,
           kz: KS2 && KS2.pHome != null ? (W.favHome ? KS2.pHome : 1 - KS2.pHome) : null, o: W.favHome ? GL.mlHome : GL.mlAway });
       }
       return out;
@@ -1421,7 +1422,11 @@ ${tabs.replace(/^        /gm, "    ")}
     ${cuotas.length ? `<section class="card ccard2">
       <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${esc(new Date(D.liveUpdated || D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }))}</small></div>
       <div class="cuh"><span>Stats</span><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
+      ${(() => { const RS = g && D.hist && D.hist[g.id] && D.hist[g.id].res; if (!RS || RS.hs == null) return "";
+        const rs = cuotas.map((c) => c.chk && c.chk(RS.hs + RS.as, RS.hs - RS.as)).filter((r) => r && r !== "push"), ok = rs.filter((r) => r === "ok").length;
+        return rs.length ? `<div class="hsum ${ok / rs.length >= 0.5 ? "ok" : "ko"}"><b>${ok}/${rs.length}</b><span>La Predicción IA <b>acertó ${ok} de ${rs.length}</b> con las líneas de ${esc(bookName)}. Final: ${esc(P.away)} ${RS.as} – ${RS.hs} ${esc(P.home)}</span></div>` : ""; })()}
       ${cuotas.map((c) => {
+        const RSc = g && D.hist && D.hist[g.id] && D.hist[g.id].res, rr = RSc && RSc.hs != null && c.chk ? c.chk(RSc.hs + RSc.as, RSc.hs - RSc.as) : null;
         const edge = c.cs != null ? c.p - c.cs : 0, val = edge >= 0.03, pc = Math.round(c.p * 100);
         const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
         // movimiento: escalones de la línea (o de la cuota si no hay línea) y chips de antes → ahora
@@ -1439,10 +1444,10 @@ ${tabs.replace(/^        /gm, "    ")}
             <svg viewBox="0 0 ${Wd} ${Hd}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>${P2.map(([x, y]) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3.5" fill="${col}"/>`).join("")}</svg>
             <div class="pills">${chip("Línea", sl, c.lfmt || ((x) => x))}${chip("Cuota", so, fmtDec)}</div></div>`;
         }
-        return `<div class="cuit${val ? " val" : ""}">
+        return `<div class="cuit${val ? " val" : ""}${rr ? " r-" + rr : ""}">
           ${val ? `<div class="cuban"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>CON VALOR</b><span>paga de más · <b>+${Math.round(edge * 100)} pts</b></span></div>` : ""}
           <div class="cubody">
-            <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small></div></div>
+            <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small>${rr ? `<em class="hres ${rr}">${rr === "ok" ? "✓ Se dio" : rr === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : ""}</div></div>
             <div class="custrip">${pct(c.st)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
             ${mvh}
           </div></div>`; }).join("")}
