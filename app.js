@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v104";
+const APP_VER = "propsnba-v105";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1473,7 +1473,8 @@ ${tabs.replace(/^        /gm, "    ")}
         <span class="lpc ${cl}">${pc}%<small>líder</small></span>
         <span class="lbar ${cl}"><i style="width:${Math.max(3, pc)}%"></i></span>
         <span class="lhits">${x.hits.map((h) => `<span class="${h.c}">${h.k} <b>${h.h}/${h.n}</b></span>`).join("")}</span>
-        ${x.gDone ? `<span class="lres ${x.made == null ? "nd" : x.made > x.line ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${x.made > x.line ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made}</b> · línea ${r1(x.line)}`}</span>` : ""}
+        ${x.gDone ? (() => { const hit = x.made != null && (x.ov ? x.made > x.line : x.made < x.line);
+          return `<span class="lres ${x.made == null ? "nd" : hit ? "ok" : "no"}">${x.made == null ? "No jugó o sin dato" : `${hit ? "✓ Cumplió" : "✕ No cumplió"} · hizo <b>${x.made}</b> · ${x.ov ? "Más" : "Menos"} de ${r1(x.line)}`}</span>`; })() : ""}
       </button>`; }).join("")}</div>
       ${info(`% grande = probabilidad de ser el que más ${SK.label.toLowerCase()} haga de su equipo (simulación de 4,000 partidos). Debajo del nombre va su prop con el mismo cálculo que la pestaña Props: el lado más probable (Más o Menos), su % y lo que esperamos que haga. Los cuadritos dicen cuántas veces pasó la línea en sus últimos 5, 10, 15 y 20. Toca un jugador para ver sus props.`)}
     </details>
