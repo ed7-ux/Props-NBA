@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v113";
+const APP_VER = "propsnba-v114";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -2376,22 +2376,25 @@ ${tabs.replace(/^        /gm, "    ")}
           <span class="otag ${tr}">${tr === "up" ? `▲ +${r1(d)}` : tr === "down" ? `▼ −${r1(-d)}` : "= Igual"}</span></div>
         <div class="obig"><span>${r1(r.first[1])}</span><i>→</i><b class="${tr}">${r1(r.last[1])}</b><small>${esc(tm(r.first[0]))} → ${esc(tm(r.last[0]))}</small></div>
         ${(() => {
-          // Gráfica detallada de la cuota (Más o Menos, según la pastilla elegida) a lo largo del día
-          const sd = (st.oSide && st.oSide[r.pl.id]) || "o", ix = sd === "o" ? 2 : 3;
-          const P2 = r.seq.filter((x) => x[ix] != null).map((x) => [Date.parse(x[0]), x[ix]]);
-          if (P2.length < 2) return "";
+          // Gráfica detallada: cuota de Más (azul) y de Menos (roja) a lo largo del día
+          const PO = r.seq.filter((x) => x[2] != null).map((x) => [Date.parse(x[0]), x[2]]);
+          const PU = r.seq.filter((x) => x[3] != null).map((x) => [Date.parse(x[0]), x[3]]);
+          if (PO.length < 2 && PU.length < 2) return "";
           const Wc = 320, Hc = 120, L0 = 34, R0 = 6, T0 = 8, B0 = 18;
-          const t0 = P2[0][0], t1 = P2[P2.length - 1][0], vs = P2.map((p) => p[1]);
+          const all2 = PO.concat(PU), ts = all2.map((p) => p[0]), vs = all2.map((p) => p[1]);
+          const t0 = Math.min(...ts), t1 = Math.max(...ts);
           const lo2 = Math.min(...vs) - 0.02, hi2 = Math.max(...vs) + 0.02;
           const X = (t) => L0 + ((t - t0) / (t1 - t0 || 1)) * (Wc - L0 - R0), Y = (v) => T0 + ((hi2 - v) / (hi2 - lo2)) * (Hc - T0 - B0);
-          const path = "M" + P2.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" L");
-          const area = `${path} L${X(t1).toFixed(1)},${Hc - B0} L${X(t0).toFixed(1)},${Hc - B0} Z`;
+          const path = (P3) => "M" + P3.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" L");
+          const area = (P3) => `${path(P3)} L${X(P3[P3.length - 1][0]).toFixed(1)},${Hc - B0} L${X(P3[0][0]).toFixed(1)},${Hc - B0} Z`;
           const grid = [0, 1, 2, 3].map((k) => { const v = lo2 + 0.02 + ((hi2 - lo2 - 0.04) * k) / 3; return `<line x1="${L0}" x2="${Wc - R0}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#263042" stroke-dasharray="4 4"/><text x="${L0 - 5}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${v.toFixed(2)}</text>`; }).join("");
           const hrs = [t0, (t0 + t1) / 2, t1].map((t, k) => `<text x="${X(t).toFixed(1)}" y="${Hc - 4}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${esc(tm(new Date(t).toISOString()))}</text>`).join("");
-          const gid2 = `og${r.pl.id}${sd}`;
-          return `<svg viewBox="0 0 ${Wc} ${Hc}" class="osvg2" role="img" aria-label="Cuota de ${sd === "o" ? "Más" : "Menos"} de ${esc(r.pl.n)} durante el día"><defs><linearGradient id="${gid2}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".35"/><stop offset="1" stop-color="#38BDF8" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#${gid2})"/><path d="${path}" fill="none" stroke="#38BDF8" stroke-width="2"/>${hrs}</svg>`;
+          const gid2 = `og${r.pl.id}`;
+          const one = (P3, c, gname) => (P3.length < 2 ? "" : `<path d="${area(P3)}" fill="url(#${gname})"/>`);
+          const ln = (P3, c) => (P3.length < 2 ? "" : `<path d="${path(P3)}" fill="none" stroke="${c}" stroke-width="2"/>`);
+          return `<svg viewBox="0 0 ${Wc} ${Hc}" class="osvg2" role="img" aria-label="Cuotas de Más y Menos de ${esc(r.pl.n)} durante el día"><defs><linearGradient id="${gid2}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".28"/><stop offset="1" stop-color="#38BDF8" stop-opacity="0"/></linearGradient><linearGradient id="${gid2}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6B81" stop-opacity=".22"/><stop offset="1" stop-color="#FF6B81" stop-opacity="0"/></linearGradient></defs>${grid}${one(PU, "#FF6B81", gid2 + "r")}${one(PO, "#38BDF8", gid2 + "b")}${ln(PU, "#FF6B81")}${ln(PO, "#38BDF8")}${hrs}</svg>`;
         })()}
-        <div class="pills osides">${chg("Más", ov[0], ov[ov.length - 1]).replace('<span class="pill">', `<button class="pill${((st.oSide && st.oSide[r.pl.id]) || "o") === "o" ? " on" : ""}" data-oside="${r.pl.id}:o">`).replace(/<\/span>$/, "</button>")}${chg("Menos", un[0], un[un.length - 1]).replace('<span class="pill">', `<button class="pill${((st.oSide && st.oSide[r.pl.id]) || "o") === "u" ? " on" : ""}" data-oside="${r.pl.id}:u">`).replace(/<\/span>$/, "</button>")}</div>
+        <div class="pills osides">${chg("Más", ov[0], ov[ov.length - 1]).replace('<span class="pill">', '<span class="pill"><i class="ok2 b"></i>')}${chg("Menos", un[0], un[un.length - 1]).replace('<span class="pill">', '<span class="pill"><i class="ok2 r"></i>')}</div>
         ${(() => { const st2 = [lines[0]]; lines.forEach((v) => { if (v !== st2[st2.length - 1]) st2.push(v); }); return st2.length > 1 ? `<div class="olsteps">Línea durante el día: ${st2.map((v) => `<b>${r1(v)}</b>`).join(" <i>→</i> ")}</div>` : ""; })()}
         ${(() => {
           // Qué significa: la línea dice cuántos puntos espera la casa; la cuota que baja es el lado al que le está entrando dinero
@@ -2429,7 +2432,6 @@ ${tabs.replace(/^        /gm, "    ")}
       ${cards}
       ${info("La línea se revisa cada ~4 minutos desde que sale hasta que empieza el partido. Si sube, la casa espera más puntos; si baja, menos. Si la cuota de Más o Menos baja, está entrando más dinero a ese lado.", "¿Qué significa que suba o baje?")}`;
     box.querySelectorAll("[data-ot]").forEach((b) => b.addEventListener("click", () => { st.oT = b.dataset.ot; keepScroll(() => renderOdds(pc)); }));
-    box.querySelectorAll("[data-oside]").forEach((b) => b.addEventListener("click", () => { const [id, sd] = b.dataset.oside.split(":"); st.oSide = st.oSide || {}; st.oSide[id] = sd; keepScroll(() => renderOdds(pc)); }));
     if (pc) {
       box.insertAdjacentHTML("afterbegin", `<button class="pback" id="oBack">‹ Volver a ${esc(pc.dayTxt)}</button>`);
       $("#oBack").addEventListener("click", () => { st.oGid = null; renderOddsPast(); window.scrollTo({ top: 0 }); });

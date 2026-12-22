@@ -1208,3 +1208,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .osides button.pill.on { border-color: #38BDF8; }
 .olsteps { font-size: 12px; color: var(--txt2); padding: 7px 10px; border-radius: 9px; background: var(--bg2, #0F151F); margin-top: 6px; }
 .olsteps i { color: var(--muted); font-style: normal; } .olsteps b { color: var(--txt, #E8EDF5); }
+.osides .pill { display: inline-flex; align-items: center; gap: 5px; }
+.osides i.ok2 { width: 10px; height: 3px; border-radius: 2px; display: inline-block; } .osides i.ok2.b { background: #38BDF8; } .osides i.ok2.r { background: #FF6B81; }
