@@ -743,9 +743,18 @@ function renderIA() {
     }
     const list = loadB();
     const old = vt && list.find((t) => t.id === vt.id);
+    const nid = Date.now().toString(36);
     if (old) { old.total = c.total; old.legs = c.legs; }
-    else list.unshift({ id: Date.now().toString(36), saved: new Date().toISOString(), total: c.total, legs: c.legs });
+    else list.unshift({ id: nid, saved: new Date().toISOString(), total: c.total, legs: c.legs });
     if (!saveB(list)) { alert("No se pudo guardar en este navegador."); return; }
+    if (!old && st.ia.manual) {
+      // Armar mi Props IA: al guardar se vacía lo que estabas armando y se muestra el boleto ya guardado
+      st.ia.manual = false; st.ia.mlegs = []; st.ia.sugSeen = {}; st.ia.swapOpen = null;
+      st.ia.view = nid; st.ia.lines = {}; st.ia.odds = {}; st.ia.swap = {}; st.ia.total = ""; st.ia.savedSig = "open";
+      re();
+      const tk = box.querySelector(".ticket"); if (tk) tk.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     st.ia.savedSig = c.sig; re();
   });
   box.querySelectorAll("[data-bopen]").forEach((b) => b.addEventListener("click", () => {
