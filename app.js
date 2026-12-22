@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v103";
+const APP_VER = "propsnba-v104";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -2353,6 +2353,9 @@ ${tabs.replace(/^        /gm, "    ")}
       ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
     }
 
+    // Monto por pick (se guarda en este teléfono)
+    const stakeGet = () => { try { const v = +localStorage.getItem("propsnba_stake"); return v > 0 ? v : 100; } catch (e) { return 100; } };
+    const money = (v) => "$" + Math.round(v).toLocaleString("es-MX");
     // Rendimiento de las cuotas con valor (guardadas por GitHub al empezar cada partido)
     const perf = (() => {
       const all = Object.values((D.valor && D.valor.games) || {}).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
@@ -2377,6 +2380,10 @@ ${tabs.replace(/^        /gm, "    ")}
       return `<div class="vperf">${head}
         <div class="vpm"><svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pct}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#222C3B" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pct}%</text></svg>
           <div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Ganancia</span><b class="${units >= 0 ? "up" : "dn"}">${units >= 0 ? "+" : "−"}${Math.abs(units).toFixed(1)} u</b></div><div><span>Cuota media</span><b>${avgO.toFixed(2)} <small>necesita ${need}%</small></b></div></div></div>
+        <div class="vstk" data-n="${n}" data-u="${units.toFixed(4)}">
+          <label><span>Apuesta por pick</span><i>$<input id="vStake" inputmode="decimal" aria-label="Apuesta por pick" value="${esc(String(stakeGet()))}"></i></label>
+          <div class="vstk2"><div><small>Apostado</small><b id="vStkIn">${money(stakeGet() * n)}</b></div><div class="${units >= 0 ? "up" : "dn"}" id="vStkBox"><small>Resultado</small><b id="vStkOut">${(units >= 0 ? "+" : "−") + money(Math.abs(units * stakeGet()))}</b></div></div>
+        </div>
         ${n > 1 ? `<svg viewBox="0 0 ${Wd} ${Hd}" class="vpc" preserveAspectRatio="none"><defs><linearGradient id="vpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".25"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
           <line x1="0" y1="${y(0).toFixed(1)}" x2="${Wd}" y2="${y(0).toFixed(1)}" stroke="#3A4250" stroke-dasharray="3 3"/><path d="M${pts.join(" L")} L${Wd},${Hd} L0,${Hd} Z" fill="url(#vpg)"/><path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2"/></svg>
         <div class="vpx"><span>${esc(d0)}</span><span>Ganancia acumulada</span><span>hoy</span></div>` : ""}
@@ -2392,6 +2399,12 @@ ${tabs.replace(/^        /gm, "    ")}
       box.querySelectorAll("[data-iaseg]").forEach((b) => b.addEventListener("click", () => { st.ia.sec = b.dataset.iaseg; keepScroll(renderIA); }));
       box.querySelectorAll("[data-vr]").forEach((b) => b.addEventListener("click", () => { st.ia.vRange = b.dataset.vr; keepScroll(renderIA); }));
       const va2 = $("#vpAll"); if (va2) va2.addEventListener("click", () => { st.ia.vAll = !st.ia.vAll; keepScroll(renderIA); });
+      const sk = $("#vStake"), skb = box.querySelector(".vstk");
+      if (sk && skb) sk.addEventListener("input", () => {
+        const v = +sk.value.replace(",", "."), ok = v > 0 ? v : 0, n2 = +skb.dataset.n, u2 = +skb.dataset.u;
+        if (v > 0) { try { localStorage.setItem("propsnba_stake", String(v)); } catch (e) { /* sin almacenamiento */ } }
+        $("#vStkIn").textContent = money(ok * n2); $("#vStkOut").textContent = (u2 >= 0 ? "+" : "−") + money(Math.abs(u2 * ok));
+      });
       return;
     }
 
