@@ -57,7 +57,7 @@ con datos reales hay que comprobarlo con el tiempo. Ningún modelo acierta 80–
 
 | Archivo | Qué es |
 |---|---|
-| `index.html`, `style.css`, `app.js` | La app |
+| `index.html`, `style.css`, `core.js`, `js/*.js` | La app (`core.js` = cálculos; `js/` = una parte por pestaña) |
 | `data/nba.json` | Las estadísticas (las genera el script) |
 | `scripts/game_model.py` | Modelo del partido (ritmo, ataque, defensa, local) y su prueba histórica |
 | `scripts/update_data.py` | Descarga los box scores del CDN público de NBA.com (`--demo` = datos de prueba) |

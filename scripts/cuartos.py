@@ -1,6 +1,6 @@
 """Predicción por cuartos con las líneas del casino (total, hándicap y ganador, los dos lados).
 
-La app (app.js, quarterPredict) hace exactamente el mismo cálculo; este archivo lo usa el
+La app (core.js, quarterPredict) hace exactamente el mismo cálculo; este archivo lo usa el
 historial para guardar la predicción antes del partido y medir qué tanto acierta.
 """
 import json

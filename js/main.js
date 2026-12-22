@@ -65,6 +65,9 @@ async function start(saved) {
     const r = await fetch("data/nba.json?h=" + Math.floor(Date.now() / 600000), { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     D = await r.json();
+    // Validación ligera: sin equipos o jugadores el archivo no sirve
+    if (!D || typeof D.teams !== "object" || !Array.isArray(D.players) || !D.players.length) throw new Error("datos incompletos (ESPN)");
+    D.today = Array.isArray(D.today) ? D.today : [];
   } catch (e) {
     view.innerHTML = `<div class="err"><b>No se pudieron cargar los datos.</b><br>
       Revisa que exista <code>data/nba.json</code> (ejecuta <code>actualizar_datos.bat</code>) y que abras la app con <code>abrir_app.bat</code>, no con doble clic al archivo.<br><small>${esc(e.message)}</small></div>`;

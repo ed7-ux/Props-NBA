@@ -1,6 +1,6 @@
 """Cuotas con valor: se guardan al empezar cada partido (línea y cuota finales de DraftKings) y se califican al terminar.
 
-Es el mismo cálculo que "Cuotas con valor" de Props IA (app.js: model() y valueList()), para medir qué tan
+Es el mismo cálculo que "Cuotas con valor" de Props IA (core.js: model() y valueList()), para medir qué tan
 acertadas son todas, no solo las que alguien buscó en su celular. Archivo: data/valor.json
 """
 import json
@@ -72,7 +72,7 @@ def _avg(xs):
 
 
 def model(p, k, opp, is_home, line, base, odds):
-    """Igual que model() de app.js."""
+    """Igual que model() de core.js."""
     idx = STATS[k]
     G = [g for g in p["g"] if g[3] > 0]
     last = G[-30:]
@@ -141,7 +141,7 @@ def _days(a, b):
 
 
 def picks_for(g, base, live):
-    """Lista de cuotas con valor de un partido (mismas reglas que valueList() de app.js)."""
+    """Lista de cuotas con valor de un partido (mismas reglas que valueList() de core.js)."""
     odds = live.get("odds") or base.get("odds") or {}
     inj = {i["id"]: i for i in (live.get("injuries") or base.get("injuries") or []) if i.get("id")}
     starters = (live.get("starters") or {}).get(g["id"]) or {}

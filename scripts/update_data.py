@@ -1562,6 +1562,12 @@ def lineups_only():
         valor.run(base, out, games, now, log=log)
     except Exception as e:  # noqa: BLE001
         log(f"   valor: error {e.__class__.__name__}")
+    # Validación ligera: se quita lo dañado antes de guardarlo (y queda en el registro de qué fuente vino)
+    try:
+        import validar
+        validar.limpiar_live(out, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"   validación: error {e.__class__.__name__}: {e}")
     # Sin cambios (y hace menos de 4 min de la última escritura): no se reescribe, para no subir el archivo cada minuto
     same = {k: v for k, v in out.items() if k != "updated"} == {k: v for k, v in live.items() if k != "updated"}
     if same and _age(live.get("updated")) < 240:
@@ -1602,6 +1608,14 @@ def main():
     if demo:
         data["demo"] = True
     os.makedirs(os.path.dirname(OUT_FILE), exist_ok=True)
+    # Validación: si lo descargado viene dañado no se pisa el nba.json bueno (y el workflow falla para avisar)
+    import validar
+    graves = [] if demo else validar.problemas_nba(data)
+    if graves:
+        for x in graves:
+            log(f"   VALIDACIÓN: {x}")
+        log("No se guardó data/nba.json: se conserva el anterior")
+        sys.exit(4)
     with open(OUT_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     kb = os.path.getsize(OUT_FILE) / 1024

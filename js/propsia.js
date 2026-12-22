@@ -145,7 +145,7 @@ function iaBuild() {
 const BKEY = "propsnba_boletos";
 const liveBox = {};
 const gidOf = (l) => l.gid || ((D.today || []).find((g) => g.home === l.home && g.away === l.away) || {}).id;
-const loadB = () => { try { return JSON.parse(localStorage.getItem(BKEY) || "[]") || []; } catch (e) { return []; } };
+const loadB = () => { try { const b = JSON.parse(localStorage.getItem(BKEY) || "[]"); return Array.isArray(b) ? b.filter((t) => t && Array.isArray(t.legs) && t.legs.length) : []; } catch (e) { return []; } };
 const saveB = (list) => { try { localStorage.setItem(BKEY, JSON.stringify(list.slice(0, 400))); return true; } catch (e) { return false; } };
 const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;
 // Resultado de una selección: win | loss | void | pend
