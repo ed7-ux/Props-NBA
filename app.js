@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v108";
+const APP_VER = "propsnba-v109";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -366,7 +366,7 @@ ${tabs.replace(/^        /gm, "    ")}
     <div id="sSlot"></div>
     <div class="layout">
       <aside class="side"${st.tab === "ia" ? " hidden" : ""}>
-        ${st.tab === "game" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `Hoy · ${esc(new Date().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gMode || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
+        ${st.tab === "game" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `${slateDate().toDateString() === new Date().toDateString() ? "Hoy" : slateDate().toDateString() === new Date(Date.now() + 864e5).toDateString() ? "Mañana" : "Partidos"} · ${esc(slateDate().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gMode || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
         ${st.tab === "game" && st.gMode === "cal" ? "" : gSel}
         <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") ? "" : " hidden"}>
           ${gameBtns || `<div class="empty">No hay partidos hoy. Elige los equipos a mano.</div>`}
@@ -2736,11 +2736,16 @@ ${tabs.replace(/^        /gm, "    ")}
   }
 
   // ---------- Inicio ----------
+  // Fecha de los partidos que muestra la app (en la noche ya son los de mañana), no la del teléfono
+  function slateDate() {
+    const t = (D && D.today || []).map((g) => Date.parse(g.utc)).filter((x) => isFinite(x));
+    return t.length ? new Date(Math.min(...t)) : new Date();
+  }
   function showUpdated() {
     const el = $("#updated");
     const times = [D.updated, D.liveUpdated, D.oddsUpdated].map((x) => Date.parse(x)).filter((x) => isFinite(x));
     const last = times.length ? new Date(Math.max(...times)) : null;
-    const now = new Date();
+    const now = slateDate();
     let day = now.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " ");
     day = day.charAt(0).toUpperCase() + day.slice(1);
     const n = (D.today || []).length;
