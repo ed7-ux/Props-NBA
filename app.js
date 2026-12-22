@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v102";
+const APP_VER = "propsnba-v103";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1246,7 +1246,7 @@ ${tabs.replace(/^        /gm, "    ")}
       // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
       const kal = hf.kal || null;
       const mainTot = (K) => { const t = (K && K.total) || []; return t.length ? t.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
-      const marList = (K) => ((K && K.spread) || []).filter((x) => x[0] === P.home || x[0] === P.away).map(([tm, x, p]) => (tm === P.home ? [x, p] : [-x, 1 - p]));
+      const marList = (K) => ((K && K.spread) || []).filter((x) => x[0] === P.home || x[0] === P.away).map(([tm, x, p, v]) => (tm === P.home ? [x, p, v] : [-x, 1 - p, v]));
       const mainMar = (K) => { const l = marList(K); return l.length ? l.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
       const kT = mainTot(kal), kM = mainMar(kal);
       // 3) Mezcla: mitad nuestro cálculo, mitad lo que dice el mercado en vivo
@@ -1288,17 +1288,18 @@ ${tabs.replace(/^        /gm, "    ")}
       rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
       // Valor con cuota de 1.7 o más en todas las líneas de Kalshi en vivo (también las alternas)
       let best = null;
-      const tryV = (o) => { if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
+      // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
+      const tryV = (o) => { if (o.vol != null && o.vol < 2000) return; if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
       if (kal) {
-        (kal.total || []).forEach(([x, kp]) => {
+        (kal.total || []).forEach(([x, kp, vol]) => {
           const po = pOverT(x);
-          tryV({ k: "TOTAL", v: `Más de ${r1(x)}`, crest: "", p: po, kp, odds: 1 / kp, chk: (T) => (T === x ? "push" : T > x ? "ok" : "ko") });
-          tryV({ k: "TOTAL", v: `Menos de ${r1(x)}`, crest: "", p: 1 - po, kp: 1 - kp, odds: 1 / (1 - kp), chk: (T) => (T === x ? "push" : T < x ? "ok" : "ko") });
+          tryV({ k: "TOTAL", v: `Más de ${r1(x)}`, crest: "", p: po, kp, vol, odds: 1 / kp, chk: (T) => (T === x ? "push" : T > x ? "ok" : "ko") });
+          tryV({ k: "TOTAL", v: `Menos de ${r1(x)}`, crest: "", p: 1 - po, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T) => (T === x ? "push" : T < x ? "ok" : "ko") });
         });
-        marList(kal).forEach(([x, kp]) => {
+        marList(kal).forEach(([x, kp, vol]) => {
           const ph = pHomeBy(x);
-          tryV({ k: "HÁNDICAP", v: `${esc(H)} ${sgn(-x)}`, crest: photoTeam(P.home), p: ph, kp, odds: 1 / kp, chk: (T, M) => (M === x ? "push" : M > x ? "ok" : "ko") });
-          tryV({ k: "HÁNDICAP", v: `${esc(A)} ${sgn(x)}`, crest: photoTeam(P.away), p: 1 - ph, kp: 1 - kp, odds: 1 / (1 - kp), chk: (T, M) => (M === x ? "push" : M < x ? "ok" : "ko") });
+          tryV({ k: "HÁNDICAP", v: `${esc(H)} ${sgn(-x)}`, crest: photoTeam(P.home), p: ph, kp, vol, odds: 1 / kp, chk: (T, M) => (M === x ? "push" : M > x ? "ok" : "ko") });
+          tryV({ k: "HÁNDICAP", v: `${esc(A)} ${sgn(x)}`, crest: photoTeam(P.away), p: 1 - ph, kp: 1 - kp, vol, odds: 1 / (1 - kp), chk: (T, M) => (M === x ? "push" : M < x ? "ok" : "ko") });
         });
         const w = kal.win || {};
         if (w[P.home]) tryV({ k: "GANADOR", v: `${esc(H)} gana`, crest: photoTeam(P.home), p: pH, kp: w[P.home], odds: 1 / w[P.home], chk: (T, M) => (M > 0 ? "ok" : "ko") });
@@ -1314,7 +1315,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const valHTML = !kal ? "" : best ? `<div class="hval${fin ? " r-" + best.chk(fin.T, fin.M) : ""}">
           <div class="hvh"><span>★ VALOR · CUOTA 1.7 O MÁS</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
           <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
-        </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi paga 1.7 o más con más probabilidad que la suya.</small></div></div>`;
+        </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga 1.7 o más con una ventaja creíble.</small></div></div>`;
       // Barras de movimiento: desde antes del partido hasta ahora
       const bar = (lbl, a, b, fmt, why, inv) => {
         if (a == null || b == null) return "";
