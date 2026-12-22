@@ -1216,3 +1216,10 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .mant h1 { font: 700 28px "Space Grotesk", Inter, sans-serif; margin: 8px 0 0; }
 .mant-t { font-size: 18px; font-weight: 700; color: #FF8A3D; margin: 0; }
 .mant-s { max-width: 320px; font-size: 14px; line-height: 1.5; color: #8A97AB; margin: 0; }
+
+/* Odds: ejes, marcas por lectura y contador */
+.osvg2 .oax { stroke: #5B6880; stroke-width: 1.5; }
+.osvg2 .otick { stroke: #8A97AB; stroke-width: 1.3; }
+.oreads { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted, #8A97AB); padding: 2px 2px 0; }
+.oreads i { width: 7px; height: 7px; border-radius: 4px; background: #34D399; flex: none; }
+.oreads span { margin-left: auto; }
