@@ -344,8 +344,11 @@
       return (byTeam.get(team) || []).slice().sort((a, b) => ((inactive(a) || isOut(a)) - (inactive(b) || isOut(b))) || (mins(b) - mins(a)));
     }
     const bookOf = (pid, k) => (D.odds && D.odds[String(pid)] && D.odds[String(pid)][k]) || null;
-    // games: partidos; types: ["PTS","REB","AST"]; skip: ids de jugadores a saltar
-    function valueCandidates(games, types, skip) {
+    // Rangos de cuota: "alta" = 1.71 o más (la de siempre), "baja" = 1.50 a 1.70
+    const ODD_CUT = 1.705;
+    const inRange = (odd, rango) => (rango === "baja" ? odd >= 1.5 && odd < ODD_CUT : odd >= ODD_CUT);
+    // games: partidos; types: ["PTS","REB","AST"]; skip: ids de jugadores a saltar; rango: "alta" (defecto) o "baja"
+    function valueCandidates(games, types, skip, rango) {
       const out = [];
       games.forEach((gm) => {
         [[gm.home, gm.away, true], [gm.away, gm.home, false]].forEach(([team, opp, home]) => {
@@ -363,7 +366,7 @@
               [["over", po, fo, o], ["under", 1 - po, 1 - fo, u]].forEach(([side, pr, fair, odd]) => {
                 const edge = pr - fair, ev = pr * odd - 1;
                 // pr ya mezcla 65 % casino: +3 puntos aquí = las estadísticas se separan ~9 puntos del casino
-                if (odd < 1.7 || pr < 0.5 || edge < 0.03 || ev < 0.02) return;   // cuota mínima 1.70
+                if (!inRange(odd, rango) || pr < 0.5 || edge < 0.03 || ev < 0.02) return;   // mismo filtro de valor en los dos rangos
                 out.push({ p, sd, gm, opp, home, line, side, pr, fair, odd, edge, ev, proj: m.proj, m });
               });
             });

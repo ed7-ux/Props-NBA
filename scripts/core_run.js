@@ -38,10 +38,12 @@ if (cmd === "predict") {
   D.today.forEach((g) => { if (g.id && g.utc && Date.parse(g.utc) > now) { const p = predict(g); if (p) out[g.id] = p; } });
 } else if (cmd === "value") {
   const g = D.today.find((x) => x.id === gidArg);
-  out = g ? C.valueCandidates([g], ["PTS", "REB", "AST"], null).map((x) => ({
+  const pick = (rg) => (x) => Object.assign({
     pid: x.p.id, n: x.p.n, t: x.p.t, opp: x.opp, k: x.sd.k, line: x.line, side: x.side === "over" ? "o" : "u",
-    odds: r(x.odd, 3), p: r(x.pr, 3), edge: r(x.edge, 3), v: PNCore.MODEL_VERSION,
-  })) : [];
+    odds: r(x.odd, 3), p: r(x.pr, 3), edge: r(x.edge, 3), mv: PNCore.MODEL_VERSION,
+  }, rg ? { rg } : {});
+  out = g ? C.valueCandidates([g], ["PTS", "REB", "AST"], null).map(pick(null))
+    .concat(C.valueCandidates([g], ["PTS", "REB", "AST"], null, "baja").map(pick("baja"))) : [];
 } else {
   console.error("comando desconocido: " + cmd);
   process.exit(2);

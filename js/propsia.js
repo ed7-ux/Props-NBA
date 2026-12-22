@@ -324,7 +324,7 @@ const swapPanel = (forKey, label) => `<div class="swp">
 function valueList() {
   const games = (D.today || []).filter((g, i) => (!st.ia.vGames || st.ia.vGames.includes(i)) && !started(g));
   // Los mismos candidatos que guarda GitHub para Rendimiento (core.js); aquí solo se agregan los "por qué"
-  return C.valueCandidates(games, st.ia.types, usedElsewhere()).map((x) => {
+  return C.valueCandidates(games, st.ia.types, usedElsewhere(), st.ia.vOdd || "alta").map((x) => {
     const { p, m, side, opp } = x, why = [];
     if (m.fDef > 1.04 && side === "over") why.push(`${teamName(opp)} permite ${Math.round((m.fDef - 1) * 100)} % más`);
     if (m.fDef < 0.96 && side === "under") why.push(`${teamName(opp)} permite ${Math.round((1 - m.fDef) * 100)} % menos`);
@@ -346,21 +346,26 @@ function gamePicker(id) {
   return `<button class="gsel" data-gsel="${id}" aria-expanded="${!!open}" aria-controls="${id}GList"><span class="m">${one ? `${esc(teamName(one.away))} @ ${esc(teamName(one.home))}` : "Todos los partidos"}</span><span class="t">${one ? tm(one) : ""}</span><i aria-hidden="true">▾</i></button>
       <div class="games" id="${id}GList"${open ? "" : " hidden"}>${opts.join("")}</div>`;
 }
+// Selector de rango de cuota (Cuotas con valor)
+const VODDS = [["baja", "1.50 – 1.70", "más seguras"], ["alta", "1.71 o más", "más pago"]];
+const vOddTxt = () => (st.ia.vOdd === "baja" ? "de <b>1.50 a 1.70</b>" : "de <b>1.71 o más</b>");
+const vOddSeg = () => `<div class="sub">Cuota</div><div class="seg wide vodds" role="group" aria-label="Rango de cuota">${VODDS.map(([k, l, s]) => `<button data-vo="${k}" aria-pressed="${(st.ia.vOdd || "alta") === k}">${l}<small>${s}</small></button>`).join("")}</div>`;
 function valueHTML() {
   if (!st.ia.vGo) {
     return `<section class="card vcard" id="iaValCard">
     <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
     <div class="sub">Partidos</div>
     ${gamePicker("v")}
+    ${vOddSeg()}
     <button class="iabtn val" id="valGo">🔍 Buscar</button>
-    <p class="iaintro">Elige un partido o todos y presiona <b>Buscar</b>. Te muestra la selección <b>más probable</b> donde el casino paga más de lo que debería, con cuotas de <b>1.70 o más</b>.</p>
+    <p class="iaintro">Elige un partido o todos y presiona <b>Buscar</b>. Te muestra la selección <b>más probable</b> donde el casino paga más de lo que debería, con cuotas ${vOddTxt()}.</p>
   </section>`;
   }
   const all = valueList();
   const idx = all.length ? (st.ia.vIdx || 0) % all.length : 0;
   const xs = all.length ? [all[idx]] : [];
   const body = xs.length ? xs.map((x) => { const i = idx; return `<div class="vrow">
-      <div class="vtop">${photo(x.p.id, x.p.n, "ph")}<div class="vname"><b>${esc(x.p.n)}</b><small>${esc(x.p.t)} ${x.home ? "vs" : "@"} ${esc(x.opp)} · ${new Date(x.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}</small></div><span class="vodd">${fmtDec(x.odd)}</span></div>
+      <div class="vtop">${photo(x.p.id, x.p.n, "ph")}<div class="vname"><b>${esc(x.p.n)}</b><small>${esc(x.p.t)} ${x.home ? "vs" : "@"} ${esc(x.opp)} · ${new Date(x.gm.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}</small></div><span class="vodd">${fmtDec(x.odd)}<small>${st.ia.vOdd === "baja" ? "1.50–1.70" : "1.71+"}</small></span></div>
       <div class="vbet">${x.side === "over" ? "Más" : "Menos"} de ${r1(x.line)} ${esc(x.sd.unit)} <span>· esperamos ${r1(x.proj)}</span></div>
       <div class="vcmp"><span>Estadísticas</span><div><i class="cs" style="width:${Math.round(x.pr * 100)}%"></i></div><b>${Math.round(x.pr * 100)}%</b>
         <span>Según el momio</span><div><i class="bk" style="width:${Math.round(x.fair * 100)}%"></i></div><b>${Math.round(x.fair * 100)}%</b></div>
@@ -369,14 +374,15 @@ function valueHTML() {
       ${x.why.length ? `<div class="vwhy">${x.why.map((w) => `<i>${esc(w)}</i>`).join("")}</div>` : ""}
       ${x.edge >= 0.08 ? `<div class="alert dtd"><b>⚠️ Diferencia muy grande.</b> Cuando el casino se aleja tanto de las estadísticas, muchas veces sabe algo que la app todavía no tiene (minutos limitados, lesión, descanso). Revisa las noticias del jugador antes de apostar.</div>` : ""}
       <button class="tx vadd" data-vadd="${i}">＋ Agregar a Mi Props IA</button>
-    </div>`; }).join("") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro en ${st.ia.vGames ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones.</p>`;
+    </div>`; }).join("") : `<p class="iaintro">Ahora mismo no encontré cuotas con valor claro ${st.ia.vOdd === "baja" ? "de 1.50 a 1.70 " : ""}en ${st.ia.vGames ? "este partido" : "los partidos de hoy"} con los tipos de apuesta que elegiste. ${st.ia.vOdd === "baja" ? "En este rango es más difícil: el margen de la casa pesa más, así que solo sale cuando la ventaja es clara. Prueba con 1.71 o más o vuelve más tarde." : "Prueba con más tipos de apuesta o vuelve más tarde: las líneas se mueven, sobre todo cuando salen lesiones."}</p>`;
   st.ia.vals = all;
   return `<section class="card vcard" id="iaValCard">
     <div class="tview man"><span>🔍 Cuotas con valor</span><span class="tvb"><button class="linkbtn" id="valBack">← Volver</button></span></div>
     <div class="sub">Partidos</div>
     ${gamePicker("v")}
+    ${vOddSeg()}
     ${all.length > 1 ? `<button class="iabtn alt" id="valNext">🔍 Buscar otra (${idx + 1} de ${all.length})</button>` : all.length === 1 ? `<button class="iabtn alt" disabled>Es la única opción (1 de 1)</button>` : `<button class="iabtn val" id="valGo">🔍 Buscar de nuevo</button>`}
-    <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))}. Solo cuotas de <b>1.70 o más</b>.</p>
+    <p class="iaintro">La selección <b>más probable</b> donde, según las estadísticas, <b>el casino paga más de lo que debería</b>: la probabilidad de las estadísticas es claramente mayor que la que marca el momio de ${esc(String(D.oddsBook || "la casa").replace(/^Draft Kings$/i, "DraftKings"))}. Solo cuotas ${vOddTxt()}.</p>
     ${body}
     ${info("Una cuota con valor no es una apuesta segura: significa que, a la larga, ese momio paga más de lo que vale. Usa las líneas principales del casino y no repite jugadores de tus otros boletos.", "¿Qué es una cuota con valor?")}
   </section>`;
@@ -547,12 +553,17 @@ function renderIA() {
   const perf = (() => {
     const all = Object.values((D.valor && D.valor.games) || {}).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
     const cut = st.ia.vRange === "all" ? 0 : Date.now() - 7 * 864e5;
-    const xs = all.filter((g) => Date.parse(g.utc) >= cut).flatMap((g) => (g.picks || []).map((p) => ({ ...p, utc: g.utc, home: g.home, away: g.away })))
+    const xsAll = all.filter((g) => Date.parse(g.utc) >= cut).flatMap((g) => (g.picks || []).map((p) => ({ ...p, utc: g.utc, home: g.home, away: g.away })))
       .filter((p) => p.r === "win" || p.r === "loss");
-    const open = true;
-    const head = `<div class="vph"><b>Cuotas con valor</b><div class="vpr">${[["7", "7 días"], ["all", "Todo"]].map(([k, l]) => `<button data-vr="${k}" aria-pressed="${(st.ia.vRange || "7") === k}">${l}</button>`).join("")}</div></div>`;
-    if (!open) return "";
-    if (!xs.length) return `<div class="vperf">${head}<p class="vpe">Se guardan solas al empezar cada partido y se califican al terminar. Aquí verás qué tan acertadas fueron en cuanto termine el primer partido medido.</p></div>`;
+    // Rango de cuota: las guardadas sin "rg" son las de 1.71 o más (como siempre)
+    const rgOf = (p) => (p.rg === "baja" ? "baja" : "alta"), vo = st.ia.vOddR || "all";
+    const xs = vo === "all" ? xsAll : xsAll.filter((p) => rgOf(p) === vo);
+    const stat = (ys) => { const n2 = ys.length, w2 = ys.filter((p) => p.r === "win").length; return { n: n2, w: w2, pct: n2 ? Math.round(w2 / n2 * 100) : null, u: ys.reduce((t, p) => t + (p.r === "win" ? p.odds - 1 : -1), 0) }; };
+    const cmpCard = (k, l) => { const s = stat(xsAll.filter((p) => rgOf(p) === k)); return `<button class="vcr${vo === k ? " on" : ""}" data-vo2="${k}"><small>${l}</small><b>${s.n ? s.pct + "%" : "—"}</b><span>${s.n ? `${s.w}/${s.n} · <em class="${s.u >= 0 ? "up" : "dn"}">${s.u >= 0 ? "+" : "−"}${Math.abs(s.u).toFixed(1)} u</em>` : "sin datos aún"}</span></button>`; };
+    const head = `<div class="vph"><b>Cuotas con valor</b><div class="vpr">${[["7", "7 días"], ["all", "Todo"]].map(([k, l]) => `<button data-vr="${k}" aria-pressed="${(st.ia.vRange || "7") === k}">${l}</button>`).join("")}</div></div>
+      <div class="seg wide vodds2" role="group" aria-label="Rango de cuota">${[["all", "Todas"], ["baja", "1.50–1.70"], ["alta", "1.71+"]].map(([k, l]) => `<button data-vo2="${k}" aria-pressed="${vo === k}">${l}</button>`).join("")}</div>`;
+    const cmp = `<div class="vcrt"><small>COMPARAR RANGOS</small><div class="vcrs">${cmpCard("baja", "1.50 – 1.70")}${cmpCard("alta", "1.71 o más")}</div></div>`;
+    if (!xs.length) return `<div class="vperf">${head}<p class="vpe">${vo === "baja" ? "Las de 1.50 a 1.70 se empezaron a guardar hoy. " : ""}Se guardan solas al empezar cada partido y se califican al terminar. Aquí verás qué tan acertadas fueron en cuanto termine el primer partido medido.</p>${xsAll.length ? cmp : ""}</div>`;
     const n = xs.length, w = xs.filter((p) => p.r === "win").length, pct = Math.round(w / n * 100);
     const units = xs.reduce((t, p) => t + (p.r === "win" ? p.odds - 1 : -1), 0);
     const avgO = xs.reduce((t, p) => t + p.odds, 0) / n, need = Math.round(100 / avgO);
@@ -567,6 +578,7 @@ function renderIA() {
     return `<div class="vperf">${head}
       <div class="vpm"><svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pct}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#222C3B" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pct}%</text></svg>
         <div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Ganancia</span><b class="${units >= 0 ? "up" : "dn"}">${units >= 0 ? "+" : "−"}${Math.abs(units).toFixed(1)} u</b></div><div><span>Cuota media</span><b>${avgO.toFixed(2)} <small>necesita ${need}%</small></b></div></div></div>
+      ${cmp}
       <div class="vstk" data-n="${n}" data-u="${units.toFixed(4)}">
         <label><span>Apuesta por pick</span><i>$<input id="vStake" inputmode="decimal" aria-label="Apuesta por pick" value="${esc(String(stakeGet()))}"></i></label>
         <div class="vstk2"><div><small>Apostado</small><b id="vStkIn">${money(stakeGet() * n)}</b></div><div class="${units >= 0 ? "up" : "dn"}" id="vStkBox"><small>Resultado</small><b id="vStkOut">${(units >= 0 ? "+" : "−") + money(Math.abs(units * stakeGet()))}</b></div></div>
@@ -582,9 +594,10 @@ function renderIA() {
   const iaSeg = `<div class="bktog iaseg" role="tablist" aria-label="Sección">${[["gen", "Props IA"], ["perf", "Rendimiento"]].map(([k, l]) => `<button role="tab" data-iaseg="${k}" aria-pressed="${(st.ia.sec || "gen") === k}">${l}</button>`).join("")}</div>`;
   if (st.ia.sec === "perf") {
     box.innerHTML = `<section class="card">${iaSeg}${perf}
-      ${info("Al empezar cada partido se guardan todas sus cuotas con valor (Puntos, Rebotes y Asistencias, con la línea y la cuota finales de DraftKings) y al terminar se marcan solas. Ganancia = si se apostara 1 unidad a cada una. Cuota media: el % que hace falta acertar para no perder.", "¿Cómo se cuenta?")}</section>`;
+      ${info("Al empezar cada partido se guardan todas sus cuotas con valor (Puntos, Rebotes y Asistencias, con la línea y la cuota finales de DraftKings) y al terminar se marcan solas. Se miden por separado las de cuota 1.50 a 1.70 y las de 1.71 o más. Ganancia = si se apostara 1 unidad a cada una. Cuota media: el % que hace falta acertar para no perder.", "¿Cómo se cuenta?")}</section>`;
     box.querySelectorAll("[data-iaseg]").forEach((b) => b.addEventListener("click", () => { st.ia.sec = b.dataset.iaseg; keepScroll(renderIA); }));
     box.querySelectorAll("[data-vr]").forEach((b) => b.addEventListener("click", () => { st.ia.vRange = b.dataset.vr; keepScroll(renderIA); }));
+    box.querySelectorAll("[data-vo2]").forEach((b) => b.addEventListener("click", () => { st.ia.vOddR = st.ia.vOddR === b.dataset.vo2 && b.classList.contains("vcr") ? "all" : b.dataset.vo2; st.ia.vAll = false; keepScroll(renderIA); }));
     const va2 = $("#vpAll"); if (va2) va2.addEventListener("click", () => { st.ia.vAll = !st.ia.vAll; keepScroll(renderIA); });
     const sk = $("#vStake"), skb = box.querySelector(".vstk");
     if (sk && skb) sk.addEventListener("input", () => {
@@ -637,6 +650,9 @@ function renderIA() {
   box.querySelectorAll("[data-vg]").forEach((b) => b.addEventListener("click", () => {
     st.ia.vGames = b.dataset.vg === "all" ? null : [+b.dataset.vg]; st.ia.vgOpen = false; st.ia.vIdx = 0; st.ia.vGo = false;
     const y = window.scrollY; re(); window.scrollTo(0, y);
+  }));
+  box.querySelectorAll("[data-vo]").forEach((b) => b.addEventListener("click", () => {
+    st.ia.vOdd = b.dataset.vo; st.ia.vIdx = 0; const y = window.scrollY; re(); window.scrollTo(0, y);
   }));
   const vgo = $("#valGo");
   if (vgo) vgo.addEventListener("click", () => { st.ia.vGo = true; st.ia.vIdx = 0; const y = window.scrollY; re(); window.scrollTo(0, y); });

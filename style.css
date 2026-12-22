@@ -1223,3 +1223,21 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .oreads { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted, #8A97AB); padding: 2px 2px 0; }
 .oreads i { width: 7px; height: 7px; border-radius: 4px; background: #34D399; flex: none; }
 .oreads span { margin-left: auto; }
+
+/* Cuotas con valor: rango de cuota */
+.seg.vodds { border-radius: 14px; margin-bottom: 4px; }
+.seg.vodds button { border-radius: 10px; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.seg.vodds small { font-size: 11px; font-weight: 600; opacity: .8; margin-top: 2px; }
+.vodd small { display: block; font-family: Inter, sans-serif; font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; margin-top: 1px; }
+.seg.vodds2 { border-radius: 12px; margin: 10px 0 4px; }
+.seg.vodds2 button { border-radius: 9px; min-height: 34px; font-size: 14px; }
+.vcrt { margin-top: 12px; }
+.vcrt > small { display: block; font-size: 11px; color: var(--muted); letter-spacing: .06em; margin-bottom: 6px; }
+.vcrs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vcr { text-align: left; border: 1px solid var(--line, #1E2735); background: #0F151F; color: var(--txt); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.vcr.on { border: 1.5px solid var(--brand); }
+.vcr small { font-size: 12px; color: var(--muted); }
+.vcr b { font: 700 20px 'Space Grotesk', sans-serif; }
+.vcr span { font-size: 12px; color: var(--muted); }
+.vcr em { font-style: normal; font-weight: 700; }
+.vcr em.up { color: #4ADE80; } .vcr em.dn { color: #FF6B81; }

@@ -140,7 +140,7 @@ def _days(a, b):
     return (db - da).days
 
 
-def picks_for(g, base, live):
+def picks_for(g, base, live, rango="alta"):
     """Lista de cuotas con valor de un partido (mismas reglas que valueList() de core.js)."""
     odds = live.get("odds") or base.get("odds") or {}
     inj = {i["id"]: i for i in (live.get("injuries") or base.get("injuries") or []) if i.get("id")}
@@ -182,7 +182,8 @@ def picks_for(g, base, live):
                 fo = (1 / o) / (1 / o + 1 / u)
                 for side, pr, fair_p, odd in (("o", po, fo, o), ("u", 1 - po, 1 - fo, u)):
                     edge, ev = pr - fair_p, pr * odd - 1
-                    if odd < 1.7 or pr < 0.5 or edge < 0.03 or ev < 0.02:
+                    en_rango = (1.5 <= odd < 1.705) if rango == "baja" else odd >= 1.705
+                    if not en_rango or pr < 0.5 or edge < 0.03 or ev < 0.02:
                         continue
                     res.append({"pid": p["id"], "n": p["n"], "t": team, "opp": opp, "k": k, "line": line,
                                 "side": side, "odds": round(odd, 3), "p": round(pr, 3), "edge": round(edge, 3)})
@@ -248,8 +249,8 @@ def run(base, live, games, now, log=print):
                 pk = corebridge.call("value", live, gid, now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
             except Exception as e:  # noqa: BLE001
                 log(f"   valor: núcleo no disponible ({e.__class__.__name__})")
-            if pk is None:
-                pk = picks_for(g, base, live)      # respaldo sin Node
+            if pk is None:                         # respaldo sin Node: los dos rangos de cuota
+                pk = picks_for(g, base, live) + [dict(x, rg="baja") for x in picks_for(g, base, live, "baja")]
             G[gid] = {"date": (start - timedelta(hours=5)).strftime("%Y%m%d"), "utc": g["utc"],
                       "home": g["home"], "away": g["away"], "picks": pk}
             changed = True

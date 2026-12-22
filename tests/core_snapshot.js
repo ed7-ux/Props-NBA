@@ -23,6 +23,7 @@ D.today.forEach((g) => {
   o.stats = { ph: r(P.ph), pa: r(P.pa), pHome: r(P.pHome) };
   out.games[g.id] = o;
   out.value[g.id] = C.valueCandidates([g], ["PTS", "REB", "AST"], null).map((x) => [x.p.id, x.sd.k, x.side, x.line, r(x.pr)]);
+  out.value[g.id + "|baja"] = C.valueCandidates([g], ["PTS", "REB", "AST"], null, "baja").map((x) => [x.p.id, x.sd.k, x.side, x.line, r(x.pr)]);
   // props: los 8 con más minutos de cada equipo, todos los tipos, línea DraftKings o la redondeada
   [[g.home, g.away, true], [g.away, g.home, false]].forEach(([t, opp, home]) => {
     C.teamPlayers(t).slice(0, 8).forEach((p) => {
