@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v105";
+const APP_VER = "propsnba-v106";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1868,8 +1868,8 @@ ${tabs.replace(/^        /gm, "    ")}
     try {
       const r = ticketResult(t), S = 2, Wd = 360, rowH = 54, n = t.legs.length;
       const H = 70 + 92 + 10 + n * rowH + 14 + 42;
-      const cv = document.createElement("canvas"); cv.width = Wd * S; cv.height = H * S;
-      const c = cv.getContext("2d"); c.scale(S, S);
+      const PAD = 12; const cv = document.createElement("canvas"); cv.width = (Wd + PAD * 2) * S; cv.height = (H + PAD * 2) * S;
+      const c = cv.getContext("2d"); c.scale(S, S); c.fillStyle = "#0B0F17"; c.fillRect(0, 0, Wd + PAD * 2, H + PAD * 2); c.translate(PAD, PAD);
       await (document.fonts && document.fonts.ready);
       const F = (w, z, f) => `${w} ${z}px ${f === "d" ? "'Space Grotesk'," : ""} Inter, system-ui, sans-serif`;
       const rr = (x, y, w, h, rad) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, rad) : c.rect(x, y, w, h); };
@@ -1877,7 +1877,7 @@ ${tabs.replace(/^        /gm, "    ")}
       // fondo
       const bgc = r.s === "win" ? "#123222" : r.s === "loss" ? "#33141B" : "#1A2232";
       const gr = c.createLinearGradient(0, 0, Wd * 0.6, H); gr.addColorStop(0, bgc); gr.addColorStop(0.7, "#0B0F17"); gr.addColorStop(1, "#0B0F17");
-      rr(0, 0, Wd, H, 20); c.fillStyle = gr; c.fill(); c.lineWidth = 1.5; c.strokeStyle = ST[3]; c.stroke();
+      rr(0, 0, Wd, H, 20); c.fillStyle = gr; c.fill();
       c.save(); rr(0, 0, Wd, H, 20); c.clip();
       // cabecera
       rr(18, 20, 32, 32, 8); c.fillStyle = "#FF8A3D"; c.fill();
@@ -1920,6 +1920,7 @@ ${tabs.replace(/^        /gm, "    ")}
       c.fillStyle = "#0F151F"; c.fillRect(0, H - 40, Wd, 40);
       c.fillStyle = "#8A97AB"; c.font = F(500, 11); c.textAlign = "center"; c.fillText("Análisis con estadísticas + Líneas DraftKings", Wd / 2, H - 20);
       c.restore();
+      rr(0.75, 0.75, Wd - 1.5, H - 1.5, 20); c.lineWidth = 1.5; c.strokeStyle = ST[3]; c.stroke();   // borde al final, completo
       const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
       const file = new File([blob], `boleto-${t.id}.png`, { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
