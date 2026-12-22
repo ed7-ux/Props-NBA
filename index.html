@@ -43,6 +43,23 @@
 
   <div class="foot">Las probabilidades son estimaciones con estadísticas de la NBA (vía ESPN), no garantías. Apuesta con responsabilidad.</div>
 </div>
-<script src="app.js"></script>
+<!-- Mantenimiento: la web muestra un aviso; con ?dev se puede revisar (se recuerda en este navegador; ?dev=0 lo quita) -->
+<script>
+(function () {
+  var MANT = true;
+  var q = location.search, dev = false;
+  try {
+    if (/[?&]dev=0\b/.test(q)) localStorage.removeItem("propsnba_dev");
+    else if (/[?&]dev\b/.test(q)) localStorage.setItem("propsnba_dev", "1");
+    dev = localStorage.getItem("propsnba_dev") === "1";
+  } catch (e) { dev = /[?&]dev\b/.test(q); }
+  if (!MANT || dev) { var s = document.createElement("script"); s.src = "app.js"; document.body.appendChild(s); if (MANT) document.title = "Props NBA · prueba"; return; }
+  document.body.innerHTML = '<div class="mant"><div class="mant-logo" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0B0F17" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/></svg></div><h1>Props NBA</h1><p class="mant-t">En mantenimiento</p><p class="mant-s">Estamos mejorando la app por dentro. Los datos se siguen guardando y vuelve en cuanto terminemos.</p></div>';
+  // Se recarga sola cuando termina el mantenimiento (cambia la versión)
+  var v0 = null;
+  function chk() { fetch("sw.js?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/propsnba-v\d+/); if (!m) return; if (v0 && m[0] !== v0) location.reload(); v0 = v0 || m[0]; }).catch(function () {}); }
+  chk(); setInterval(chk, 60000);
+})();
+</script>
 </body>
 </html>

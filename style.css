@@ -1210,3 +1210,9 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .olsteps i { color: var(--muted); font-style: normal; } .olsteps b { color: var(--txt, #E8EDF5); }
 .osides .pill { display: inline-flex; align-items: center; gap: 5px; }
 .osides i.ok2 { width: 10px; height: 3px; border-radius: 2px; display: inline-block; } .osides i.ok2.b { background: #38BDF8; } .osides i.ok2.r { background: #FF6B81; }
+/* Mantenimiento */
+.mant { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: #0B0F17; color: #E8EDF5; font-family: Inter, system-ui, sans-serif; }
+.mant-logo { width: 72px; height: 72px; border-radius: 20px; background: #FF8A3D; display: flex; align-items: center; justify-content: center; }
+.mant h1 { font: 700 28px "Space Grotesk", Inter, sans-serif; margin: 8px 0 0; }
+.mant-t { font-size: 18px; font-weight: 700; color: #FF8A3D; margin: 0; }
+.mant-s { max-width: 320px; font-size: 14px; line-height: 1.5; color: #8A97AB; margin: 0; }
