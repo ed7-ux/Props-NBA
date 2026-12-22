@@ -3,7 +3,7 @@ name: Pruebas
 
 on:
   push:
-    paths: ["core.js", "app.js", "scripts/**", "tests/**"]
+    paths: ["core.js", "js/**", "scripts/**", "tests/**"]
   workflow_dispatch:
 
 jobs:
@@ -20,4 +20,4 @@ jobs:
       - name: Respaldo en Python igual al núcleo
         run: python tests/test_respaldo.py
       - name: Sintaxis
-        run: node --check core.js && node --check app.js && python -m py_compile scripts/*.py
+        run: node --check core.js && for f in js/*.js; do node --check "$f"; done && python -m py_compile scripts/*.py
