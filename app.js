@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v101";
+const APP_VER = "propsnba-v102";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -1229,15 +1229,20 @@ ${tabs.replace(/^        /gm, "    ")}
       const tH = hf.teams[P.home], tA = hf.teams[P.away];
       const hs = tH.pts, as = tA.pts, h1 = hs + as, m1 = hs - as;
       const tot = QM ? QM.tot : [0.25, 0.25, 0.25, 0.25], mar = QM ? QM.mar : [0.25, 0.25, 0.25, 0.25];
-      const exp1 = QP.T * (tot[0] + tot[1]), exp2 = QP.T * (tot[2] + tot[3]);
-      // 1) Estadísticas + ritmo del 1er tiempo
+      // 1) Modelo medido con 1,404 partidos reales (validación cruzada):
+      //    total 2º tiempo = línea de antes + ritmo (lo anotado en el 1er tiempo NO se arrastra)
+      //    diferencia 2º tiempo = ventaja esperada − 13% de la ventaja al descanso − suerte en triples (el que va abajo recupera)
+      const PRE0 = hf.pre || GL || {};
+      const preTot = PRE0.total != null ? +PRE0.total : QP.T, preMar = PRE0.spreadHome != null ? -PRE0.spreadHome : QP.M;
+      const exp1 = preTot * 0.5;
       const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
       const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
-      const rPts = exp1 ? h1 / exp1 : 1, rPace = poss1 ? poss1 / (P.poss / 2) : null;
-      const carry = 0.3 * (rPts - 1) + (rPace ? 0.2 * (rPace - 1) : 0);
-      const T2s = exp2 * (1 + carry);
-      const M2s = QP.M * (mar[2] + mar[3]) + 0.1 * (m1 - QP.M * (mar[0] + mar[1]));
-      const sdT2 = P.sdT * 0.72, sdM2 = P.sdM * 0.72;
+      const rPace = poss1 ? poss1 / (P.poss / 2) : null;
+      const T2s = poss1 ? -8.25 + 0.474 * preTot + 0.279 * poss1 : -4.77 + 0.518 * preTot;
+      const L3 = 0.358, lk3 = (t) => (t.tpa != null ? 3 * ((t.tpm || 0) - t.tpa * L3) : null);
+      const l3d = lk3(tH) != null && lk3(tA) != null ? lk3(tH) - lk3(tA) : null;
+      const M2s = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1;
+      const sdT2 = 13.75, sdM2 = 10.6;
       // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
       const kal = hf.kal || null;
       const mainTot = (K) => { const t = (K && K.total) || []; return t.length ? t.reduce((a, b) => (Math.abs(b[1] - 0.5) < Math.abs(a[1] - 0.5) ? b : a)) : null; };
@@ -1249,7 +1254,7 @@ ${tabs.replace(/^        /gm, "    ")}
       const Tf = kT ? (1 - W_LIVE) * (h1 + T2s) + W_LIVE * kT[0] : h1 + T2s;
       const Mf = kM ? (1 - W_LIVE) * (m1 + M2s) + W_LIVE * kM[0] : m1 + M2s;
       const T2 = Tf - h1, M2 = Mf - m1;
-      const s3 = tot[2] / (tot[2] + tot[3] || 1), m3 = mar[2] / ((mar[2] + mar[3]) || 1);
+      const s3 = 0.514, m3 = 0.514;   // reparto real Q3 / Q4
       const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
       const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);
       const FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
@@ -1347,7 +1352,7 @@ ${tabs.replace(/^        /gm, "    ")}
         </div>
         ${valHTML}
         ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
-        ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
+        ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
       </section>`;
     }
     box.innerHTML = `

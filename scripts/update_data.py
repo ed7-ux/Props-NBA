@@ -1212,8 +1212,37 @@ def halftime(src, g, data, comp, stt):
             fga, fta = float(fg[1]), float(ft[1])
         except (IndexError, ValueError):
             fga = fta = 0.0
+        tp = str(st.get("threePointFieldGoalsMade-threePointFieldGoalsAttempted") or "0-0").split("-")
+        try:
+            fgm, ftm, tpm, tpa = float(fg[0]), float(ft[0]), float(tp[0]), float(tp[1])
+        except (IndexError, ValueError):
+            fgm = ftm = tpm = tpa = 0.0
         if a in teams:
-            teams[a].update({"fga": fga, "fta": fta, "oreb": num("offensiveRebounds"), "tov": num("turnovers", "totalTurnovers")})
+            teams[a].update({"fga": fga, "fta": fta, "oreb": num("offensiveRebounds"), "tov": num("turnovers", "totalTurnovers"),
+                             "fgm": fgm, "ftm": ftm, "tpm": tpm, "tpa": tpa, "pf": num("fouls")})
+    # Faltas por jugador al descanso (2 o más) para ver estrellas en problemas
+    for side in (data.get("boxscore") or {}).get("players", []):
+        a = abbr((side.get("team") or {}).get("abbreviation", ""))
+        block = (side.get("statistics") or [{}])[0]
+        keys = block.get("keys") or []
+        if a not in teams or "fouls" not in keys:
+            continue
+        fi, mi = keys.index("fouls"), keys.index("minutes") if "minutes" in keys else None
+        pf = {}
+        for ath in block.get("athletes", []):
+            vals = ath.get("stats") or []
+            try:
+                f = int(float(vals[fi]))
+            except (ValueError, IndexError, TypeError):
+                continue
+            if f >= 2:
+                pid = str((ath.get("athlete") or {}).get("id"))
+                try:
+                    mn = float(vals[mi]) if mi is not None else None
+                except (ValueError, IndexError, TypeError):
+                    mn = None
+                pf[pid] = [f, mn]
+        teams[a]["pfp"] = pf
     # Líneas en vivo: pickcenter del resumen y odds del API core
     pc = []
     for x in data.get("pickcenter") or []:

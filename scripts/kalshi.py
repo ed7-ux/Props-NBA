@@ -109,10 +109,10 @@ def fetch(games, players, log=print, only_game=False):
                 e.setdefault("win", {})[team] = mid
             elif kind in ("spread",) or kind.endswith("s") and kind.startswith("q"):
                 if strike is not None and team in (g["home"], g["away"]):
-                    e.setdefault(kind, []).append([team, float(strike), mid])
+                    e.setdefault(kind, []).append([team, float(strike), mid] + ([_vol(m)] if only_game else []))
             elif kind == "total" or (kind.startswith("q") and kind.endswith("t")):
                 if strike is not None:
-                    e.setdefault(kind, []).append([float(strike), mid])
+                    e.setdefault(kind, []).append([float(strike), mid] + ([_vol(m)] if only_game else []))
             elif kind.startswith("prop_"):
                 st = kind[5:]
                 sub = m.get("yes_sub_title") or ""
