@@ -37,25 +37,47 @@ jobs:
           set +e                          # ningún error detiene la vigilancia (sobre todo el movimiento de líneas)
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          guardar() {
-            for f in data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json; do [ ! -f "$f" ] || git add "$f"; done; [ ! -d data/dias ] || git add data/dias
-            git diff --staged --quiet && return 0
-            git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
-            # Si otra actualización subió algo al mismo tiempo, se junta y se reintenta (no se pierde el registro)
-            for i in 1 2 3; do
+          # Archivos que SOLO escribe este ciclo: la copia local siempre es la más completa
+          PROPIOS="data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json"
+          subir() {                       # push con reintentos; en un choque se queda con lo nuestro
+            for i in 1 2 3 4 5; do
               git push -q && return 0
               git pull -q --rebase -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
+              sleep $((i * 2))
             done
-            echo "push rechazado 3 veces: se reintenta en el siguiente ciclo"
+            echo "push rechazado 5 veces: se reintenta en el siguiente ciclo (nada se pierde)"
+            return 1
+          }
+          guardar() {
+            for f in $PROPIOS; do [ ! -f "$f" ] || git add "$f"; done; [ ! -d data/dias ] || git add data/dias
+            git diff --staged --quiet && return 0
+            git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
+            subir
+          }
+          # Trae el código nuevo SIN perder lo que este ciclo guardó y aún no se subió
+          actualizar_codigo() {
+            mkdir -p /tmp/propios && rm -rf /tmp/propios/*
+            for f in $PROPIOS; do [ ! -f "$f" ] || cp "$f" /tmp/propios/; done
+            [ ! -d data/dias ] || cp -r data/dias /tmp/propios/dias
+            git fetch -q origin main && git reset -q --hard origin/main
+            for f in $PROPIOS; do b=$(basename "$f"); [ ! -f "/tmp/propios/$b" ] || cp "/tmp/propios/$b" "$f"; done
+            [ ! -d /tmp/propios/dias ] || { mkdir -p data/dias; cp -r /tmp/propios/dias/. data/dias/; }
+          }
+          avisar() {                      # un correo de GitHub si algo falla seguido (una vez por relevo)
+            [ -n "$AVISADO" ] && return 0
+            AVISADO=1
+            gh workflow run alerta.yml --ref main -R "$GITHUB_REPOSITORY" -f motivo="$1" || true
           }
           inicio=$(date +%s)
           ciclos=0
+          fallos=0
+          AVISADO=""
           while true; do
-            # Si quedó algo sin subir del ciclo anterior, se intenta antes de traer lo nuevo
-            if [ -n "$(git log origin/main..HEAD --oneline 2>/dev/null)" ]; then git pull -q --rebase -X theirs origin main && git push -q; fi
-            git fetch -q origin main && git reset -q --hard origin/main
+            actualizar_codigo
             python scripts/update_data.py --lineups
-            guardar
+            if [ $? -ne 0 ]; then fallos=$((fallos+1)); else fallos=0; fi
+            [ "$fallos" -ge 5 ] && avisar "La revisión de titulares y cuotas falló 5 veces seguidas"
+            guardar || true
             ciclos=$((ciclos+1))
             python scripts/update_data.py --active-day; rc=$?
             [ "$rc" -eq 3 ] && break                                 # ya terminaron todos los partidos (un error no corta)
@@ -67,8 +89,12 @@ jobs:
             # Con partido en juego o por empezar: cada minuto; si no, cada 4 minutos
             if python scripts/update_data.py --fast; then sleep 50; else sleep 240; fi
           done
-          # Al terminar la jornada: datos completos (box scores del día y la siguiente jornada)
+          # Al terminar la jornada: datos completos (box scores del día y la siguiente jornada), con reintentos
           if [ "$ciclos" -gt 1 ]; then
-            git fetch -q origin main && git reset -q --hard origin/main
-            python scripts/update_data.py && git add data/ && { git diff --staged --quiet || { git commit -q -m "Datos NBA $(date -u +%F)"; git push -q || true; }; }
+            actualizar_codigo
+            if python scripts/update_data.py; then
+              git add data/ && { git diff --staged --quiet || { git commit -q -m "Datos NBA $(date -u +%F)"; subir || avisar "No se pudo subir la actualización del final del día"; }; }
+            else
+              avisar "La actualización del final del día falló"
+            fi
           fi

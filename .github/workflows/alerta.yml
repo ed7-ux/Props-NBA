@@ -1,0 +1,18 @@
+# Aviso: este workflow falla a propósito para que GitHub mande un correo cuando algo se repite mal.
+name: Aviso de falla
+
+on:
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: "Qué falló"
+        required: false
+        default: "Falla en la actualización"
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::${{ inputs.motivo }}"
+          exit 1
