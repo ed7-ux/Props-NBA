@@ -234,6 +234,70 @@ function renderResult() {
   const barsHTML = lastN.map((g) => { const v = val(g, sd), ok = over ? v > line : v < line;
     return `<div class="pbar"><span>${r1(v)}</span><i class="${ok ? "ok" : "no"}" style="height:${Math.max(3, Math.round(v / vmax * 96))}px" title="${esc(gDate(g[0]))} vs ${esc(g[1])}"></i></div>`; }).join("");
   const srcRow = (n, v, cls, w) => `<div class="psrc ${cls}"><span>${n}</span><div><i style="width:${v}%"></i></div><b>${v}%</b><small>${w}</small></div>`;
+  const preOver = over;
+  // ---------- Props en vivo: lo que lleva + proyección hasta el final (ESPN cada 20 s) + Kalshi en vivo ----------
+  const liveHTML = (() => {
+    const g = gCur, lb = g && liveBox[g.id];
+    if (!g || !lb || !g.utc || Date.parse(g.utc) > Date.now()) return "";
+    const state = lb.state, done = !!(lb.done || g.done);
+    if (state !== "in" && !done) return "";
+    const ck = lb.clk || {}, P0 = ck.p || 0;
+    const [mm, ss] = String(ck.c || "0:00").split(":").map((x) => parseFloat(x) || 0), cl = mm + ss / 60;
+    const Ttot = 48 + Math.max(0, P0 - 4) * 5;
+    const E = done ? Ttot : P0 <= 0 ? 0 : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
+    const qTxt = done ? "Final" : P0 <= 4 ? `Q${P0} ${ck.c || ""}` : `T. extra ${ck.c || ""}`;
+    const scoreTxt = ck.h != null ? `${esc(g.away)} ${ck.a} – ${ck.h} ${esc(g.home)}` : "";
+    const ps = lb.ps && lb.ps[p.id];
+    const head = `<div class="lvh"><span>${done ? "" : `<i class="lvdot"></i>`}${done ? "Terminó" : "En vivo"} · ${qTxt}</span><b>${scoreTxt}</b></div>`;
+    if (!ps || !(ps[3] > 0)) return `<section class="pcard pclive">${head}<p class="lvwait">${done ? `${esc(p.n)} no jugó en este partido.` : `${esc(p.n)} todavía no entra a la cancha. En cuanto juegue, aquí sale lo que lleva y su proyección.`}</p></section>`;
+    const cur = val(ps, sd), mp = ps[3], pf = ps[10], fg = ps[11];
+    const mExp = Math.max(8, avg(p.g.slice(-10).map((x) => x[3])) || 24);
+    const preRate = m.proj / mExp;
+    // Minutos que le quedan: mezcla su reparto normal con lo que va jugando hoy; con 5 faltas juega menos
+    const share = Math.min(0.95, (mp + 12 * (mExp / 48)) / (E + 12));
+    let remMin = done ? 0 : Math.max(0, share * (Ttot - E));
+    if (!done && pf >= 5 && E < 44) remMin *= 0.7;
+    // Su ritmo: lo de hoy, jalado hacia su ritmo normal (con pocos minutos pesa más lo normal)
+    const rate = (cur + 15 * preRate) / (mp + 15);
+    const remExp = rate * remMin, proj = cur + remExp;
+    const CF = { PTS: 2.3, REB: 1.4, AST: 1.5, FG3M: 1.2, PR: 2.6, PRA: 2.8 }[sd.k] || 1.6;
+    const sdR = Math.sqrt(Math.max(0.01, remExp * CF + Math.pow(0.15 * remExp, 2) + Math.pow(rate * 0.25 * remMin, 2)));   // + duda de cuántos minutos juega
+    const pOurs = cur > line ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((line - cur - remExp) / sdR);
+    // Kalshi en vivo: su precio a esta línea (interpolado entre sus líneas)
+    const kp = gCur && D.kalshi && D.kalshi[gCur.id] && D.kalshi[gCur.id].props && D.kalshi[gCur.id].props[String(p.id)];
+    const kl = kp && kp[sd.k] ? kp[sd.k].slice().sort((a, b) => a[0] - b[0]) : null;
+    let pK = null;
+    if (!done && cur <= line && kl && kl.length && line >= kl[0][0] && line <= kl[kl.length - 1][0]) {
+      for (let i = 0; i < kl.length; i++) { if (Math.abs(kl[i][0] - line) < 0.01) { pK = kl[i][1]; break; }
+        if (i && kl[i][0] > line) { const [x0, y0] = kl[i - 1], [x1, y1] = kl[i]; pK = y0 + ((line - x0) / (x1 - x0)) * (y1 - y0); break; } }
+    }
+    const pAll = pK != null ? 0.5 * pOurs + 0.5 * pK : pOurs;
+    const ov = pAll >= 0.5, pSide = ov ? pAll : 1 - pAll, pct = Math.round(pSide * 100);
+    const lvC2 = pct >= 60 ? "hi" : pct >= 52 ? "md" : "lo";
+    const sideT = ov ? "Más" : "Menos";
+    const unit = { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "p+r", PRA: "p+r+a" }[sd.k] || "";
+    // Barra: lo que lleva, la línea y la proyección
+    const top = Math.max(line * 1.25, proj * 1.1, cur * 1.05, 1), X = (v) => Math.max(0, Math.min(100, (v / top) * 100));
+    let res2 = "";
+    if (done || cur > line) {
+      const hit = preOver ? cur > line : cur < line;
+      res2 = cur > line ? `<div class="lvres ok"><b>✓ ${done ? "Pasó" : "Ya pasó"} la línea</b><span>${done ? "Hizo" : "Lleva"} ${r1(cur)} · Más de ${r1(line)} se cumplió${!preOver ? " (antes del partido la IA veía Menos)" : ""}</span></div>`
+        : `<div class="lvres ${hit ? "ok" : "no"}"><b>${cur < line ? "Quedó debajo" : "Igual a la línea"}</b><span>Hizo ${r1(cur)} · ${cur < line ? `Menos de ${r1(line)} se cumplió` : "se devuelve"}</span></div>`;
+    }
+    const preTxt = `${Math.round((preOver ? m.pOver : 1 - m.pOver) * 100)}% ${preOver ? "Más" : "Menos"} de ${r1(line)}`;
+    const turn = !done && cur <= line ? (ov === preOver ? `Va como se esperaba: la IA sigue viendo <b>${sideT}</b>.` : ov ? `Lleva buen ritmo: ahora la IA ve <b>Más</b>.` : `Va lento: ahora la IA ve <b>Menos</b>.`) : "";
+    return `<section class="pcard pclive" aria-live="polite">${head}
+      <div class="lvst"><div><b>${r1(cur)}</b><span>${unit}</span></div><div><b>${Math.round(mp)}</b><span>min</span></div><div><b>${pf != null ? pf : "—"}</b><span>faltas</span></div><div><b>${fg || "—"}</b><span>tiros</span></div></div>
+      ${res2 || `<div class="pcm"><div><div class="pck">${esc(sd.label)} · en vivo</div><div class="pcl">${sideT} de ${r1(line)}</div><small class="lvsub">Proyección <b>${r1(proj)}</b> · línea de antes del partido</small></div>
+        <div class="pcp ${lvC2}"><b>${pct}%</b><small class="pcps">probabilidad</small></div></div>`}
+      <div class="lvbar"><div class="lvtrk"><i class="cur" style="width:${X(cur)}%"></i><i class="prj" style="left:${X(cur)}%;width:${Math.max(0, X(proj) - X(cur))}%"></i><u style="left:${X(line)}%"><em>línea ${r1(line)}</em></u></div>
+        <div class="lvlg"><span>${done ? "Hizo" : "Lleva"} <b>${r1(cur)}</b></span>${done ? "" : `<span>Proyección <b>${r1(proj)}</b></span>`}</div></div>
+      ${done ? "" : `<div class="p3box"><div><small>Le faltan</small><b>~${Math.round(remMin)} min</b></div><div><small>Su ritmo</small><b>${rate.toFixed(2)}/min</b></div><div><small>Esperamos</small><b>+${r1(remExp)}</b></div></div>`}
+      ${!done && cur <= line ? `<div class="psrcs">${srcRow("Nuestro cálculo", Math.round((ov ? pOurs : 1 - pOurs) * 100), "s1", pK != null ? "50%" : "")}${pK != null ? srcRow("Kalshi en vivo", Math.round((ov ? pK : 1 - pK) * 100), "s3", "50%") : ""}</div>` : ""}
+      <p class="lvnote">Antes del partido: <b>${preTxt}</b>. ${turn} ${done ? "" : "Se actualiza solo cada 20 segundos."}</p>
+      ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy (con pocos minutos jugados pesa más su ritmo normal). Con 5 faltas cuenta menos minutos.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad el precio de Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."}</p><p>La línea es la de antes del partido.</p>`)}
+    </section>`;
+  })();
   const verdictHTML = `
   <section class="pcard pcard3" aria-live="polite">
     <div class="pch">
@@ -242,7 +306,7 @@ function renderResult() {
       ${ii ? `<span class="ptag ${ii.lvl}">${esc(ii.txt)}</span>` : starterOf(p) === "yes" ? `<span class="ptag ok">✓ Titular</span>` : starterOf(p) === "no" ? `<span class="ptag no">Banca</span>` : ""}
     </div>
     <div class="pcm">
-      <div><div class="pck">${esc(sd.label)}</div><div class="pcl">${over ? "Más" : "Menos"} de ${r1(line)}</div></div>
+      <div><div class="pck">${esc(sd.label)}${liveHTML ? " · antes del partido" : ""}</div><div class="pcl">${over ? "Más" : "Menos"} de ${r1(line)}</div></div>
       <div class="pcp ${lvC}"><b>${pctV}%</b><small class="pcps">probabilidad</small></div>
     </div>
     <div class="pcbar ${lvC}"><i style="width:${pctV}%"></i></div>
@@ -267,7 +331,7 @@ function renderResult() {
     ${m.nGames < 8 ? `<div class="alert dtd">Pocos partidos (${m.nGames}): menos seguro.</div>` : ""}
   </section>`;
 
-  res.innerHTML = verdictHTML + (st.whyOpen ? `<div class="row2" id="whyBox">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line) : "") + injuriesHTML();
+  res.innerHTML = liveHTML + verdictHTML + (st.whyOpen ? `<div class="row2" id="whyBox">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line) : "") + injuriesHTML();
   const wb = $("#whyBtn"); if (wb) wb.addEventListener("click", () => { st.whyOpen = !st.whyOpen; keepScroll(renderResult); });
   const ti = $("#toIA"); if (ti) ti.addEventListener("click", () => {
     st.ia.mlegs = st.ia.mlegs || [];

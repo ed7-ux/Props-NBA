@@ -156,10 +156,13 @@ async function start(saved) {
       lastRefresh = Date.now();
       showUpdated();
       if ((ch || sbChanged || force) && st.tab !== "player") rerender();
+      else if (sbChanged && st.tab === "player" && !odds && !typing()) renderResult();   // props en vivo
       else if (odds && st.tab === "player" && !typing()) {
         // Props: si la línea es la de DraftKings (no la escribiste tú), sigue a la línea principal nueva
         const before = st.line;
-        if (st.lineAuto && st.oddsAuto) autoLine();
+        const pl0 = player(), g0 = pl0 && gameOf(pl0.t), bk0 = bookOf(st.pid, st.stat);
+        const started0 = g0 && g0.utc && Date.parse(g0.utc) <= Date.now();   // ya empezó: se queda la línea de antes del partido
+        if (st.lineAuto && st.oddsAuto && bk0 && bk0.main && !started0) autoLine();
         else if (st.oddsAuto) syncOdds();   // tu línea: si DraftKings la tiene, su cuota se actualiza sola
         if (st.line !== before) rerender(); else renderResult();
       }
@@ -265,7 +268,12 @@ async function liveScoreboard() {
       const prev = liveBox[e.id] || { ps: {} };
       const done = !!stt.completed, state = stt.state;
       if (prev.done !== done || prev.state !== state) ch = true;
-      liveBox[e.id] = { ...prev, done: done || prev.done, state };
+      // Reloj y marcador (para las props en vivo)
+      const comp = ((e.competitions || [])[0] || {}), cs = comp.competitors || [], est = e.status || {};
+      const sc = (ha) => { const c = cs.find((x) => x.homeAway === ha); return c ? +c.score || 0 : null; };
+      const clk = { p: +est.period || 0, c: String(est.displayClock || ""), h: sc("home"), a: sc("away") };
+      if (sel && sel.id === e.id && JSON.stringify(clk) !== JSON.stringify(prev.clk || null)) ch = true;
+      liveBox[e.id] = { ...prev, done: done || prev.done, state, clk };
       // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
       if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
         const b = await fetchBox(e.id);
@@ -289,7 +297,7 @@ async function fetchBox(id) {
         const v = at.stats || [];
         if (!v.length || at.didNotPlay) return;
         const n = (k) => { const i = ix(k); return i < 0 ? 0 : parseFloat(String(v[i]).split("-")[0]) || 0; };
-        ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK")];
+        ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK"), n("PF"), String(ix("FG") < 0 ? "" : v[ix("FG")])];
       });
     });
     return { done: !!stt.completed, state: stt.state, ps };
@@ -321,7 +329,7 @@ async function liveResults() {
             const v = at.stats || [];
             if (!v.length || at.didNotPlay) return;
             const n = (k) => { const i = ix(k); return i < 0 ? 0 : parseFloat(String(v[i]).split("-")[0]) || 0; };
-            ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK")];
+            ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK"), n("PF"), String(ix("FG") < 0 ? "" : v[ix("FG")])];
           });
         });
         liveBox[id] = { done: !!stt.completed, state: stt.state, ps };
