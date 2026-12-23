@@ -310,6 +310,21 @@ function renderResult() {
       if (ov !== preOver) why += ` Antes del partido la IA veía ${preOver ? "Más" : "Menos"}; ahora cambió a <b>${ov ? "Más" : "Menos"}</b>.`;
     } else if (!done && cur > line) why = "El Más ya se cumplió aunque falte tiempo.";
     else why = `Antes del partido la IA veía <b>${preTxt}</b>${(preOver ? cur > line : cur < line) ? ": acertó" : ": no se dio"}.`;
+    // 3b) Líneas de Kalshi en vivo de este jugador: cuota, % de Kalshi y % de la IA (toca una para usarla)
+    let kHTML = "";
+    if (!done && kl && kl.length) {
+      const pAt = (L) => (cur > L ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((L - cur - remExp) / sdR));
+      let ks = kl.filter((x) => x[0] > cur && x[1] >= 0.04 && x[1] <= 0.96).map((x) => ({ L: x[0], k: x[1], ia: pAt(x[0]) }));
+      ks = ks.sort((a, b) => Math.abs(a.L - proj) - Math.abs(b.L - proj)).slice(0, 4).sort((a, b) => a.L - b.L);
+      const best = ks.filter((x) => x.ia - x.k >= 0.08 && x.ia >= 0.4).sort((a, b) => (b.ia - b.k) - (a.ia - a.k))[0];
+      if (ks.length) {
+        const q = (p0) => { const d = 1 / p0; return d < 10 ? d.toFixed(2) : d.toFixed(1); };
+        kHTML = `<div class="lvk"><div class="lvkh"><b>Líneas de Kalshi en vivo</b><span>toca una para usarla</span></div>
+          <div class="lvkr">${ks.map((x) => { const mine = Math.abs(x.L - line) < 0.01, val = best && x === best;
+            return `<button data-kline="${x.L}" class="${mine ? "mine" : val ? "val" : ""}">${mine ? "<em>TU LÍNEA</em>" : val ? "<em>CON VALOR</em>" : ""}<b>Más ${r1(x.L)}</b><span class="q">cuota ${q(x.k)}</span><span class="k">Kalshi ${Math.round(x.k * 100)}%</span><span class="i">IA ${Math.round(x.ia * 100)}%</span></button>`; }).join("")}</div>
+          ${best ? `<small><b>Más ${r1(best.L)}</b> tiene valor: paga <b>${q(best.k)}</b> (Kalshi ${Math.round(best.k * 100)}%) y la IA le da ${Math.round(best.ia * 100)}%.</small>` : ""}</div>`;
+      }
+    }
     // 4) Lo técnico, escondido
     const dt = (k, v) => `<div><small>${k}</small><b>${v}</b></div>`;
     const det = `<details class="lvdet"><summary>Ver detalles</summary><div class="lvdg">
@@ -319,7 +334,7 @@ function renderResult() {
       ${dt("Antes del partido", `${preTxt} de ${r1(line)}`)}
       ${onC != null && !done ? dt(onC ? "En la cancha desde" : "En la banca desde", `${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(oc[2])}`) : ""}</div>
       ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy. También ve si está en la cancha o en la banca: sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."} La línea es la de antes del partido. Se actualiza solo cada 20 segundos.</p>`)}</details>`;
-    return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${det}</section>`;
+    return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${kHTML}${det}</section>`;
   })();
   const verdictHTML = `
   <section class="pcard pcard3" aria-live="polite">
@@ -362,6 +377,7 @@ function renderResult() {
     st.ia.manual = true; st.ia.view = null; st.ia.val = false; st.ia.sec = "gen"; st.tab = "ia"; renderAll(); window.scrollTo(0, 0);
   });
 
+  res.querySelectorAll("[data-kline]").forEach((b) => b.addEventListener("click", () => { st.line = (+b.dataset.kline).toFixed(1); st.lineAuto = false; syncOdds(); keepScroll(renderAll); }));
   res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n)));
   res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
 }
