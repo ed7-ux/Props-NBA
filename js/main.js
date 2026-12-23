@@ -149,14 +149,19 @@ async function start(saved) {
       if (!quick && await newVersion()) return;       // hay versión nueva de la app: se recarga sola
       const sbChanged = await liveScoreboard();
       liveStarters(); liveResults();
-      let ch = false;
-      if (!quick && await loadLive()) { ch = st.tab !== "player"; }
-      else if (quick && await loadVivo()) { ch = st.tab !== "player"; }
+      let ch = false, odds = false;
+      if (!quick && await loadLive()) { ch = st.tab !== "player"; odds = true; }
+      else if (quick && await loadVivo()) { ch = st.tab !== "player"; odds = true; }
       if (!quick && await loadResults()) ch = true;
       lastRefresh = Date.now();
       showUpdated();
       if ((ch || sbChanged || force) && st.tab !== "player") rerender();
-      else if (ch && st.tab === "player") renderResult();
+      else if (odds && st.tab === "player" && !typing()) {
+        // Props: si la línea es la de DraftKings (no la escribiste tú), sigue a la línea principal nueva
+        const before = st.line;
+        if (st.lineAuto && st.oddsAuto) autoLine();
+        if (st.line !== before) rerender(); else renderResult();
+      }
     } finally { busy = false; }
   };
   // Cada 20 s: con partidos en vivo, ESPN (marcador, box score, líderes) se pide directo cada 20 s;
