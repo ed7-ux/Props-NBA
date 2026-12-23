@@ -1443,3 +1443,22 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvnote { margin: 0; font-size: 12.5px; color: var(--txt2); line-height: 1.45; }
 .lvoc { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; } .lvoc b { white-space: nowrap; } .lvoc span { color: var(--txt2); font-size: 12.5px; }
 .lvoc.on { background: #F0FDF4; } .lvoc.on b { color: #15803D; } .lvoc.off { background: #FFF7ED; } .lvoc.off b { color: #B45309; }
+/* Props en vivo · versión simple */
+.pclive.fin { border-color: var(--line2); }
+.lvh span { text-transform: uppercase; letter-spacing: .3px; }
+.lvwho { display: flex; align-items: center; gap: 10px; } .lvwho > div { flex-grow: 1; min-width: 0; } .lvwho > div b { display: block; font-size: 16px; } .lvwho small { font-size: 12.5px; color: var(--muted); }
+.lvwho .pa { width: 44px; height: 44px; border-radius: 22px; background: var(--chip); flex: none; display: grid; place-items: center; overflow: hidden; position: relative; font: 700 13px var(--display); color: var(--txt2); } .lvwho .pa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lvchip { padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; } .lvchip.on { background: #F0FDF4; color: #15803D; } .lvchip.off { background: #FFF7ED; color: #B45309; } .lvchip.fin { background: #E9ECF0; color: var(--txt2); }
+.lvbig { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; } .lvbig > div { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lvbig.ok { background: #F0FDF4; } .lvbig.no { background: #FEF2F2; } .lvbig.eq { background: #F4F5F7; }
+.lvbig > div > b { font: 700 25px var(--display); letter-spacing: -.5px; } .lvbig.ok > div > b, .lvbig.ok em { color: #15803D; } .lvbig.no > div > b, .lvbig.no em { color: #B91C1C; }
+.lvbig small { font-size: 12.5px; color: var(--txt2); } .lvbig small b { color: var(--txt); }
+.lvbig em { font: 700 34px var(--display); font-style: normal; text-align: right; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; } .lvbig em small { font: 500 11.5px Inter, sans-serif; color: var(--muted); }
+.lvprog { display: flex; flex-direction: column; gap: 8px; }
+.lvph { display: flex; align-items: baseline; gap: 6px; } .lvph b { font: 700 30px var(--display); } .lvph span { font-size: 15px; color: var(--muted); flex-grow: 1; } .lvph i { font-style: normal; font-weight: 700; font-size: 14px; color: #B45309; }
+.lvprog .lvtrk { height: 14px; border-radius: 7px; } .lvprog .lvtrk i { border-radius: 7px; } .lvprog .lvtrk i.prj { background: #FFC9A8; border-radius: 0 7px 7px 0; } .lvprog .lvtrk u { width: 3px; top: -5px; bottom: -5px; }
+.lvlg .ln { color: #2563EB; font-weight: 600; } .lvlg .pj { color: #E8590C; }
+.lvwhy { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: #F4F5F7; font-size: 13.5px; line-height: 1.45; }
+.lvdet { border-top: 1px solid var(--line); padding-top: 10px; } .lvdet summary { font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.lvdg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; } .lvdg > div { padding: 8px 10px; border-radius: 10px; background: #F7F8FA; } .lvdg small { display: block; font-size: 11px; color: var(--muted); } .lvdg b { font-size: 14px; }
+.pclive.fin .lvh span { color: var(--muted); }

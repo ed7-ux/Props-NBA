@@ -289,26 +289,37 @@ function renderResult() {
     const unit = { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "p+r", PRA: "p+r+a" }[sd.k] || "";
     // Barra: lo que lleva, la línea y la proyección
     const top = Math.max(line * 1.25, proj * 1.1, cur * 1.05, 1), X = (v) => Math.max(0, Math.min(100, (v / top) * 100));
-    let res2 = "";
-    if (done || cur > line) {
-      const hit = preOver ? cur > line : cur < line;
-      res2 = cur > line ? `<div class="lvres ok"><b>✓ ${done ? "Pasó" : "Ya pasó"} la línea</b><span>${done ? "Hizo" : "Lleva"} ${r1(cur)} · Más de ${r1(line)} se cumplió${!preOver ? " (antes del partido la IA veía Menos)" : ""}</span></div>`
-        : `<div class="lvres ${hit ? "ok" : "no"}"><b>${cur < line ? "Quedó debajo" : "Igual a la línea"}</b><span>Hizo ${r1(cur)} · ${cur < line ? `Menos de ${r1(line)} se cumplió` : "se devuelve"}</span></div>`;
-    }
-    const preTxt = `${Math.round((preOver ? m.pOver : 1 - m.pOver) * 100)}% ${preOver ? "Más" : "Menos"} de ${r1(line)}`;
-    const turn = !done && cur <= line ? (ov === preOver ? `Va como se esperaba: la IA sigue viendo <b>${sideT}</b>.` : ov ? `Lleva buen ritmo: ahora la IA ve <b>Más</b>.` : `Va lento: ahora la IA ve <b>Menos</b>.`) : "";
-    return `<section class="pcard pclive" aria-live="polite">${head}
-      ${onC != null && !done ? `<div class="lvoc ${onC ? "on" : "off"}"><b>${onC ? "🟢 En la cancha" : "🪑 En la banca"}</b><span>desde ${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(oc[2])}${!onC && sat >= 1 ? ` · lleva ${Math.round(sat)} min sentado` : ""}</span></div>` : ""}
-      <div class="lvst"><div><b>${r1(cur)}</b><span>${unit}</span></div><div><b>${Math.round(mp)}</b><span>min</span></div><div><b>${pf != null ? pf : "—"}</b><span>faltas</span></div><div><b>${fg || "—"}</b><span>tiros</span></div></div>
-      ${res2 || `<div class="pcm"><div><div class="pck">${esc(sd.label)} · en vivo</div><div class="pcl">${sideT} de ${r1(line)}</div><small class="lvsub">Proyección <b>${r1(proj)}</b> · línea de antes del partido</small></div>
-        <div class="pcp ${lvC2}"><b>${pct}%</b><small class="pcps">probabilidad</small></div></div>`}
-      <div class="lvbar"><div class="lvtrk"><i class="cur" style="width:${X(cur)}%"></i><i class="prj" style="left:${X(cur)}%;width:${Math.max(0, X(proj) - X(cur))}%"></i><u style="left:${X(line)}%"><em>línea ${r1(line)}</em></u></div>
-        <div class="lvlg"><span>${done ? "Hizo" : "Lleva"} <b>${r1(cur)}</b></span>${done ? "" : `<span>Proyección <b>${r1(proj)}</b></span>`}</div></div>
-      ${done ? "" : `<div class="p3box"><div><small>Le faltan</small><b>~${Math.round(remMin)} min</b></div><div><small>Su ritmo</small><b>${rate.toFixed(2)}/min</b></div><div><small>Esperamos</small><b>+${r1(remExp)}</b></div></div>`}
-      ${!done && cur <= line ? `<div class="psrcs">${srcRow("Nuestro cálculo", Math.round((ov ? pOurs : 1 - pOurs) * 100), "s1", pK != null ? "50%" : "")}${pK != null ? srcRow("Kalshi en vivo", Math.round((ov ? pK : 1 - pK) * 100), "s3", "50%") : ""}</div>` : ""}
-      <p class="lvnote">${ocWhy ? `<b>${ocWhy}</b> ` : ""}Antes del partido: <b>${preTxt}</b>. ${turn} ${done ? "" : "Se actualiza solo cada 20 segundos."}</p>
-      ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy (con pocos minutos jugados pesa más su ritmo normal). Con 5 faltas cuenta menos minutos. También ve si está en la cancha o en la banca (cambios de ESPN): sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad el precio de Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."}</p><p>La línea es la de antes del partido.</p>`)}
-    </section>`;
+    const preTxt = `${Math.round((preOver ? m.pOver : 1 - m.pOver) * 100)}% ${preOver ? "Más" : "Menos"}`;
+    const need = Math.max(0, Math.floor(line - cur) + 1);   // lo que le falta para pasar la línea
+    const stChip = done ? `<span class="lvchip fin">Terminó</span>` : onC == null ? "" : `<span class="lvchip ${onC ? "on" : "off"}">${onC ? "🟢 En la cancha" : "🪑 En la banca"}</span>`;
+    const who = `<div class="lvwho">${photo(p.id, p.n, "pa")}<div><b>${esc(p.n)}</b><small>${esc(sd.label)} · línea ${r1(line)}</small></div>${stChip}</div>`;
+    // 1) La respuesta en grande
+    let big;
+    if (cur > line) big = `<div class="lvbig ok"><div><b>✓ ${done ? "Se dio" : "Ya se dio"} el MÁS</b><small>${done ? "Hizo" : "Lleva"} <b>${r1(cur)} ${unit}</b> · la línea era ${r1(line)}</small></div></div>`;
+    else if (done) big = cur < line ? `<div class="lvbig ok"><div><b>✓ Se dio el MENOS</b><small>Hizo <b>${r1(cur)} ${unit}</b> · la línea era ${r1(line)}</small></div></div>` : `<div class="lvbig eq"><div><b>Se devuelve</b><small>Hizo justo la línea (${r1(line)})</small></div></div>`;
+    else big = `<div class="lvbig ${ov ? "ok" : "no"}"><div><small>La IA dice</small><b>${ov ? "MÁS" : "MENOS"} de ${r1(line)}</b><small>Esperamos que termine con ~${Math.round(proj)} ${unit}</small></div><em>${pct}%<small>de que se dé</small></em></div>`;
+    // 2) Su avance
+    const prog = done || cur > line ? "" : `<div class="lvprog"><div class="lvph"><b>${r1(cur)}</b><span>de ${r1(line)} ${unit}</span><i>le ${need === 1 ? "falta" : "faltan"} ${need}</i></div>
+      <div class="lvtrk"><i class="cur" style="width:${X(cur)}%"></i><i class="prj" style="left:${X(cur)}%;width:${Math.max(0, X(proj) - X(cur))}%"></i><u style="left:${X(line)}%"></u></div>
+      <div class="lvlg"><span>■ lleva</span><span class="ln">| línea ${r1(line)}</span><span class="pj">■ esperamos ~${r1(proj)}</span></div></div>`;
+    // 3) Una frase que lo explica
+    let why = "";
+    if (!done && cur <= line) {
+      why = ocWhy ? ocWhy + " " : "";
+      why += remMin < 0.5 ? "Ya casi no le queda tiempo de juego." : `Le ${need === 1 ? "falta" : "faltan"} <b>${need} ${unit}</b> y le quedan unos <b>${Math.round(remMin)} min</b>: a su ritmo esperamos <b>${r1(remExp)}</b> más.`;
+      if (ov !== preOver) why += ` Antes del partido la IA veía ${preOver ? "Más" : "Menos"}; ahora cambió a <b>${ov ? "Más" : "Menos"}</b>.`;
+    } else if (!done && cur > line) why = "El Más ya se cumplió aunque falte tiempo.";
+    else why = `Antes del partido la IA veía <b>${preTxt}</b>${(preOver ? cur > line : cur < line) ? ": acertó" : ": no se dio"}.`;
+    // 4) Lo técnico, escondido
+    const dt = (k, v) => `<div><small>${k}</small><b>${v}</b></div>`;
+    const det = `<details class="lvdet"><summary>Ver detalles</summary><div class="lvdg">
+      ${dt("Minutos jugados", Math.round(mp))}${dt("Faltas", pf != null ? pf : "—")}${dt("Tiros", fg ? fg.replace("-", " de ") : "—")}
+      ${done ? "" : dt("Le quedan", `~${Math.round(remMin)} min`) + dt("Su ritmo", `${rate.toFixed(2)} por min`)}
+      ${!done && cur <= line ? dt("Nuestro cálculo", `${Math.round((ov ? pOurs : 1 - pOurs) * 100)}% ${sideT}`) + dt("Kalshi en vivo", pK != null ? `${Math.round((ov ? pK : 1 - pK) * 100)}% ${sideT}` : "sin línea") : ""}
+      ${dt("Antes del partido", `${preTxt} de ${r1(line)}`)}
+      ${onC != null && !done ? dt(onC ? "En la cancha desde" : "En la banca desde", `${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(oc[2])}`) : ""}</div>
+      ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy. También ve si está en la cancha o en la banca: sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."} La línea es la de antes del partido. Se actualiza solo cada 20 segundos.</p>`)}</details>`;
+    return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${det}</section>`;
   })();
   const verdictHTML = `
   <section class="pcard pcard3" aria-live="polite">
