@@ -672,13 +672,16 @@ function renderGame() {
       const up = b > a; return `<span class="cmv ${(kind ? !up : up) ? "up" : "dn"}">${kind || ""}${up ? "▲" : "▼"} ${kind ? `${fmtDec(a)} → ${fmtDec(b)}` : `${r1(Math.abs(b - a))} desde ${f(a)}`}</span>`;
     };
     // Gráfica de las dos cuotas (DraftKings) para el lado que se abrió
-    const chart = (c) => {
+    const chart = (c, sideB) => {
       const tw = c.tw || [];
       if (tw.length < 2) return `<div class="cumv"><small>Todavía no hay lecturas suficientes para la gráfica.</small></div>`;
       const Wd = 330, Hd = 128, l0 = 30, r0 = 8, t0 = 14, b0 = 20, yb = Hd - b0;
       const ta = tw[0][0], tb = tw[tw.length - 1][0] || ta + 1;
       const X = (t) => l0 + ((t - ta) / Math.max(1, tb - ta)) * (Wd - l0 - r0);
-      const vs = tw.flatMap((r) => [r[2], r[3]]), lo = Math.min(...vs) - 0.01, hi = Math.max(...vs) + 0.01;
+      // Colores fijos: en el total Más = azul y Menos = rojo (como en Odds); en lo demás, lado IA = azul
+      const cA = c.mk === "t" ? (c.ovr ? BL : RD) : BL, cB = c.mk === "t" ? (c.ovr ? RD : BL) : RD;
+      const KC = sideB ? 3 : 2, COL = sideB ? cB : cA;   // una sola línea: la del lado que se tocó
+      const vs = tw.map((r) => r[KC]), lo = Math.min(...vs) - 0.01, hi = Math.max(...vs) + 0.01;
       const Y = (v) => t0 + ((hi - v) / (hi - lo)) * (yb - t0);
       const path = (k) => tw.map((r, i) => (i ? ` H${X(r[0]).toFixed(1)} V${Y(r[k]).toFixed(1)}` : `M${X(r[0]).toFixed(1)},${Y(r[k]).toFixed(1)}`)).join("");
       const grid = [lo + 0.01, (lo + hi) / 2, hi - 0.01].map((v) => `<line x1="${l0}" x2="${Wd - r0}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cug"/><text x="${l0 - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="cut">${v.toFixed(2)}</text>`).join("");
@@ -691,7 +694,7 @@ function renderGame() {
       const tmf = (t) => new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
       const end = (k, col) => `<circle cx="${X(tw[tw.length - 1][0]).toFixed(1)}" cy="${Y(tw[tw.length - 1][k]).toFixed(1)}" r="3.6" fill="${col}"/>`;
       const f0 = tw[0], f1 = tw[tw.length - 1], dA = f1[2] - f0[2], dB = f1[3] - f0[3];
-      const nA = `<b style="color:${BL}">${c.pickS || c.pick}</b>`, nB = `<b style="color:${RD}">${c.oppS || ""}</b>`;
+      const nA = `<b style="color:${cA}">${c.pickS || c.pick}</b>`, nB = `<b style="color:${cB}">${c.oppS || ""}</b>`;
       let note;
       if (f0[1] != null && f1[1] != null && f0[1] !== f1[1]) {
         const toA = c.mk === "t" ? (f1[1] > f0[1]) === c.ovr : f1[1] < f0[1];
@@ -699,8 +702,8 @@ function renderGame() {
       } else if (dA < -0.005 && dB > 0.005) note = `La cuota de ${nA} bajó y la de ${nB} subió: entra dinero a ${nA}.`;
       else if (dA > 0.005 && dB < -0.005) note = `La cuota de ${nA} subió y la de ${nB} bajó: entra dinero a ${nB}.`;
       else note = "Sin movimiento claro desde que abrió.";
-      return `<div class="cumv"><div class="cumh"><small>Movimiento desde que abrió</small><span><i style="background:${BL}"></i>${c.pickS || c.pick}</span><span><i style="background:${RD}"></i>${c.oppS || ""}</span></div>
-        <svg class="cu2c" viewBox="0 0 ${Wd} ${Hd}" aria-hidden="true">${grid}<line x1="${l0}" x2="${l0}" y1="${t0 - 4}" y2="${yb}" class="oax"/><line x1="${l0}" x2="${Wd - r0}" y1="${yb}" y2="${yb}" class="oax"/>${ticks}${marks}<path d="${path(3)}" fill="none" stroke="${RD}" stroke-width="2"/><path d="${path(2)}" fill="none" stroke="${BL}" stroke-width="2"/>${end(3, RD)}${end(2, BL)}<text x="${l0}" y="${Hd - 2}" class="cut">${tmf(ta)}</text><text x="${Wd - r0}" y="${Hd - 2}" text-anchor="end" class="cut">${tmf(tb)}</text></svg>
+      return `<div class="cumv"><div class="cumh"><small>Movimiento de la cuota</small><span><i style="background:${COL}"></i>${sideB ? c.oppS || "" : c.pickS || c.pick} · ${fmtDec(tw[0][KC])} → <b style="color:${COL}">${fmtDec(tw[tw.length - 1][KC])}</b></span></div>
+        <svg class="cu2c" viewBox="0 0 ${Wd} ${Hd}" aria-hidden="true">${grid}<line x1="${l0}" x2="${l0}" y1="${t0 - 4}" y2="${yb}" class="oax"/><line x1="${l0}" x2="${Wd - r0}" y1="${yb}" y2="${yb}" class="oax"/>${ticks}${marks}<path d="${path(KC)}" fill="none" stroke="${COL}" stroke-width="2"/>${end(KC, COL)}<text x="${l0}" y="${Hd - 2}" class="cut">${tmf(ta)}</text><text x="${Wd - r0}" y="${Hd - 2}" text-anchor="end" class="cut">${tmf(tb)}</text></svg>
         <div class="cuchips"><span>Stats <b>${p100(c.stS)}</b></span><span>DK <b>${p100(c.csS)}</b></span><span class="kz">Kalshi <b>${p100(c.kzS)}</b></span></div>
         <div class="cu2n">${note}${marks ? ` <span class="cu2y">Amarillo = cambió la línea.</span>` : ""}</div></div>`;
     };
@@ -732,7 +735,7 @@ function renderGame() {
           <div class="cmkh"><b>${title}</b>${tag}</div>
           ${val ? `<div class="cval"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>Con valor</b><span>${esc(c.pickS || c.pick)} paga de más · +${Math.round(edge * 100)} pts sobre ${esc(bookName)}</span></div>` : ""}
           <div class="csides">${(() => { const xa = sideBtn(key + ":a", sA, tA, c.p, `cuota ${oA ? fmtDec(+oA) : "—"}`, true, openA, resA), xb = sideBtn(key + ":b", sB, tB, 1 - c.p, `cuota ${oB ? fmtDec(+oB) : "—"}`, false, openB, resB); return c.mk === "t" && !c.ovr ? xb + xa : xa + xb; })()}</div>
-          ${openA ? chart(cc) : openB ? chart(ccB) : ""}
+          ${openA ? chart(cc, false) : openB ? chart(ccB, true) : ""}
         </div>`;
       }).join("");
     } else {
