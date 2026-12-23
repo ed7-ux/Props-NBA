@@ -46,7 +46,7 @@
 <!-- Mantenimiento: la web muestra un aviso; con ?dev se puede revisar (se recuerda en este navegador; ?dev=0 lo quita) -->
 <script>
 (function () {
-  var MANT = false;
+  var MANT = true;
   var q = location.search, dev = false;
   try {
     if (/[?&]dev=0\b/.test(q)) localStorage.removeItem("propsnba_dev");
