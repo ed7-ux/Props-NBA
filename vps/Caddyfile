@@ -1,0 +1,17 @@
+# Pick&Roll · servidor de datos en vivo (solo lectura)
+# Caddy saca y renueva solo el certificado (https) de api.cubehero.us
+api.cubehero.us {
+	root * /var/www/pickroll
+	header {
+		Access-Control-Allow-Origin "https://ed7-ux.github.io"
+		Cache-Control "no-store"
+		X-Content-Type-Options "nosniff"
+	}
+	@datos path /titulares.json
+	handle @datos {
+		file_server
+	}
+	handle {
+		respond "Pick&Roll" 200
+	}
+}

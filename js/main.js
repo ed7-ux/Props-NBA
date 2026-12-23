@@ -141,27 +141,33 @@ async function start(saved) {
     location.reload();
     return true;
   };
-  const refresh = async (force) => {
+  // quick: solo ESPN en vivo (marcador y box score), sin pedir los archivos de GitHub
+  const refresh = async (force, quick) => {
     if (busy) return;
     busy = true;
     try {
-      if (await newVersion()) return;                 // hay versión nueva de la app: se recarga sola
+      if (!quick && await newVersion()) return;       // hay versión nueva de la app: se recarga sola
       const sbChanged = await liveScoreboard();
       liveStarters(); liveResults();
       let ch = false;
-      if (await loadLive()) { ch = st.tab !== "player"; }
-      if (await loadResults()) ch = true;
+      if (!quick && await loadLive()) { ch = st.tab !== "player"; }
+      else if (quick && await loadVivo()) { ch = st.tab !== "player"; }
+      if (!quick && await loadResults()) ch = true;
       lastRefresh = Date.now();
       showUpdated();
       if ((ch || sbChanged || force) && st.tab !== "player") rerender();
       else if (ch && st.tab === "player") renderResult();
     } finally { busy = false; }
   };
+  // Cada 20 s: con partidos en vivo, ESPN (marcador, box score, líderes) se pide directo cada 20 s;
+  // lo de GitHub (cuotas de DraftKings y Kalshi) sigue cada minuto. Sin partidos en vivo, todo cada minuto.
+  const anyLive = () => (D && D.today || []).some((g) => { const t = Date.parse(g.utc); return isFinite(t) && t <= Date.now() && Date.now() - t < 4 * 36e5 && !g.done && !(liveBox[g.id] && liveBox[g.id].done); });
   setInterval(() => {
     tick++;
     if (document.hidden) return;                     // en segundo plano no gasta: al volver se actualiza al momento
-    refresh(false);                                   // cada minuto mientras la app está abierta
-  }, 60 * 1000);
+    if (tick % 3 === 0) refresh(false);               // cada minuto: todo
+    else if (anyLive()) refresh(false, true);         // cada 20 s en vivo: solo ESPN
+  }, 20 * 1000);
   // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
   const onBack = () => { if (!document.hidden && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
   document.addEventListener("visibilitychange", onBack);
@@ -170,13 +176,33 @@ async function start(saved) {
   window.addEventListener("online", onBack);
 }
 
-// Revisión rápida de GitHub (cada ~4 min los días de partido): titulares, lesiones, líneas y cuotas
+// Datos en vivo de la VPS (DraftKings vía ESPN y Kalshi cada ~15 s). Si no responde en 4 s, se usa GitHub.
+const VIVO_URL = "https://api.cubehero.us/titulares.json";
+let vivoOk = 0, lastLV = 0;   // lastLV: hora del último titulares.json usado (GitHub o VPS)
+async function loadVivo() {
+  try {
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const to = ac ? setTimeout(() => ac.abort(), 4000) : null;
+    const r = await fetch(VIVO_URL + "?t=" + Date.now(), { cache: "no-store", signal: ac ? ac.signal : undefined });
+    if (to) clearTimeout(to);
+    if (!r.ok) return false;
+    const LV = await r.json();
+    if (!LV || !LV.updated || Date.parse(LV.updated) <= lastLV) return false;
+    PNCore.mergeLive(D, LV); lastLV = Date.parse(LV.updated);
+    vivoOk = Date.now();
+    return true;
+  } catch (e) { return false; }
+}
+
+// Revisión de GitHub (cada minuto los días de partido): titulares, lesiones, líneas, cuotas e historial
 async function loadLive() {
   try {
     const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
     if (!r2.ok) return false;
     const LV = await r2.json();
-    PNCore.mergeLive(D, LV);                         // lo mismo que hace GitHub (core.js)
+    // lo de GitHub solo si es más nuevo que lo que ya llegó de la VPS
+    if (!(LV.updated && Date.parse(LV.updated) < lastLV)) { PNCore.mergeLive(D, LV); lastLV = Math.max(lastLV, Date.parse(LV.updated) || 0); }
+    await loadVivo();
     try {
       const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
       if (r3.ok) D.oddsHist = await r3.json();

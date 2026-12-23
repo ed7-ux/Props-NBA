@@ -1,0 +1,15 @@
+[Unit]
+Description=Pick&Roll datos en vivo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pickroll
+ExecStart=/opt/pickroll/vivo.sh
+Restart=always
+RestartSec=20
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
