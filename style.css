@@ -1306,3 +1306,19 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .cumv svg.cu2c { height: auto; }
 .cu2b .tlogo { width: 22px; height: 22px; flex: none; font-size: 7px; border-radius: 11px; background: #222C3B; }
 .cu2b .tlogo img { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+
+/* Aciertos de la app: Hoy / Calendario / Todo */
+.acti { font-size: 16px; display: block; }
+.acmode { display: flex; }
+.acmode button { flex: 1; white-space: nowrap; font-size: 13px; padding: 0 6px; }
+.accal { margin-top: -2px; }
+.accal .calg > button { height: 48px; gap: 1px; }
+.accal .calg em { font-style: normal; font-size: 9.5px; font-weight: 700; }
+.accal .calg em.hi { color: #4ADE80; } .accal .calg em.md { color: #FBBF24; } .accal .calg em.lo { color: #FF6B81; }
+.accal .calg > button.on em { color: var(--bg); }
+.acdays { display: flex; flex-direction: column; gap: 6px; }
+.acday { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--bg); border: 1px solid var(--line); color: var(--txt); text-align: left; }
+.acday > span { flex: 1; display: flex; flex-direction: column; } .acday > span b { font-size: 14px; } .acday > span small { font-size: 11.5px; color: var(--muted); }
+.acday i { width: 80px; height: 6px; border-radius: 3px; background: #222C3B; overflow: hidden; } .acday i em { display: block; height: 100%; background: #FBBF24; }
+.acday.hi i em { background: #4ADE80; } .acday.lo i em { background: #FF6B81; }
+.acday > b { width: 44px; text-align: right; font: 700 16px var(--display); } .acday.hi > b { color: #4ADE80; } .acday.md > b { color: #FBBF24; } .acday.lo > b { color: #FF6B81; }
