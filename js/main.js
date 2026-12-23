@@ -277,7 +277,7 @@ async function liveScoreboard() {
       // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
       if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
         const b = await fetchBox(e.id);
-        if (b) { liveBox[e.id] = { ...liveBox[e.id], ps: b.ps, boxDone: b.done }; ch = true; }
+        if (b) { liveBox[e.id] = { ...liveBox[e.id], ps: b.ps, oc: b.oc, boxDone: b.done }; ch = true; }
       }
     }
     return ch;
@@ -300,7 +300,25 @@ async function fetchBox(id) {
         ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK"), n("PF"), String(ix("FG") < 0 ? "" : v[ix("FG")])];
       });
     });
-    return { done: !!stt.completed, state: stt.state, ps };
+    // En la cancha o en la banca: titulares al inicio + cada cambio de la jugada a jugada ("X enters the game for Y")
+    const oc = {}, nameId = {};
+    ((d.boxscore || {}).players || []).forEach((side) => (((side.statistics || [])[0] || {}).athletes || []).forEach((at) => {
+      const a = at.athlete || {}, id = +a.id; if (!id) return;
+      [a.displayName, a.shortName].filter(Boolean).forEach((nm) => { nameId[String(nm).toLowerCase()] = id; });
+      if (at.starter) oc[id] = [1, 1, "12:00"];
+    }));
+    let subs = 0;
+    (d.plays || []).forEach((pl) => {
+      const tx = String(pl.text || ""), mt = /^(.+?) enters the game for (.+?)\.?$/i.exec(tx.trim());
+      if (!mt && !/substitution/i.test(((pl.type || {}).text) || "")) return;
+      const pp = (pl.participants || []).map((x) => +((x.athlete || {}).id));
+      const inId = (mt && nameId[mt[1].toLowerCase()]) || pp[0], outId = (mt && nameId[mt[2].toLowerCase()]) || pp[1];
+      const per = +((pl.period || {}).number) || 0, clk = String(((pl.clock || {}).displayValue) || "");
+      if (inId) oc[inId] = [1, per, clk];
+      if (outId) oc[outId] = [0, per, clk];
+      subs++;
+    });
+    return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null };
   } catch (e) { return null; }
 }
 

@@ -1441,3 +1441,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvres { padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 2px; } .lvres.ok { background: #F0FDF4; border: 1px solid #BBF7D0; } .lvres.no { background: #FEF2F2; border: 1px solid #FECACA; }
 .lvres b { font-size: 15px; } .lvres.ok b { color: #15803D; } .lvres.no b { color: #B91C1C; } .lvres span { font-size: 12.5px; color: var(--txt2); }
 .lvnote { margin: 0; font-size: 12.5px; color: var(--txt2); line-height: 1.45; }
+.lvoc { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; } .lvoc b { white-space: nowrap; } .lvoc span { color: var(--txt2); font-size: 12.5px; }
+.lvoc.on { background: #F0FDF4; } .lvoc.on b { color: #15803D; } .lvoc.off { background: #FFF7ED; } .lvoc.off b { color: #B45309; }

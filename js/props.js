@@ -257,6 +257,17 @@ function renderResult() {
     const share = Math.min(0.95, (mp + 12 * (mExp / 48)) / (E + 12));
     let remMin = done ? 0 : Math.max(0, share * (Ttot - E));
     if (!done && pf >= 5 && E < 44) remMin *= 0.7;
+    // En la cancha o en la banca (cambios de ESPN) y cómo cambia lo que le queda por jugar
+    const gm = (pp, c) => { const [a, b] = String(c || "0:00").split(":").map((x) => parseFloat(x) || 0), r = a + b / 60; return pp <= 4 ? (pp - 1) * 12 + (12 - r) : 48 + (pp - 5) * 5 + (5 - r); };
+    const oc = lb.oc && lb.oc[p.id];
+    const onC = oc ? oc[0] === 1 : null, since = oc ? gm(oc[1], oc[2]) : null, sat = oc && !onC ? Math.max(0, E - since) : 0;
+    const mar = ck.h != null ? Math.abs(ck.h - ck.a) : 0, isStar = mExp >= 28;
+    let ocWhy = "";
+    if (!done && onC === false) {
+      if (P0 >= 4 && mar >= 18 && E >= 40) { remMin *= 0.25; ocWhy = "Partido decidido y está en la banca: casi seguro ya no regresa."; }
+      else if (pf >= 4 && P0 <= 3) { remMin *= 0.8; ocWhy = "Está sentado con 4 faltas: puede jugar menos."; }
+      else if (sat >= 8 && P0 >= 4) { remMin *= 0.75; ocWhy = "Lleva rato en la banca en el último cuarto."; }
+    } else if (!done && onC === true && P0 >= 4 && mar <= 8 && isStar) { remMin = Math.min(Ttot - E, remMin * 1.12); ocWhy = "Partido cerrado y está en la cancha: suele jugar el final."; }
     // Su ritmo: lo de hoy, jalado hacia su ritmo normal (con pocos minutos pesa más lo normal)
     const rate = (cur + 15 * preRate) / (mp + 15);
     const remExp = rate * remMin, proj = cur + remExp;
@@ -287,6 +298,7 @@ function renderResult() {
     const preTxt = `${Math.round((preOver ? m.pOver : 1 - m.pOver) * 100)}% ${preOver ? "Más" : "Menos"} de ${r1(line)}`;
     const turn = !done && cur <= line ? (ov === preOver ? `Va como se esperaba: la IA sigue viendo <b>${sideT}</b>.` : ov ? `Lleva buen ritmo: ahora la IA ve <b>Más</b>.` : `Va lento: ahora la IA ve <b>Menos</b>.`) : "";
     return `<section class="pcard pclive" aria-live="polite">${head}
+      ${onC != null && !done ? `<div class="lvoc ${onC ? "on" : "off"}"><b>${onC ? "🟢 En la cancha" : "🪑 En la banca"}</b><span>desde ${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(oc[2])}${!onC && sat >= 1 ? ` · lleva ${Math.round(sat)} min sentado` : ""}</span></div>` : ""}
       <div class="lvst"><div><b>${r1(cur)}</b><span>${unit}</span></div><div><b>${Math.round(mp)}</b><span>min</span></div><div><b>${pf != null ? pf : "—"}</b><span>faltas</span></div><div><b>${fg || "—"}</b><span>tiros</span></div></div>
       ${res2 || `<div class="pcm"><div><div class="pck">${esc(sd.label)} · en vivo</div><div class="pcl">${sideT} de ${r1(line)}</div><small class="lvsub">Proyección <b>${r1(proj)}</b> · línea de antes del partido</small></div>
         <div class="pcp ${lvC2}"><b>${pct}%</b><small class="pcps">probabilidad</small></div></div>`}
@@ -294,8 +306,8 @@ function renderResult() {
         <div class="lvlg"><span>${done ? "Hizo" : "Lleva"} <b>${r1(cur)}</b></span>${done ? "" : `<span>Proyección <b>${r1(proj)}</b></span>`}</div></div>
       ${done ? "" : `<div class="p3box"><div><small>Le faltan</small><b>~${Math.round(remMin)} min</b></div><div><small>Su ritmo</small><b>${rate.toFixed(2)}/min</b></div><div><small>Esperamos</small><b>+${r1(remExp)}</b></div></div>`}
       ${!done && cur <= line ? `<div class="psrcs">${srcRow("Nuestro cálculo", Math.round((ov ? pOurs : 1 - pOurs) * 100), "s1", pK != null ? "50%" : "")}${pK != null ? srcRow("Kalshi en vivo", Math.round((ov ? pK : 1 - pK) * 100), "s3", "50%") : ""}</div>` : ""}
-      <p class="lvnote">Antes del partido: <b>${preTxt}</b>. ${turn} ${done ? "" : "Se actualiza solo cada 20 segundos."}</p>
-      ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy (con pocos minutos jugados pesa más su ritmo normal). Con 5 faltas cuenta menos minutos.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad el precio de Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."}</p><p>La línea es la de antes del partido.</p>`)}
+      <p class="lvnote">${ocWhy ? `<b>${ocWhy}</b> ` : ""}Antes del partido: <b>${preTxt}</b>. ${turn} ${done ? "" : "Se actualiza solo cada 20 segundos."}</p>
+      ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy (con pocos minutos jugados pesa más su ritmo normal). Con 5 faltas cuenta menos minutos. También ve si está en la cancha o en la banca (cambios de ESPN): sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad el precio de Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."}</p><p>La línea es la de antes del partido.</p>`)}
     </section>`;
   })();
   const verdictHTML = `
