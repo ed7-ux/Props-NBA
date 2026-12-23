@@ -160,6 +160,7 @@ async function start(saved) {
         // Props: si la línea es la de DraftKings (no la escribiste tú), sigue a la línea principal nueva
         const before = st.line;
         if (st.lineAuto && st.oddsAuto) autoLine();
+        else if (st.oddsAuto) syncOdds();   // tu línea: si DraftKings la tiene, su cuota se actualiza sola
         if (st.line !== before) rerender(); else renderResult();
       }
     } finally { busy = false; }

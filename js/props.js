@@ -168,9 +168,17 @@ function renderResult() {
   const sd = statDef();
   const hint = $("#lineHint");
   const bk = bookOf(st.pid, st.stat);
-  hint.textContent = bk && bk.main && st.oddsAuto && Math.abs(parseFloat(st.line) - bk.main[0]) < 0.01
-    ? `línea ${String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings")} · ${fmtDec(bk.main[1])} / ${fmtDec(bk.main[2])}`
-    : st.lineAuto ? "sugerida · pon la de tu casa" : "tu línea";
+  // Etiqueta de la línea: principal, alterna o no está en DraftKings
+  const bkN0 = String(D.oddsBook || "Casa").replace(/^Draft Kings$/i, "DraftKings");
+  const lv = parseFloat(String(st.line).replace(",", "."));
+  const alt = bk && isFinite(lv) ? (bk.alt || []).find((x) => Math.abs(x[0] - lv) < 0.01) : null;
+  let hk = "";
+  if (bk && bk.main && st.oddsAuto && Math.abs(lv - bk.main[0]) < 0.01) { hint.textContent = `línea ${bkN0} · ${fmtDec(bk.main[1])} / ${fmtDec(bk.main[2])}`; hk = "dk"; }
+  else if (alt && st.oddsAuto) { hint.textContent = `alterna ${bkN0} · Más ${fmtDec(alt[1])}`; hk = "alt"; }
+  else if (st.lineAuto) hint.textContent = "sugerida · pon la de tu casa";
+  else if (bk && st.oddsAuto) { hint.textContent = `no está en ${bkN0} · tu línea`; hk = "no"; }
+  else hint.textContent = "tu línea";
+  hint.className = hint.className.replace(/\s*lh-\w+/g, "") + (hk ? " lh-" + hk : "");
   if (!p) { res.innerHTML = `<div class="card">Este equipo no tiene jugadores con partidos esta temporada.</div>`; return; }
   const line = parseFloat(String(st.line).replace(",", "."));
   if (!isFinite(line)) { res.innerHTML = `<div class="card">Escribe la línea (por ejemplo 24.5) para ver el análisis.</div>`; return; }

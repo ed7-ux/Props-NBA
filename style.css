@@ -1422,3 +1422,4 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .plrow > div small { font-size: 12px; color: var(--muted); } .plrow small i { font-style: normal; font-weight: 700; } .plrow small i.ok { color: #15803D; } .plrow small i.ko { color: #B91C1C; }
 .plrow > span { font: 700 20px var(--display); color: var(--txt2); text-align: right; display: flex; flex-direction: column; align-items: flex-end; } .plrow > span small { font: 500 11px Inter, sans-serif; color: var(--muted); } .plrow > span.lead { color: #15803D; }
 .bktog.osd { margin: 4px 0 2px; } .bktog.osd button { height: 34px; } .bktog.osd button[aria-pressed="true"] { color: #2563EB; } .bktog.osd button.un[aria-pressed="true"] { color: #DC2626; }
+#lineHint.lh-dk { color: #15803D; font-weight: 600; } #lineHint.lh-alt { color: #2563EB; font-weight: 600; } #lineHint.lh-no { color: #B45309; font-weight: 600; }
