@@ -1322,3 +1322,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .acday i { width: 80px; height: 6px; border-radius: 3px; background: #222C3B; overflow: hidden; } .acday i em { display: block; height: 100%; background: #FBBF24; }
 .acday.hi i em { background: #4ADE80; } .acday.lo i em { background: #FF6B81; }
 .acday > b { width: 44px; text-align: right; font: 700 16px var(--display); } .acday.hi > b { color: #4ADE80; } .acday.md > b { color: #FBBF24; } .acday.lo > b { color: #FF6B81; }
+
+/* Props IA: selecciones en menú (Auto, 1 a 15) */
+.lgsel { display: block; }
+.lgsel select { width: 100%; height: 52px; border-radius: 14px; font-size: 16px; padding: 0 40px 0 16px; background-position: right 16px center; }

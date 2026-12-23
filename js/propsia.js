@@ -543,7 +543,7 @@ function renderIA() {
     </section>`;
     st.ia.cur = { sig, total: totalOdds, legs: best.pick.map((l) => ({ pid: l.pl.id, n: l.pl.n, team: l.pl.t, k: l.sd.k, line: l.line, side: l.side === "u" ? "u" : "o", odds: realOdds(l), home: l.gm.home, away: l.gm.away, utc: l.gm.utc || new Date().toISOString(), gid: l.gm.id || ((D.today || []).find((g) => g.home === l.gm.home && g.away === l.gm.away) || {}).id })) };
   } else {
-    ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. Prueba con más partidos, otro momio o más tipos de apuesta.</div>`;
+    ticket = (D.today || []).every((g) => started(g)) ? `<div class="card" id="iaEmpty">Ya empezaron todos los partidos de hoy. Props IA arma boletos solo con partidos que no han comenzado.</div>` : `<div class="card" id="iaEmpty">No encontré selecciones suficientes para ese momio con los partidos elegidos. ${st.ia.legs >= 4 ? `Con <b>${st.ia.legs} selecciones</b> cada una debe pagar poco (≈${fmtDec(Math.pow(st.ia.target, 1 / st.ia.legs))}) y se usan máximo 3 por partido, así que hacen falta al menos ${Math.ceil(st.ia.legs / 3)} partidos sin empezar. ` : ""}Prueba con más partidos, otro momio, menos selecciones o más tipos de apuesta.</div>`;
   }
 
   // Monto por pick (se guarda en este teléfono)
@@ -614,7 +614,7 @@ function renderIA() {
     <div class="sub">Momio total</div>
     <div class="seg wide" role="group" aria-label="Momio objetivo">${TARGETS.map((t) => `<button data-tg="${t}" aria-pressed="${t === st.ia.target}">${fmtDec(t)}</button>`).join("")}</div>
     <div class="sub">Selecciones</div>
-    <div class="seg wide" role="group" aria-label="Selecciones">${[0, 2, 3, 4, 5, 6].map((n) => `<button data-lg="${n}" aria-pressed="${n === st.ia.legs}">${n || "Auto"}</button>`).join("")}</div>
+    <label class="ddsel lgsel"><span class="sr">Selecciones</span><select id="iaLegs">${Array.from({ length: 16 }, (_, n) => `<option value="${n}"${n === (st.ia.legs || 0) ? " selected" : ""}>${n ? `${n} ${n === 1 ? "selección" : "selecciones"}` : "Auto (2 a 6, la más segura)"}</option>`).join("")}</select></label>
     <div class="sub">Tipos de apuesta</div>
     <div class="chips">${STATS.slice(0, 5).map((s) => `<button class="chip" data-ty="${s.k}" aria-pressed="${st.ia.types.includes(s.k)}">${s.label}</button>`).join("")}</div>
     <div class="sub">Partidos</div>
@@ -634,7 +634,7 @@ function renderIA() {
   const re = () => { const y = window.scrollY; renderIA(); window.scrollTo(0, y); };
   box.querySelectorAll("[data-iaseg]").forEach((b) => b.addEventListener("click", () => { st.ia.sec = b.dataset.iaseg; re(); }));
   box.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { st.ia.target = +b.dataset.tg; st.ia.seed = 0; st.ia.made = false; re(); }));
-  box.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => { st.ia.legs = +b.dataset.lg; st.ia.seed = 0; st.ia.made = false; re(); }));
+  const lgs = $("#iaLegs"); if (lgs) lgs.addEventListener("change", () => { st.ia.legs = +lgs.value; st.ia.seed = 0; st.ia.made = false; re(); });
   box.querySelectorAll("[data-ty]").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.ty, t = st.ia.types;
     st.ia.types = t.includes(k) ? (t.length > 1 ? t.filter((x) => x !== k) : t) : t.concat(k); st.ia.seed = 0; st.ia.made = false; re();
