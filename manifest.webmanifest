@@ -1,11 +1,11 @@
 {
-  "name": "Props NBA",
-  "short_name": "Props NBA",
+  "name": "Pick&Roll · Props NBA",
+  "short_name": "Pick&Roll",
   "description": "Análisis de props de jugadores NBA antes del partido",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0E1116",
+  "background_color": "#F4F5F7",
   "theme_color": "#0E1116",
   "lang": "es",
   "icons": [

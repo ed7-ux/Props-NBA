@@ -108,6 +108,34 @@ function pastCuotasHTML(h, a) {
     </div></div>`; }).join("")}
   </section>`;
 }
+// Líderes de un partido pasado: lo que de verdad hizo cada jugador y cómo salió su prop (data/aciertos.json)
+const PSTAT = [["PTS", "Puntos"], ["REB", "Rebotes"], ["AST", "Asistencias"], ["FG3M", "Triples"], ["PR", "P+R"], ["PRA", "P+R+A"]];
+function pastLeaders(gid) {
+  const G = D.aciertos && D.aciertos.games && D.aciertos.games[gid];
+  return G && Array.isArray(G.p) ? G.p.filter((x) => x[6] != null) : [];
+}
+function pastLeadersHTML(gid, h) {
+  const ps = pastLeaders(gid);
+  if (!ps.length) return `<section class="card"><h2>Líderes</h2><p class="note">De este partido no quedaron guardadas las props de los jugadores.</p></section>`;
+  const k = PSTAT.some(([x]) => x === st.plK) ? st.plK : "PTS", lbl = PSTAT.find(([x]) => x === k)[1];
+  const tm = st.plT === h.home || st.plT === h.away ? st.plT : h.away;
+  const rows = ps.filter((x) => x[1] === k).map((x) => { const pl = byId.get(+x[0]); return { x, pl, t: pl ? pl.t : null }; }).filter((r) => r.pl);
+  const ofT = (t) => rows.filter((r) => r.t === t).sort((a, b) => b.x[6] - a.x[6]);
+  const list = ofT(tm).slice(0, 4), lead = list[0];
+  const graded = rows.filter((r) => r.x[7] === 0 || r.x[7] === 1), okN = graded.filter((r) => r.x[7] === 1).length;
+  const top = k === "PTS" ? (() => { const p = shownPred(h); return p && p.top && h.res && h.res.top ? { ok: p.top.id === h.res.top.id, said: p.top.n, real: `${h.res.top.n}, ${h.res.top.pts}` } : null; })() : null;
+  return `<section class="card plead">
+    <div class="pleadh"><h2>Líderes</h2><label class="lsel"><span class="sr">Estadística</span><select id="plK">${PSTAT.map(([x, l]) => `<option value="${x}"${x === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <div class="pltiles">
+      ${top ? `<div class="${top.ok ? "ok" : "ko"}"><small>Líder del partido</small><b>${top.ok ? "✓ Acertó" : "✕ Falló"}</b><span>IA: ${esc(top.said)} · fue ${esc(top.real)}</span></div>` : ""}
+      ${graded.length ? `<div class="${okN / graded.length >= 0.5 ? "ok" : "ko"}"><small>Props de ${esc(lbl.toLowerCase())}</small><b>${okN / graded.length >= 0.5 ? "✓" : "✕"} ${okN} de ${graded.length}</b><span>acertadas en el partido</span></div>` : ""}
+    </div>
+    <div class="lteams" role="group" aria-label="Equipo">${[h.away, h.home].map((t) => `<button data-plt="${t}" aria-pressed="${t === tm}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
+    <div class="plrows">${list.length ? list.map((r) => { const x = r.x, hit = x[7] === 1, miss = x[7] === 0;
+      return `<div class="plrow">${photo(r.pl.id, r.pl.n, "pa")}<div><b>${esc(r.pl.n)}${r === lead ? ` <em>✓ líder</em>` : ""}</b><small>${x[3] === "o" ? "Más" : "Menos"} de ${r1(x[2])} · IA ${Math.round(x[4] * 100)}%${hit ? ` · <i class="ok">✓ cumplió</i>` : miss ? ` · <i class="ko">✕ no cumplió</i>` : ""}</small></div><span class="${r === lead ? "lead" : ""}">${x[6]}<small>${({ PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "p+r", PRA: "p+r+a" })[k]}</small></span></div>`; }).join("") : `<p class="note">Sin props de ${esc(lbl.toLowerCase())} de este equipo.</p>`}</div>
+    <small class="cuhelp l">Verde = el que de verdad fue líder de su equipo. El % y la línea son la prop que dio la app antes del partido.</small>
+  </section>`;
+}
 function renderPast() {
   const box = $("#gview");
   const all = Object.entries(D.hist || {}).filter(([, h]) => h && h.res && h.date);
@@ -125,11 +153,30 @@ function renderPast() {
     const a = arc && arc[st.pGid];
     const H2 = teamName(h.home), A2 = teamName(h.away);
     const half = a && a.half ? halfCardHTML({ g: { id: st.pGid, home: h.home, away: h.away, done: true }, P: { home: h.home, away: h.away, poss: 98 }, QP: { T: shownPred(h).ph + shownPred(h).pa, M: shownPred(h).ph - shownPred(h).pa }, QM: null, GL: a.lines || h.lines, H: H2, A: A2, hf: a.half, K0: a.k, past: true }) : "";
+    // Resumen de aciertos: cada fila cambia la sección que se ve abajo
+    const cs = histChecks(h) || [], iaOk = cs.filter((c) => c.ok).length;
+    const cuH = a ? pastCuotasHTML(h, a) : "";
+    const sc = (html) => { const m = /class="hsum[^"]*"><b>(\d+)\/(\d+)<\/b>/.exec(html || ""); return m ? [+m[1], +m[2]] : null; };
+    const pl = pastLeaders(st.pGid), plG = pl.filter((x) => x[7] === 0 || x[7] === 1);
+    const secs = [["ia", "Análisis IA", cs.length ? [iaOk, cs.length] : null], ["cu", "Cuotas", sc(cuH)], ["mt", "Medio tiempo", sc(half)], ["li", "Líderes (props)", plG.length ? [plG.filter((x) => x[7] === 1).length, plG.length] : null]];
+    const ps = secs.find((x) => x[0] === st.pSec) ? st.pSec : "ia";
+    const s3 = secs.slice(0, 3), totOk = s3.reduce((t, x) => t + (x[2] ? x[2][0] : 0), 0), totN = s3.reduce((t, x) => t + (x[2] ? x[2][1] : 0), 0);
+    const homeWon = h.res.hs > h.res.as;
+    const secHTML = ps === "ia" ? `<div class="pia">${finalCardHTML(h)}</div>` : ps === "cu" ? (cuH || `<section class="card"><h2>Cuotas</h2><p class="note">De este partido no quedaron guardadas las líneas.</p></section>`)
+      : ps === "mt" ? (half || `<section class="card"><h2>Medio tiempo</h2><p class="note">No hubo análisis del medio tiempo en este partido.</p></section>`) : pastLeadersHTML(st.pGid, h);
     box.innerHTML = `<button class="pback" id="pBack">‹ Volver a ${esc(fmtDay(h.date))}</button>
-      ${finalCardHTML(h)}
-      ${pastCuotasHTML(h, a)}
-      ${half}
+      <section class="card pfin">
+        <div class="pfinh"><span>TERMINÓ</span><span>${new Date(h.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
+        <div class="herosc"><div>${photoTeam(h.away)}<small>${esc(A2)}</small></div><b><span class="${homeWon ? "lost" : ""}">${h.res.as}</span><i>–</i><span class="${homeWon ? "" : "lost"}">${h.res.hs}</span></b><div>${photoTeam(h.home)}<small>${esc(H2)}</small></div></div>
+        <div class="pmenu"><div class="pmenuh"><span>Aciertos del partido</span><b>${totOk} de ${totN}</b></div>
+          ${secs.map(([k2, l, v]) => `<button data-psec="${k2}" aria-pressed="${k2 === ps}"><span>${l}</span><b class="${v ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : ""}">${v ? `${v[0]} de ${v[1]}` : "—"}</b><i>${k2 === ps ? "●" : "›"}</i></button>`).join("")}
+        </div>
+      </section>
+      ${secHTML}
       ${arc === undefined ? `<p class="note">Cargando el análisis guardado…</p>` : !a ? `<p class="note">De este día solo quedó guardado el resultado del pronóstico. Las cuotas y el medio tiempo se guardan desde el 21 de diciembre.</p>` : ""}`;
+    box.querySelectorAll("[data-psec]").forEach((b) => b.addEventListener("click", () => { st.pSec = b.dataset.psec; keepScroll(renderPast); }));
+    box.querySelectorAll("[data-plt]").forEach((b) => b.addEventListener("click", () => { st.plT = b.dataset.plt; keepScroll(renderPast); }));
+    const plSel = $("#plK"); if (plSel) plSel.addEventListener("change", () => { st.plK = plSel.value; keepScroll(renderPast); });
     $("#pBack").addEventListener("click", () => { st.pGid = null; keepScroll(renderPast); window.scrollTo({ top: 0 }); });
     return;
   }
@@ -427,8 +474,8 @@ function renderGame() {
   }) : null;
   const ins = (arr, x) => [arr[0], arr[1], x, arr[2], arr[3]];
   // Cada cuarto se pinta con el color del equipo que lo gana; Final con el color del ganador
-  const qRow = (t, q, oq) => { const c = tcol(t), won = (a, b) => a > b;
-    return `<div class="qr q5 qc"><b><i style="background:${c}"></i>${esc(t)}</b>${ins(q.map((v, i) => `<span${won(v, oq[i]) ? ` class="w" style="background:${c}40"` : ""}>${v}</span>`), `<span class="mt${won(q[0] + q[1], oq[0] + oq[1]) ? " w" : ""}">${q[0] + q[1]}</span>`).join("")}<em${won(sum(q), sum(oq)) ? ` class="w" style="background:${c}"` : ""}>${sum(q)}</em></div>`; };
+  const qRow = (t, q, oq) => { const won = (a, b) => a > b;
+    return `<div class="qr q5 qc qn"><b>${esc(t)}</b>${ins(q.map((v, i) => `<span${won(v, oq[i]) ? ` class="w"` : ""}>${v}</span>`), `<span class="mt${won(q[0] + q[1], oq[0] + oq[1]) ? " w" : ""}">${q[0] + q[1]}</span>`).join("")}<em${won(sum(q), sum(oq)) ? ` class="w"` : ""}>${sum(q)}</em></div>`; };
   // Medio tiempo: marcador esperado al descanso y % de ir ganando (puede haber empate)
   const htM = (qH[0] + qH[1]) - (qA[0] + qA[1]);
   const htMr = QM ? QP.M * (QM.mar[0] + QM.mar[1]) : QP.M / 2;
@@ -572,54 +619,22 @@ function renderGame() {
   const halfHTML = () => halfCardHTML({ g, P, QP, QM, GL, H, A, hf: g && D.half && D.half[g.id], K0: g && D.kalshi && D.kalshi[g.id] });
   box.innerHTML = `
   ${hNow ? finalCardHTML(hNow) : ""}
+  <section class="card hero">
+    <div class="heroh"><span>Predicción IA · antes del partido</span><em>IA</em></div>
+    <div class="herosc"><div>${photoTeam(P.away)}<small>${esc(A)}</small></div><b>${sum(qA)}<i>–</i>${sum(qH)}</b><div>${photoTeam(P.home)}<small>${esc(H)}</small></div></div>
+    <div class="herot"><div><small>Gana</small><b>${esc(favT)} ${favPct}%</b></div><div><small>Total</small><b>${r1(W.T)}</b></div><div><small>Margen</small><b>${esc(favT)} +${r1(Math.abs(W.M))}</b></div></div>
+  </section>
   <section class="card qcard">
     <div class="ch"><div><h2>Predicción por cuartos</h2><small>${esc(when)}</small></div><span class="iatag">IA</span></div>
     <div class="qt">
       <div class="qr q5 qh"><b></b><span>Q1</span><span>Q2</span><span class="mt">MT</span><span>Q3</span><span>Q4</span><em>Final</em></div>
       ${qRow(P.away, qA, qH)}${qRow(P.home, qH, qA)}
       ${[0, 1, 2, 3].some((i) => qA[i] === qH[i]) ? `<div class="qr q5 qedge"><b></b>${ins([0, 1, 2, 3].map((i) => { if (qA[i] !== qH[i]) return "<span></span>"; const d = dH[i] - dA[i]; return Math.abs(d) < 0.05 ? `<span class="pj">parejo</span>` : `<span>${esc(d > 0 ? P.home : P.away)} +${Math.abs(d).toFixed(1)}</span>`; }), "<span></span>").join("")}<em></em></div>` : ""}
-      <small class="qnote">El color marca quién gana cada cuarto · cada cuarto ±5 pts</small>
+      <small class="qnote">Verde = quién gana cada cuarto · cada cuarto ±5 pts</small>
     </div>
     <div class="wbox2">
-      <div><small>Gana al descanso</small><p><b><i style="background:${tcol(htFavHome ? P.home : P.away)}"></i>${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
-      <div><small>Gana el partido</small><p><b><i style="background:${tcol(favT)}"></i>${esc(teamName(favT))}</b><em>${favPct}%</em></p><span class="fbar"><i style="width:${favPct}%"></i></span><small>Esperado ${sum(qA)}–${sum(qH)}</small></div>
+      <div><small>Gana al descanso (MT)</small><p><b>${photoTeam(htFavHome ? P.home : P.away)}${esc(teamName(htFavHome ? P.home : P.away))}</b><em>${htP}%</em></p><span class="fbar"><i style="width:${htP}%"></i></span><small>Esperado ${qA[0] + qA[1]}–${qH[0] + qH[1]} · empate ${Math.max(1, Math.round(htTie * 100))}%</small></div>
     </div>
-    ${(() => {
-      // Líneas de cada casa con el % de la Predicción IA para cada lado (el lado con más % en verde)
-      const dkName = String((GL && GL.book) || D.oddsBook || "DraftKings").replace(/^Draft Kings$/i, "DraftKings");
-      const KS3 = g ? kalshiOf(g.id, P.home, P.away) : null;
-      const books = [];
-      if (GL && (GL.total != null || GL.spreadHome != null)) {
-        const OP = (D.linesOpen || {})[g && g.id] || {};
-        books.push({ k: "dk", n: dkName, t: GL.total != null ? +GL.total : null, m: GL.spreadHome != null ? -GL.spreadHome : null, ot: OP.total != null ? +OP.total : null, om: OP.spreadHome != null ? -OP.spreadHome : null });
-      }
-      if (KS3 && (KS3.tot.length || KS3.mar.length)) {
-        const near = (pts) => (pts.length ? pts.reduce((b, x) => (Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b))[0] : null);
-        const OK = (D.kalshiOpen || {})[g.id] || {};
-        books.push({ k: "k", n: "Kalshi", t: near(KS3.tot), m: near(KS3.mar), ot: OK.t != null ? OK.t : null, om: OK.m != null ? OK.m : null });
-      }
-      if (!books.length) return "";
-      const cur = books.find((b) => b.k === st.qBook) || books[0];
-      const side = (lbl, p) => `<span class="${p > 50 ? "on" : ""}"><span>${lbl}</span><b>${p}%</b></span>`;   // 50-50: ninguno en verde
-      const mv = (a, b) => { if (a == null || b == null || Math.abs(a - b) < 0.01) return ""; const d = b - a; return `<i class="${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${r1(Math.abs(d))} desde ${r1(a)}</i>`; };
-      let rows = "";
-      if (cur.t != null) {
-        const po = Math.round((1 - Phi((cur.t - W.T) / W.sdT)) * 100);
-        rows += `<div class="bkr"><div><b>Total ${r1(cur.t)}</b>${mv(cur.ot, cur.t)}</div><div class="bks">${side("Más", po)}${side("Menos", 100 - po)}</div></div>`;
-      }
-      if (cur.m != null) {
-        const hf = cur.m >= 0, ft = hf ? P.home : P.away, L = Math.abs(cur.m);   // favorito y su línea
-        const pHc = Math.round((1 - Phi((cur.m - W.M) / W.sdM)) * 100);         // local gana por más de m
-        const pf = hf ? pHc : 100 - pHc, dt = hf ? P.away : P.home;
-        const om = cur.om != null ? (hf ? cur.om : -cur.om) : null;
-        rows += `<div class="bkr"><div><b>Hándicap ${esc(ft)} −${r1(L)}</b>${om == null || Math.abs(om - L) < 0.01 ? "" : `<i class="${L > om ? "up" : "dn"}">${L > om ? "▲" : "▼"} ${r1(Math.abs(L - om))} desde ${om >= 0 ? "−" : "+"}${r1(Math.abs(om))}</i>`}</div><div class="bks">${side(`${esc(ft)} −${r1(L)}`, pf)}${side(`${esc(dt)} +${r1(L)}`, 100 - pf)}</div></div>`;
-      }
-      return `<div class="bkbox">
-        ${books.length > 1 ? `<div class="bktog" role="group" aria-label="Casa">${books.map((b) => `<button data-qbook="${b.k}" aria-pressed="${b === cur}" class="${b.k}">${esc(b.n)}</button>`).join("")}</div>` : `<div class="bkone">${esc(cur.n)}</div>`}
-        <small class="bkh">% Predicción IA</small>
-        ${rows}
-      </div>`;
-    })()}
     ${info(`${QP.casino ? `Base: total, hándicap y ganador de ${esc(String((GL && GL.book) || "el casino").replace(/^Draft Kings$/i, "DraftKings"))}${KQ ? " y Kalshi" : ""} sin el margen de la casa (85%) + nuestras estadísticas (15%: ataque, defensa, ritmo, forma y H2H). ${kqT ? "Los totales por cuarto son los de Kalshi." : "Se reparte por cuarto como pasa de verdad en la NBA."} Se congela al empezar el partido.` : "Sin líneas del casino todavía: solo nuestras estadísticas."} Cada cuarto puede variar unos 7 puntos.`)}
   </section>
 
@@ -640,69 +655,126 @@ function renderGame() {
     ${claves.length ? `<div class="keys2"><small>Claves</small>${claves.slice(0, 5).map((c) => `<div class="${c.c}"><i>${c.i}</i><span>${c.t}</span>${c.v ? `<b>${c.v}</b>` : ""}</div>`).join("")}</div>` : ""}
   </section>`; })()}
 
-  ${cuotas.length ? `<section class="card ccard2">
-    <div class="ch"><h2>Cuotas</h2><small>${esc(bookName)}${g && D.kalshi && D.kalshi[g.id] ? " + Kalshi" : ""} · ${esc(new Date(D.liveUpdated || D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }))}</small></div>
-    <div class="cuh"><span>Stats</span><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
-    ${(() => { const RS = g && D.hist && D.hist[g.id] && D.hist[g.id].res; if (!RS || RS.hs == null) return "";
-      const rs = cuotas.map((c) => c.chk && c.chk(RS.hs + RS.as, RS.hs - RS.as)).filter((r) => r && r !== "push"), ok = rs.filter((r) => r === "ok").length;
-      return rs.length ? `<div class="hsum ${ok / rs.length >= 0.5 ? "ok" : "ko"}"><b>${ok}/${rs.length}</b><span>La Predicción IA <b>acertó ${ok} de ${rs.length}</b> con las líneas de ${esc(bookName)}. Final: ${esc(P.away)} ${RS.as} – ${RS.hs} ${esc(P.home)}</span></div>` : ""; })()}
-    ${cuotas.map((c) => {
-      const RSc = g && D.hist && D.hist[g.id] && D.hist[g.id].res, rr = RSc && RSc.hs != null && c.chk ? c.chk(RSc.hs + RSc.as, RSc.hs - RSc.as) : null;
-      const edge = c.cs != null ? c.p - c.cs : 0, val = edge >= 0.03, pc = Math.round(c.p * 100);
-      const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
-      // Los dos lados: recuadro del lado IA (con borde) y del contrario, y gráfica con las dos cuotas
-      const tw = c.tw || [], BL = "#38BDF8", RD = "#FF6B81";
-      const box = (lbl, team, name, xs, colr, pick) => {
-        const o0 = xs.length ? xs[0] : null, o1 = xs.length ? xs[xs.length - 1] : null, d = o0 != null ? o1 - o0 : 0;
-        return `<div class="cu2b${pick ? " pk" : ""}" style="--c:${colr}"><small><i></i>${lbl}${pick ? " · <b>IA</b>" : ""}</small><b>${team ? photoTeam(team) : ""}${name}</b>${o1 != null ? `<span>Cuota <b>${fmtDec(o0)}</b>${Math.abs(d) >= 0.005 ? ` → <b class="${d > 0 ? "up" : "dn"}">${fmtDec(o1)}</b>` : ""}</span>` : `<span>Cuota —</span>`}</div>`;
-      };
-      const lblA = c.mk === "t" ? (c.ovr ? "Más" : "Menos") : c.team, lblB = c.mk === "t" ? (c.ovr ? "Menos" : "Más") : c.oppTeam;
-      const sides = `<div class="cu2s">${box(lblA, c.mk === "t" ? null : c.team, c.pickS || c.pick, tw.map((r) => r[2]), BL, true)}${box(lblB, c.mk === "t" ? null : c.oppTeam, c.oppS || "", tw.map((r) => r[3]), RD, false)}</div>`;
-      let mvh = "";
-      if (tw.length > 1) {
-        const Wd = 330, Hd = 128, l0 = 30, r0 = 8, t0 = 14, b0 = 20, yb = Hd - b0;
-        const ta = tw[0][0], tb = tw[tw.length - 1][0] || ta + 1;
-        const X = (t) => l0 + ((t - ta) / Math.max(1, tb - ta)) * (Wd - l0 - r0);
-        const vs = tw.flatMap((r) => [r[2], r[3]]), lo = Math.min(...vs) - 0.01, hi = Math.max(...vs) + 0.01;
-        const Y = (v) => t0 + ((hi - v) / (hi - lo)) * (yb - t0);
-        const path = (k) => tw.map((r, i) => (i ? ` H${X(r[0]).toFixed(1)} V${Y(r[k]).toFixed(1)}` : `M${X(r[0]).toFixed(1)},${Y(r[k]).toFixed(1)}`)).join("");
-        const grid = [lo + 0.01, (lo + hi) / 2, hi - 0.01].map((v) => `<line x1="${l0}" x2="${Wd - r0}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cug"/><text x="${l0 - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="cut">${v.toFixed(2)}</text>`).join("");
-        const ticks = tw.map((r) => `<line x1="${X(r[0]).toFixed(1)}" x2="${X(r[0]).toFixed(1)}" y1="${yb}" y2="${yb + 5}" class="otick"/>`).join("");
-        const lf = c.lfmt || ((x) => x);
-        let lastLx = -99;   // etiqueta de la línea solo si no se encima con la anterior
-        const marks = tw.map((r, i) => { if (!(i && r[1] != null && tw[i - 1][1] != null && r[1] !== tw[i - 1][1])) return "";
-          const x = X(r[0]), lab = x - lastLx >= 24 ? (lastLx = x, `<text x="${x.toFixed(1)}" y="${t0 - 6}" text-anchor="${x > Wd - r0 - 14 ? "end" : x < l0 + 14 ? "start" : "middle"}" class="culmt">${esc(String(lf(r[1])))}</text>`) : "";
-          return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${t0 - 4}" y2="${yb}" class="culm"/>${lab}`; }).join("");
-        const tmf = (t) => new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
-        const end = (k, col) => `<circle cx="${X(tw[tw.length - 1][0]).toFixed(1)}" cy="${Y(tw[tw.length - 1][k]).toFixed(1)}" r="3.6" fill="${col}"/>`;
-        // a qué lado entra el dinero: primero la línea; si no se movió, las cuotas
-        const f0 = tw[0], f1 = tw[tw.length - 1], dA = f1[2] - f0[2], dB = f1[3] - f0[3];
-        const nA = `<b style="color:${BL}">${c.pickS || c.pick}</b>`, nB = `<b style="color:${RD}">${c.oppS || ""}</b>`;
-        let note;
-        if (f0[1] != null && f1[1] != null && f0[1] !== f1[1]) {
-          const toA = c.mk === "t" ? (f1[1] > f0[1]) === c.ovr : f1[1] < f0[1];
-          note = `La línea se movió de <b>${esc(String(lf(f0[1])))}</b> a <b>${esc(String(lf(f1[1])))}</b>: entra dinero a ${toA ? nA : nB}.`;
-        } else if (dA < -0.005 && dB > 0.005) note = `La cuota de ${nA} bajó y la de ${nB} subió: entra dinero a ${nA}.`;
-        else if (dA > 0.005 && dB < -0.005) note = `La cuota de ${nA} subió y la de ${nB} bajó: entra dinero a ${nB}.`;
-        else note = "Sin movimiento claro desde que abrió.";
-        mvh = `<div class="cumv"><small>Movimiento desde que abrió</small>
-          <svg class="cu2c" viewBox="0 0 ${Wd} ${Hd}" aria-hidden="true">${grid}<line x1="${l0}" x2="${l0}" y1="${t0 - 4}" y2="${yb}" class="oax"/><line x1="${l0}" x2="${Wd - r0}" y1="${yb}" y2="${yb}" class="oax"/>${ticks}${marks}<path d="${path(3)}" fill="none" stroke="${RD}" stroke-width="2"/><path d="${path(2)}" fill="none" stroke="${BL}" stroke-width="2"/>${end(3, RD)}${end(2, BL)}<text x="${l0}" y="${Hd - 2}" class="cut">${tmf(ta)}</text><text x="${Wd - r0}" y="${Hd - 2}" text-anchor="end" class="cut">${tmf(tb)}</text></svg>
-          <div class="cu2n">${note}${marks ? ` <span class="cu2y">Amarillo = cambió la línea.</span>` : ""}</div></div>`;
+  ${cuotas.length ? (() => {
+    // Cuotas · nuevo diseño: DraftKings | Kalshi, dos lados por mercado, al tocar un lado se abre su movimiento
+    const KS4 = g ? kalshiOf(g.id, P.home, P.away) : null;
+    const hasK = !!(KS4 && (KS4.tot.length || KS4.mar.length || KS4.pHome != null));
+    const bk = st.cuBook === "k" && hasK ? "k" : "dk";
+    const RSc = g && D.hist && D.hist[g.id] && D.hist[g.id].res;
+    const done = RSc && RSc.hs != null;
+    const BL = "#2563EB", RD = "#DC2626";
+    const p100 = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
+    const sideBtn = (id, lbl, team, pIA, sub, isIA, open, res) => `<button class="cside${isIA ? " ia" : ""}${open ? " open" : ""}${res ? " r-" + res : ""}" ${id ? `data-cuo="${id}" aria-expanded="${open}"` : "disabled"}>
+        <span class="csl"><b>${team ? photoTeam(team) : ""}${lbl}</b><em>${pIA == null ? "—" : Math.round(pIA * 100) + "%"}</em></span>
+        <small>${sub}${isIA ? " · IA" : ""}${id ? (open ? " ▴" : " ▾") : ""}</small></button>`;
+    const mvTag = (a, b, f, kind) => {
+      if (a == null || b == null || Math.abs(a - b) < 0.005) return `<span class="cmv flat">= sin cambio</span>`;
+      const up = b > a; return `<span class="cmv ${(kind ? !up : up) ? "up" : "dn"}">${kind || ""}${up ? "▲" : "▼"} ${kind ? `${fmtDec(a)} → ${fmtDec(b)}` : `${r1(Math.abs(b - a))} desde ${f(a)}`}</span>`;
+    };
+    // Gráfica de las dos cuotas (DraftKings) para el lado que se abrió
+    const chart = (c) => {
+      const tw = c.tw || [];
+      if (tw.length < 2) return `<div class="cumv"><small>Todavía no hay lecturas suficientes para la gráfica.</small></div>`;
+      const Wd = 330, Hd = 128, l0 = 30, r0 = 8, t0 = 14, b0 = 20, yb = Hd - b0;
+      const ta = tw[0][0], tb = tw[tw.length - 1][0] || ta + 1;
+      const X = (t) => l0 + ((t - ta) / Math.max(1, tb - ta)) * (Wd - l0 - r0);
+      const vs = tw.flatMap((r) => [r[2], r[3]]), lo = Math.min(...vs) - 0.01, hi = Math.max(...vs) + 0.01;
+      const Y = (v) => t0 + ((hi - v) / (hi - lo)) * (yb - t0);
+      const path = (k) => tw.map((r, i) => (i ? ` H${X(r[0]).toFixed(1)} V${Y(r[k]).toFixed(1)}` : `M${X(r[0]).toFixed(1)},${Y(r[k]).toFixed(1)}`)).join("");
+      const grid = [lo + 0.01, (lo + hi) / 2, hi - 0.01].map((v) => `<line x1="${l0}" x2="${Wd - r0}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cug"/><text x="${l0 - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="cut">${v.toFixed(2)}</text>`).join("");
+      const ticks = tw.map((r) => `<line x1="${X(r[0]).toFixed(1)}" x2="${X(r[0]).toFixed(1)}" y1="${yb}" y2="${yb + 5}" class="otick"/>`).join("");
+      const lf = c.lfmt || ((x) => x);
+      let lastLx = -99;
+      const marks = tw.map((r, i) => { if (!(i && r[1] != null && tw[i - 1][1] != null && r[1] !== tw[i - 1][1])) return "";
+        const x = X(r[0]), lab = x - lastLx >= 24 ? (lastLx = x, `<text x="${x.toFixed(1)}" y="${t0 - 6}" text-anchor="${x > Wd - r0 - 14 ? "end" : x < l0 + 14 ? "start" : "middle"}" class="culmt">${esc(String(lf(r[1])))}</text>`) : "";
+        return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${t0 - 4}" y2="${yb}" class="culm"/>${lab}`; }).join("");
+      const tmf = (t) => new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+      const end = (k, col) => `<circle cx="${X(tw[tw.length - 1][0]).toFixed(1)}" cy="${Y(tw[tw.length - 1][k]).toFixed(1)}" r="3.6" fill="${col}"/>`;
+      const f0 = tw[0], f1 = tw[tw.length - 1], dA = f1[2] - f0[2], dB = f1[3] - f0[3];
+      const nA = `<b style="color:${BL}">${c.pickS || c.pick}</b>`, nB = `<b style="color:${RD}">${c.oppS || ""}</b>`;
+      let note;
+      if (f0[1] != null && f1[1] != null && f0[1] !== f1[1]) {
+        const toA = c.mk === "t" ? (f1[1] > f0[1]) === c.ovr : f1[1] < f0[1];
+        note = `La línea se movió de <b>${esc(String(lf(f0[1])))}</b> a <b>${esc(String(lf(f1[1])))}</b>: entra dinero a ${toA ? nA : nB}.`;
+      } else if (dA < -0.005 && dB > 0.005) note = `La cuota de ${nA} bajó y la de ${nB} subió: entra dinero a ${nA}.`;
+      else if (dA > 0.005 && dB < -0.005) note = `La cuota de ${nA} subió y la de ${nB} bajó: entra dinero a ${nB}.`;
+      else note = "Sin movimiento claro desde que abrió.";
+      return `<div class="cumv"><div class="cumh"><small>Movimiento desde que abrió</small><span><i style="background:${BL}"></i>${c.pickS || c.pick}</span><span><i style="background:${RD}"></i>${c.oppS || ""}</span></div>
+        <svg class="cu2c" viewBox="0 0 ${Wd} ${Hd}" aria-hidden="true">${grid}<line x1="${l0}" x2="${l0}" y1="${t0 - 4}" y2="${yb}" class="oax"/><line x1="${l0}" x2="${Wd - r0}" y1="${yb}" y2="${yb}" class="oax"/>${ticks}${marks}<path d="${path(3)}" fill="none" stroke="${RD}" stroke-width="2"/><path d="${path(2)}" fill="none" stroke="${BL}" stroke-width="2"/>${end(3, RD)}${end(2, BL)}<text x="${l0}" y="${Hd - 2}" class="cut">${tmf(ta)}</text><text x="${Wd - r0}" y="${Hd - 2}" text-anchor="end" class="cut">${tmf(tb)}</text></svg>
+        <div class="cuchips"><span>Stats <b>${p100(c.stS)}</b></span><span>DK <b>${p100(c.csS)}</b></span><span class="kz">Kalshi <b>${p100(c.kzS)}</b></span></div>
+        <div class="cu2n">${note}${marks ? ` <span class="cu2y">Amarillo = cambió la línea.</span>` : ""}</div></div>`;
+    };
+    let body = "", sumTxt = "";
+    if (bk === "dk") {
+      const rs = done ? cuotas.map((c) => c.chk && c.chk(RSc.hs + RSc.as, RSc.hs - RSc.as)).filter((r) => r && r !== "push") : [];
+      const ok = rs.filter((r) => r === "ok").length;
+      if (rs.length) sumTxt = `<div class="hsum ${ok / rs.length >= 0.5 ? "ok" : "ko"}"><b>${ok}/${rs.length}</b><span>La Predicción IA <b>acertó ${ok} de ${rs.length}</b> con las líneas de ${esc(bookName)}. Final: ${esc(P.away)} ${RSc.as} – ${RSc.hs} ${esc(P.home)}</span></div>`;
+      body = cuotas.map((c) => {
+        const rr = done && c.chk ? c.chk(RSc.hs + RSc.as, RSc.hs - RSc.as) : null;
+        const edge = c.cs != null ? c.p - c.cs : 0, val = edge >= 0.03;
+        const tw = c.tw || [], last = tw[tw.length - 1], first = tw[0];
+        const oA = last ? last[2] : c.o, oB = last ? last[3] : null;
+        const key = `${g ? g.id : ""}:${c.mk}`;
+        const openA = st.cuOpen === key + ":a", openB = st.cuOpen === key + ":b";
+        const ls = c.lser || [];
+        let title, tag;
+        if (c.mk === "t") { title = `Total ${r1(ls.length ? ls[ls.length - 1] : 0)}`; tag = mvTag(ls[0], ls[ls.length - 1], (x) => r1(x)); }
+        else if (c.mk === "s") { title = `Hándicap ${esc(c.team)} ${(c.lfmt || ((x) => x))(ls[ls.length - 1])}`; tag = mvTag(ls[0], ls[ls.length - 1], c.lfmt); }
+        else { title = "Ganador"; tag = first && last ? mvTag(first[2], last[2], null, `${esc(c.team)} `) : ""; }
+        const resA = rr && rr !== "push" ? (rr === "ok" ? "ok" : "ko") : null, resB = resA ? (resA === "ok" ? "ko" : "ok") : null;
+        const lv = ls.length ? ls[ls.length - 1] : null, lf2 = c.lfmt || ((x) => x);
+        const sA = c.mk === "t" ? (c.ovr ? "Más" : "Menos") : c.mk === "s" ? `${esc(c.team)} ${lf2(lv)}` : esc(teamName(c.team));
+        const sB = c.mk === "t" ? (c.ovr ? "Menos" : "Más") : c.mk === "s" ? `${esc(c.oppTeam)} ${lf2(-lv)}` : esc(teamName(c.oppTeam));
+        const tA = null, tB = null;
+        const cc = { ...c, stS: c.st, csS: c.cs, kzS: c.kz };
+        const ccB = { ...c, stS: c.st == null ? null : 1 - c.st, csS: c.cs == null ? null : 1 - c.cs, kzS: c.kz == null ? null : 1 - c.kz };
+        return `<div class="cmk${val ? " val" : ""}">
+          <div class="cmkh"><b>${title}</b>${tag}</div>
+          ${val ? `<div class="cval"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>Con valor</b><span>${esc(c.pickS || c.pick)} paga de más · +${Math.round(edge * 100)} pts sobre ${esc(bookName)}</span></div>` : ""}
+          <div class="csides">${(() => { const xa = sideBtn(key + ":a", sA, tA, c.p, `cuota ${oA ? fmtDec(+oA) : "—"}`, true, openA, resA), xb = sideBtn(key + ":b", sB, tB, 1 - c.p, `cuota ${oB ? fmtDec(+oB) : "—"}`, false, openB, resB); return c.mk === "t" && !c.ovr ? xb + xa : xa + xb; })()}</div>
+          ${openA ? chart(cc) : openB ? chart(ccB) : ""}
+        </div>`;
+      }).join("");
+    } else {
+      // Kalshi: sus propias líneas (la más pareja), cuánto se movieron desde que abrió y el % de la Predicción IA
+      const near = (pts) => (pts.length ? pts.reduce((b, x) => (Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b)) : null);
+      const OK = (D.kalshiOpen || {})[g.id] || {};
+      const mk = [];
+      const nt = near(KS4.tot);
+      if (nt) {
+        const t = nt[0], po = 1 - Phi((t - W.T) / W.sdT), ov = po >= 0.5;
+        mk.push(`<div class="cmk"><div class="cmkh"><b>Total ${r1(t)}</b>${mvTag(OK.t, t, (x) => r1(x))}</div>
+          <div class="csides">${sideBtn(null, "Más", null, po, `Kalshi ${Math.round(nt[1] * 100)}%`, ov, false, done ? (RSc.hs + RSc.as > t ? "ok" : "ko") : null)}${sideBtn(null, "Menos", null, 1 - po, `Kalshi ${100 - Math.round(nt[1] * 100)}%`, !ov, false, done ? (RSc.hs + RSc.as < t ? "ok" : "ko") : null)}</div></div>`);
       }
-      return `<div class="cuit${val ? " val" : ""}${rr ? " r-" + rr : ""}">
-        ${val ? `<div class="cuban"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>CON VALOR</b><span>paga de más · <b>+${Math.round(edge * 100)} pts</b></span></div>` : ""}
-        <div class="cubody">
-          <div class="cutop"><div><small>${c.kind}</small>${c.pickS ? "" : `<b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b>`}</div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small>${rr ? `<em class="hres ${rr}">${rr === "ok" ? "✓ Se dio" : rr === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : ""}</div></div>
-          ${c.pickS ? sides : ""}
-          <div class="custrip">${pct(c.st)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
-          ${mvh}
-        </div></div>`; }).join("")}
-    ${info(`<p><b>% grande</b> = Predicción IA: 85% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 15% estadísticas.</p><p><b>Stats</b> = solo números. <b>DK</b> y <b>Kalshi</b> = lo que marca cada mercado.</p><p><b>CON VALOR</b> sale cuando nuestra predicción supera a la de DraftKings por 3 puntos o más: el casino paga de más.</p><p>El movimiento compara la línea y la cuota de cuando abrió con las de ahora (se congela al empezar).</p>`, "¿Qué significa cada número?")}
-  </section>` : ""}
+      const nm = near(KS4.mar);
+      if (nm) {
+        const m = nm[0], hf = m >= 0, ft = hf ? P.home : P.away, dt = hf ? P.away : P.home, Lm = Math.abs(m);
+        const pHc = 1 - Phi((m - W.M) / W.sdM), pf = hf ? pHc : 1 - pHc, kf = hf ? nm[1] : 1 - nm[1];
+        const om = OK.m != null ? Math.abs(OK.m) : null;
+        const Mr = done ? RSc.hs - RSc.as : null, fwin = done ? (hf ? Mr > m : -Mr > -m) : null;
+        mk.push(`<div class="cmk"><div class="cmkh"><b>Hándicap ${esc(ft)} −${r1(Lm)}</b>${mvTag(om, Lm, (x) => "−" + r1(x))}</div>
+          <div class="csides">${sideBtn(null, `${esc(ft)} −${r1(Lm)}`, null, pf, `Kalshi ${Math.round(kf * 100)}%`, pf >= 0.5, false, done ? (fwin ? "ok" : "ko") : null)}${sideBtn(null, `${esc(dt)} +${r1(Lm)}`, null, 1 - pf, `Kalshi ${100 - Math.round(kf * 100)}%`, pf < 0.5, false, done ? (fwin ? "ko" : "ok") : null)}</div></div>`);
+      }
+      if (KS4.pHome != null) {
+        const ph = W.pHome, hw = done ? RSc.hs > RSc.as : null;
+        mk.push(`<div class="cmk"><div class="cmkh"><b>Ganador</b></div>
+          <div class="csides">${sideBtn(null, esc(teamName(P.home)), null, ph, `Kalshi ${Math.round(KS4.pHome * 100)}%`, ph >= 0.5, false, done ? (hw ? "ok" : "ko") : null)}${sideBtn(null, esc(teamName(P.away)), null, 1 - ph, `Kalshi ${100 - Math.round(KS4.pHome * 100)}%`, ph < 0.5, false, done ? (hw ? "ko" : "ok") : null)}</div></div>`);
+      }
+      body = mk.join("") || `<div class="note">Kalshi todavía no tiene líneas de este partido.</div>`;
+    }
+    return `<section class="card ccard3">
+    <div class="ch"><h2>Cuotas</h2><small>${esc(new Date(D.liveUpdated || D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }))}</small></div>
+    ${hasK ? `<div class="bktog" role="group" aria-label="Casa"><button data-cubk="dk" aria-pressed="${bk === "dk"}">${esc(bookName)}</button><button data-cubk="k" class="k" aria-pressed="${bk === "k"}">Kalshi</button></div>` : `<div class="bkone">${esc(bookName)}</div>`}
+    <small class="cuhelp">% Predicción IA${bk === "dk" ? " · toca un lado para ver su movimiento" : ""}</small>
+    ${bk === "dk" ? sumTxt : ""}
+    ${body}
+    <small class="cuhelp l">Verde = el lado de la IA.${bk === "k" ? " La gráfica de movimiento es de DraftKings." : ""}</small>
+    ${info(`<p><b>%</b> = Predicción IA: 85% mercado (DraftKings sin su margen y Kalshi a partes iguales) + 15% estadísticas.</p><p>Al tocar un lado se abre su movimiento: la línea y las dos cuotas desde que abrió (se congela al empezar), y lo que marca cada fuente: <b>Stats</b>, <b>DK</b> y <b>Kalshi</b>.</p><p><b>Con valor</b> sale cuando nuestra predicción supera a la de DraftKings por 3 puntos o más: el casino paga de más.</p>`, "¿Qué significa cada número?")}
+  </section>`; })() : ""}
 
   <details class="card dd" open>
-    <summary><div><h2>Líderes por equipo</h2><small>Top 4${scorers.some((x) => x.liveV != null) ? ` · <span class="lvtag">● En vivo</span>` : scorers.some((x) => x.gDone) ? " · Final" : ""}</small></div><i aria-hidden="true">▾</i></summary>
-    <div class="lseg" role="group" aria-label="Estadística">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asist."]].map(([k, l]) => `<button data-sck="${k}" aria-pressed="${k === scK}">${l}</button>`).join("")}</div>
+    <summary><div><h2>Líderes</h2><small>Top 4 por equipo${scorers.some((x) => x.liveV != null) ? ` · <span class="lvtag">● En vivo</span>` : scorers.some((x) => x.gDone) ? " · Final" : ""}</small></div><i aria-hidden="true">▾</i></summary>
+    <label class="lsel"><span class="sr">Estadística</span><select id="scK">${[["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asistencias"]].map(([k, l]) => `<option value="${k}"${k === scK ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <div class="lteams" role="group" aria-label="Equipo">${[P.away, P.home].map((t) => `<button data-sct="${t}" aria-pressed="${t === scT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
     <div class="lhead"><span>Jugador · su prop (igual que en Props)</span><span>% de ser el líder</span></div>
     <div class="lrows">${scorers.map((x, i) => { const pc = Math.round(x.pr * 100), cl = x.pr >= 0.4 ? "hi" : x.pr >= 0.15 ? "md" : "lo";
@@ -752,8 +824,10 @@ function renderGame() {
   box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => {
     st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); keepScroll(renderGame);
   }));
-  box.querySelectorAll("[data-qbook]").forEach((b) => b.addEventListener("click", () => { st.qBook = b.dataset.qbook; keepScroll(renderGame); }));
-  box.querySelectorAll("[data-sck]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); st.scK = b.dataset.sck; keepScroll(renderGame); }));
+  box.querySelectorAll("[data-cubk]").forEach((b) => b.addEventListener("click", () => { st.cuBook = b.dataset.cubk; keepScroll(renderGame); }));
+  box.querySelectorAll("[data-cuo]").forEach((b) => b.addEventListener("click", () => { st.cuOpen = st.cuOpen === b.dataset.cuo ? null : b.dataset.cuo; keepScroll(renderGame); }));
+  const scSel = $("#scK");
+  if (scSel) scSel.addEventListener("change", () => { st.scK = scSel.value; keepScroll(renderGame); });
   box.querySelectorAll("[data-sct]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); st.scT = b.dataset.sct; keepScroll(renderGame); }));
   const aiSel = $("#aiN");
   if (aiSel) aiSel.addEventListener("change", () => { st.aiN = +aiSel.value; keepScroll(renderGame); });
@@ -927,5 +1001,5 @@ const keepScroll = (fn) => { const y = window.scrollY; fn(); window.scrollTo(0, 
 
 const LOGO = { GSW: "gs", NYK: "ny", SAS: "sa", NOP: "no", UTA: "utah", WAS: "wsh" };
 const TCOL = { ATL: "#E03A3E", BOS: "#007A33", BKN: "#777D84", CHA: "#1D8CAB", CHI: "#CE1141", CLE: "#860038", DAL: "#00538C", DEN: "#0E2240", DET: "#C8102E", GSW: "#1D428A", HOU: "#CE1141", IND: "#002D62", LAC: "#C8102E", LAL: "#552583", MEM: "#5D76A9", MIA: "#98002E", MIL: "#00471B", MIN: "#236192", NOP: "#0C2340", NYK: "#F58426", OKC: "#007AC1", ORL: "#0077C0", PHI: "#006BB6", PHX: "#E56020", POR: "#E03A3E", SAC: "#5A2D81", SAS: "#8A8D8F", TOR: "#CE1141", UTA: "#002B5C", WAS: "#E31837" };
-const tcol = (t) => TCOL[t] || "#8A97AB";
+const tcol = (t) => TCOL[t] || "#8A93A0";
 const photoTeam = (abbr) => `<span class="tlogo"><img src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[abbr] || String(abbr).toLowerCase()}.png" alt="" loading="lazy" onerror="this.remove()">${esc(abbr)}</span>`;

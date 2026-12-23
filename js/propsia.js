@@ -204,7 +204,7 @@ async function shareTicket(t, btn) {
     // cabecera
     rr(18, 20, 32, 32, 8); c.fillStyle = "#FF8A3D"; c.fill();
     c.font = "18px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("🏀", 34, 37);
-    c.textAlign = "left"; c.fillStyle = "#E8EDF5"; c.font = F(700, 17, "d"); c.fillText("Props NBA", 60, 37);
+    c.textAlign = "left"; c.fillStyle = "#E8EDF5"; c.font = F(700, 17, "d"); c.fillText("Pick&Roll", 60, 37);
     const dd = new Date(t.saved || Date.now()).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " ");
     c.textAlign = "right"; c.fillStyle = "#8A97AB"; c.font = F(500, 12); c.fillText(dd.charAt(0).toUpperCase() + dd.slice(1), Wd - 18, 37);
     // cuota total
@@ -246,7 +246,7 @@ async function shareTicket(t, btn) {
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
     const file = new File([blob], `boleto-${t.id}.png`, { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: "Mi boleto · Props NBA" }); } catch (e) { /* cancelado */ }
+      try { await navigator.share({ files: [file], title: "Mi boleto · Pick&Roll" }); } catch (e) { /* cancelado */ }
     } else {
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
@@ -570,13 +570,13 @@ function renderIA() {
     let c = 0; const cum = [0].concat(xs.map((p) => (c += p.r === "win" ? p.odds - 1 : -1)));
     const lo = Math.min(...cum), hi = Math.max(...cum), Wd = 300, Hd = 64, y = (v) => 6 + ((hi - v) / (hi - lo || 1)) * (Hd - 12);
     const pts = cum.map((v, i) => `${((i * Wd) / Math.max(1, cum.length - 1)).toFixed(1)},${y(v).toFixed(1)}`);
-    const R = 30, C = 2 * Math.PI * R, col = pct >= need ? "#4ADE80" : "#FF6B81";
+    const R = 30, C = 2 * Math.PI * R, col = pct >= need ? "#16A34A" : "#DC2626";
     const K = { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "pts+reb", PRA: "pts+reb+ast" };
     const shortN = (n2) => { const ww = n2.split(" "); return ww.length > 1 ? ww.slice(1).join(" ") : n2; };
     const list = xs.slice().reverse().slice(0, st.ia.vAll ? 100 : 3);
     const d0 = new Date(xs[0].utc).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
     return `<div class="vperf">${head}
-      <div class="vpm"><svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pct}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#222C3B" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pct}%</text></svg>
+      <div class="vpm"><svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pct}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#E9ECF0" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pct}%</text></svg>
         <div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Ganancia</span><b class="${units >= 0 ? "up" : "dn"}">${units >= 0 ? "+" : "−"}${Math.abs(units).toFixed(1)} u</b></div><div><span>Cuota media</span><b>${avgO.toFixed(2)} <small>necesita ${need}%</small></b></div></div></div>
       ${cmp}
       <div class="vstk" data-n="${n}" data-u="${units.toFixed(4)}">
@@ -584,7 +584,7 @@ function renderIA() {
         <div class="vstk2"><div><small>Apostado</small><b id="vStkIn">${money(stakeGet() * n)}</b></div><div class="${units >= 0 ? "up" : "dn"}" id="vStkBox"><small>Resultado</small><b id="vStkOut">${(units >= 0 ? "+" : "−") + money(Math.abs(units * stakeGet()))}</b></div></div>
       </div>
       ${n > 1 ? `<svg viewBox="0 0 ${Wd} ${Hd}" class="vpc" preserveAspectRatio="none"><defs><linearGradient id="vpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".25"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-        <line x1="0" y1="${y(0).toFixed(1)}" x2="${Wd}" y2="${y(0).toFixed(1)}" stroke="#3A4250" stroke-dasharray="3 3"/><path d="M${pts.join(" L")} L${Wd},${Hd} L0,${Hd} Z" fill="url(#vpg)"/><path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2"/></svg>
+        <line x1="0" y1="${y(0).toFixed(1)}" x2="${Wd}" y2="${y(0).toFixed(1)}" stroke="#C9CED6" stroke-dasharray="3 3"/><path d="M${pts.join(" L")} L${Wd},${Hd} L0,${Hd} Z" fill="url(#vpg)"/><path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2"/></svg>
       <div class="vpx"><span>${esc(d0)}</span><span>Ganancia acumulada</span><span>hoy</span></div>` : ""}
       <div class="vpl"><small>ÚLTIMAS</small>${list.map((p) => `<div class="vpi">${photo(p.pid, p.n, "pa")}<div><b>${esc(shortN(p.n))} · ${p.side === "u" ? "Menos" : "Más"} de ${r1(p.line)} ${K[p.k] || ""}</b><small>${esc(p.away)} @ ${esc(p.home)} · ${fmtDec(p.odds)}</small></div><span class="${p.r === "win" ? "ok" : "no"}">${p.r === "win" ? "✓" : "✕"} ${p.v != null ? r1(p.v) : ""}</span></div>`).join("")}
         ${n > 3 ? `<button class="vpall" id="vpAll">${st.ia.vAll ? "Ver menos" : `Ver las ${n} ›`}</button>` : ""}</div>

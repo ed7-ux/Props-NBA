@@ -384,7 +384,7 @@ function rivalHTML(p, sd, m, o) {
     ? `A los ${posn} les permite ${sd.unit} normales.`
     : `A los ${posn} les permite <b>${Math.abs(pct)} % ${pct > 0 ? "más" : "menos"}</b> ${sd.unit} que el promedio: ${pct > 0 ? "más fácil" : "más difícil"} para ${esc(p.n.split(" ").slice(-1)[0])}.`;
   return `<section class="card"><h2>¿Cómo es el rival?</h2>
-    <div class="rival-head"><div class="shield" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></div>
+    <div class="rival-head"><div class="shield" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></div>
     <div><div class="r1">${esc(teamName(o))}: ${label}</div><div class="r2">${t.defRank ? `${t.defRank}.ª mejor defensa de ${n}` : ""}</div></div></div>
     <div class="scale-l"><span>Ataca más</span><span>Defiende más</span></div>
     <div class="scale" role="img" aria-label="${esc(teamName(o))}: ${label}"><i style="left:${pos}%"></i></div>

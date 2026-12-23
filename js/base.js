@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v133";
+const APP_VER = "propsnba-v134";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -95,7 +95,7 @@ const partEs = (p) => {
 const injOf = (pid) => (D.injById && D.injById.get(pid)) || null;
 const isOut = (p) => { const i = injOf(p.id); return !!i && injInfo(i).lvl === "out"; };
 function photo(id, name, cls) {
-  const img = id ? `<img src="https://a.espncdn.com/i/headshots/nba/players/full/${id}.png" alt="" loading="lazy" onload="this.style.background='#e9edf2'" onerror="this.remove()">` : "";
+  const img = id ? `<img src="https://a.espncdn.com/i/headshots/nba/players/full/${id}.png" alt="" loading="lazy" onload="this.style.background='#E9ECF0'" onerror="this.remove()">` : "";
   return `<span class="${cls}" aria-hidden="true">${esc(initials(name))}${img}</span>`;
 }
 function agoTxt(iso) {
