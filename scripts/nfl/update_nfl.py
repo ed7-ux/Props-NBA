@@ -337,7 +337,9 @@ def props(games):
 
 
 # ---------------------------------------------------------------- movimiento de líneas
-def record_lines(games):
+def record_lines(games, props_now=None):
+    """Historial de líneas: [hora, total, hándicap local, ML local, ML visita, Más, Menos, cuota hándicap local, cuota visita].
+    Props: "p:<jugador>:<tipo>" -> [[hora, línea], ...] (DraftKings no publica su momio)."""
     try:
         H = json.load(open(HIST))
     except Exception:  # noqa: BLE001
@@ -347,15 +349,24 @@ def record_lines(games):
         L = x.get("lines")
         if not L or x["state"] != "pre":
             continue
-        row = [t, L.get("total"), L.get("spreadHome"), L.get("mlHome"), L.get("mlAway")]
+        row = [t, L.get("total"), L.get("spreadHome"), L.get("mlHome"), L.get("mlAway"),
+               L.get("over"), L.get("under"), L.get("spreadHomeOdds"), L.get("spreadAwayOdds")]
         h = H.setdefault(x["id"], [])
         if not h and L.get("open", {}).get("total") is not None:
             o = L["open"]
-            h.append(["open", o.get("total"), o.get("spreadHome"), o.get("mlHome"), o.get("mlAway")])
+            h.append(["open", o.get("total"), o.get("spreadHome"), o.get("mlHome"), o.get("mlAway"), None, None, None, None])
         if not h or h[-1][1:] != row[1:]:
             h.append(row)
+    for pid, ks in (props_now or {}).items():
+        for k, (cur, op) in ks.items():
+            h = H.setdefault(f"p:{pid}:{k}", [])
+            if not h and op is not None and op != cur:
+                h.append(["open", op])
+            if not h or h[-1][1] != cur:
+                h.append([t, cur])
     keep = {x["id"] for x in games}
-    H = {k: v for k, v in H.items() if k in keep or len(H) < 120}
+    live_p = set(props_now or {})
+    H = {k: v for k, v in H.items() if (k in keep) or (k.startswith("p:") and k.split(":")[1] in live_p)}
     json.dump(H, open(HIST, "w"), separators=(",", ":"))
     return H
 
@@ -381,10 +392,10 @@ def main():
     log(f"   props DraftKings: {len(pr)} jugadores")
     if not pr and prev.get("props"):
         pr = prev["props"]                      # se queda con las últimas si ESPN ya las quitó
-    hist = record_lines(games)
+    hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
             "inj": inj, "players": players, "def": dfac, "starters": starters, "props": pr,
-            "hist": {k: v for k, v in hist.items() if k in {x["id"] for x in games}}}
+            "hist": hist}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")
 
