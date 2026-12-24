@@ -336,14 +336,16 @@ function renderResult() {
       if (kl && kl.length) kl.filter((x) => x[0] > cur).forEach((x) => [["Más", x[1], pAtS(x[0])], ["Menos", 1 - x[1], 1 - pAtS(x[0])]].forEach(([sdn, kpp, ia]) => {
         if (kpp > 0.02 && 1 / kpp >= 1.7 && ia - kpp >= 0.08 && ia >= 0.4 && (!kv || ia - kpp > kv.ia - kv.k)) kv = { sd: sdn, L: x[0], k: kpp, ia };
       }));
-      const row = (cls, tag, sdn, L, p0, sub, right) => `<button data-kline="${L}" class="lvsg ${cls}"><div><em>${tag}</em><b>${sdn} de ${r1(L)}</b><small>${sub}</small></div><span><b>${Math.round(p0 * 100)}%</b><small>${right}</small></span></button>`;
+      // Cada línea dice cuándo gana; verde = muy probable (paga poco), naranja = paga bien (riesgo medio, cuota 1.70+)
+      const need = (L) => Math.floor(L - cur) + 1;
+      const row = (cls, chip, sdn, L, p0, right) => `<button data-kline="${L}" class="lvsg ${cls}"><div><em>${chip}</em><b>${sdn} de ${r1(L)}</b><small>${sdn === "Más" ? `Gana si hace ${need(L)} ${unit} más` : `Gana si NO hace ${need(L)} ${unit} más`}</small></div><span><b>${Math.round(p0 * 100)}%</b><small>${right}</small></span></button>`;
       const seg = [], alt = [];
-      if (safeO) seg.push(row("o", "SEGURA · MÁS", "Más", safeO.L, safeO.o, `Le faltan ${Math.floor(safeO.L - cur) + 1} ${unit} · quedan ~${Math.round(remMin)} min`, `cuota justa ${fair(safeO.o)}`));
-      if (safeU) seg.push(row("u", "SEGURA · MENOS", "Menos", safeU.L, safeU.u, `Se pierde solo si hace ${Math.floor(safeU.L - cur) + 1} ${unit} más`, `cuota justa ${fair(safeU.u)}`));
-      if (kv) alt.push(row("v", "★ CON VALOR · KALSHI", kv.sd, kv.L, kv.ia, `Kalshi la paga ${(1 / kv.k).toFixed(2)} (${Math.round(kv.k * 100)}%) · la IA ve ${Math.round(kv.ia * 100)}%`, `paga ${(1 / kv.k).toFixed(2)}`));
-      if (midO && !(kv && kv.sd === "Más" && Math.abs(kv.L - midO.L) < 0.01)) alt.push(row("o", "MÁS · PARA TU CASA", "Más", midO.L, midO.o, `Vale la pena si tu casa paga ${fair(midO.o)} o más`, `pide ${fair(midO.o)}+`));
-      if (midU && !(kv && kv.sd === "Menos" && Math.abs(kv.L - midU.L) < 0.01)) alt.push(row("u", "MENOS · PARA TU CASA", "Menos", midU.L, midU.u, `Vale la pena si tu casa paga ${fair(midU.u)} o más`, `pide ${fair(midU.u)}+`));
-      if (seg.length || alt.length) sgHTML = `<div class="lvsgs"><b class="lvsgt">Líneas sugeridas ahora</b>${seg.join("")}${alt.length ? `<div class="lvsgh">Cuota 1.70 o más <small>· ganan más de lo que pierden, pero no son seguras</small></div>${alt.join("")}` : ""}</div>`;
+      if (safeO) seg.push(row("g", "MUY PROBABLE · PAGA POCO", "Más", safeO.L, safeO.o, `paga ~${fair(safeO.o)}`));
+      if (safeU) seg.push(row("g", "MUY PROBABLE · PAGA POCO", "Menos", safeU.L, safeU.u, `paga ~${fair(safeU.u)}`));
+      if (kv) alt.push(row("a", "PAGA BIEN · RIESGO MEDIO", kv.sd, kv.L, kv.ia, `Kalshi paga ${(1 / kv.k).toFixed(2)}`));
+      if (midO && !(kv && kv.sd === "Más" && Math.abs(kv.L - midO.L) < 0.01)) alt.push(row("a", "PAGA BIEN · RIESGO MEDIO", "Más", midO.L, midO.o, `pide ${fair(midO.o)} o más`));
+      if (midU && !(kv && kv.sd === "Menos" && Math.abs(kv.L - midU.L) < 0.01)) alt.push(row("a", "PAGA BIEN · RIESGO MEDIO", "Menos", midU.L, midU.u, `pide ${fair(midU.u)} o más`));
+      if (seg.length || alt.length) sgHTML = `<div class="lvsgs"><b class="lvsgt">¿Qué apostar ahora?</b>${seg.join("")}${alt.join("")}<small class="lvsgn">🟢 Muy probable: gana casi siempre, pero paga poco. 🟠 Riesgo medio: gana un poco más de la mitad de las veces, pero paga 1.70 o más.</small></div>`;
     }
     // 3b) Líneas de Kalshi en vivo de este jugador, lado Más o Menos (el "No" de Kalshi = Menos)
     let kHTML = "";

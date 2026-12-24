@@ -1487,3 +1487,12 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvsg.o { border-color: #93C5FD; } .lvsg.o em, .lvsg.o > div b, .lvsg.o > span b { color: #1D4ED8; }
 .lvsg.u { border-color: #FCA5A5; } .lvsg.u em, .lvsg.u > div b, .lvsg.u > span b { color: #B91C1C; }
 .lvsg.v { border-color: #16A34A; background: #F0FDF4; } .lvsg.v em, .lvsg.v > div b, .lvsg.v > span b { color: #15803D; }
+/* Líneas sugeridas: sin azul/rojo; solo la de valor en verde */
+.lvsg.o, .lvsg.u { border-color: var(--line2); } .lvsg.o em, .lvsg.u em { color: var(--muted); }
+.lvsg.o > div b, .lvsg.u > div b, .lvsg.o > span b, .lvsg.u > span b { color: var(--txt); }
+/* ¿Qué apostar ahora?: verde = muy probable, naranja = riesgo medio */
+.lvsg.g { border-color: #BBF7D0; background: #F0FDF4; } .lvsg.a { border-color: #FDE68A; background: #FFFBEB; }
+.lvsg em { display: inline-block; align-self: flex-start; padding: 1px 7px; border-radius: 6px; }
+.lvsg.g em { background: #DCFCE7; color: #15803D; } .lvsg.a em { background: #FEF3C7; color: #B45309; }
+.lvsg.g > div b, .lvsg.a > div b { color: var(--txt); margin-top: 3px; } .lvsg.g > span b { color: #15803D; } .lvsg.a > span b { color: #B45309; }
+.lvsgn { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
