@@ -73,6 +73,7 @@
   const game = () => (D.games || []).find((g) => g.id === st.gid) || D.games[0];
   const tShort = (a) => (D.teams[a] && D.teams[a].short) || a;
   const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${String(a).toLowerCase()}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  const lastName = (n) => { const w = String(n).split(" "); let x = w.pop(); if (/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(x) && w.length) x = w.pop(); return x; };
   const ini = (n) => String(n).split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const photo = (p, cls = "") => `<span class="nf-ph ${cls}" aria-hidden="true">${e(ini(p.n))}${p.espn !== false ? `<img src="https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const when = (utc) => { const d = new Date(utc); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(".", ""); };
@@ -294,7 +295,7 @@
     }
     const pT = st.pT && [g.home, g.away].includes(st.pT) ? st.pT : g.away;
     const top = bestProps([pT], st.more === "props" ? 12 : 3);
-    const rows = top.map((r) => `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n.split(" ").slice(-1)[0])} · ${r.over ? "Más" : "Menos"} de ${r1(r.line)} ${e(SD[r.k].s)}</b><small>esperamos ${r1(r.ev.ex)} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${pctBox(r.prob)}</button>`).join("");
+    const rows = top.map((r) => `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(lastName(r.p.n))} · ${r.over ? "Más" : "Menos"} de ${r1(r.line)} ${e(SD[r.k].s)}</b><small>esperamos ${r1(r.ev.ex)} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${pctBox(r.prob)}</button>`).join("");
     const sel = `<select class="nf-sel" id="nfPT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === pT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
     const more = !st.more || st.more !== "props" ? `<button class="nf-more" data-more="props">Ver más jugadores ⌄</button>` : "";
     return `${srch}<p class="nf-note" style="text-align:left;margin:-4px 2px 0">Busca a cualquier jugador para ver sus stats, líneas y % · al tocar uno se abre su análisis completo</p>${res}
