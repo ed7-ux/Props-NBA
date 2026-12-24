@@ -62,7 +62,10 @@ def main():
            "inj": V.get("inj"), "injUpdated": V.get("injUpdated"), "props": V.get("props") or {}, "propsUpdated": V.get("propsUpdated")}
     prevG = V.get("games") or {}
     for g in games:
-        out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "lines": g.get("lines"),
+        pg = prevG.get(g["id"]) or {}
+        pre_lines = g.get("lines") if g["state"] == "pre" else pg.get("lines")       # se queda la línea de cierre
+        live_lines = dict(g["lines"], t=U.now_iso()) if g["state"] == "in" and g.get("lines") else None
+        out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "lines": pre_lines, "linesLive": live_lines,
                                  "kalshi": (prevG.get(g["id"]) or {}).get("kalshi"), "kalshiLive": (prevG.get(g["id"]) or {}).get("kalshiLive")}
     # Kalshi
     if due("k", 30 if live else 240):
