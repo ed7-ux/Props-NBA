@@ -30,7 +30,7 @@
     const nfl = lg === "nfl";
     document.querySelectorAll("#lgSw [data-lg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lg === lg)));
     ["srcs", "searchBox", "view", "footNba", "tkBtn", "updated"].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = nfl; });
-    $("#nflView").hidden = !nfl; $("#updatedNfl").hidden = !nfl;
+    $("#nflView").hidden = !nfl; $("#updatedNfl").hidden = !nfl; if ($("#tkBtnNfl")) $("#tkBtnNfl").hidden = !nfl;
     $("#logoBox").innerHTML = nfl ? NFL_LOGO : NBA_LOGO;
     document.title = nfl ? "Pick&Roll · NFL" : "Pick&Roll · NBA y NFL";
     if (nfl) start();
@@ -186,7 +186,9 @@
     let pOver;
     if (SD[k].d === "p") pOver = poisOver(ex, line);
     else { const h16 = v.slice(-16), m16 = h16.reduce((a, b) => a + b, 0) / h16.length; const sd = Math.max(Math.sqrt(h16.reduce((a, b) => a + (b - m16) ** 2, 0) / h16.length), 0.35 * ex + 1); pOver = 1 - Phi((line - ex) / sd); }
-    pOver = 0.5 + (pOver - 0.5) * 0.9; pOver = Math.max(0.05, Math.min(0.95, pOver));   // un poco más prudente
+    // DraftKings pone su línea cerca del 50%: si es su línea, la estadística pesa 55% y el mercado 45%
+    const dk = dkLine(p, k); const w = dk != null && Math.abs(dk - line) < 0.01 ? 0.55 : 0.85;
+    pOver = 0.5 + (pOver - 0.5) * w; pOver = Math.max(0.05, Math.min(0.95, pOver));
     const hits = (n) => { const x = v.slice(-n); return [x.filter((y) => y > line).length, x.length]; };
     return { pOver, ex, mu, n: v.length, h3: hits(3), h5: hits(5), h8: hits(8), opp, df, rk: opp && D.def[opp] ? D.def[opp][k + "_rk"] : null };
   }
@@ -221,6 +223,7 @@
   // ---------------------------------------------------------------- vistas
   function render() {
     if (!D) return;
+    tkCount();
     const el = $("#nflView"); const g = game();
     const nLive = D.games.filter((x) => lvState(x) === "in").length;
     $("#updatedNfl").textContent = `Semana ${D.week} · ${D.games.length} partidos${nLive ? ` · ${nLive} en vivo` : ""}`;
@@ -374,15 +377,41 @@
     if (!l.over && v > l.line) return "ko";
     return done ? (l.over ? "ko" : "ok") : null;
   }
+  const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
+  const tkDay = (t) => dayKey(t.saved);   // día en que guardaste el boleto
+  function tkResult(t) {
+    const rs = t.legs.map((l) => { const r = legResult(l); const s = live.sb[l.gid] || {}; return r === "ok" ? "win" : r === "ko" ? "loss" : s.state === "in" ? "live" : "pend"; });
+    const s = rs.includes("loss") ? "loss" : rs.every((x) => x === "win") ? "win" : rs.includes("live") ? "live" : "pend";
+    return { s, rs };
+  }
   function ticketsView() {
-    const tk = loadTk().filter((t) => Date.now() - t.saved < 10 * 864e5).reverse();
-    if (!tk.length) return "";
-    tk.forEach((t) => t.legs.forEach((l) => { const s = live.sb[l.gid] || {}; if ((s.state === "in" || s.done) && !live.box[l.gid] && Date.now() - (live["bx" + l.gid] || 0) > 60000) { live["bx" + l.gid] = Date.now(); fetchBox(l.gid).then(() => { if (!typing()) render(); }); } }));
-    return `<section class="nf-card"><div class="nf-h"><b>Mis boletos NFL</b><small>${tk.length}</small></div>${tk.map((t) => {
-      const rs = t.legs.map(legResult); const lost = rs.includes("ko"), won = rs.every((r) => r === "ok");
-      return `<div class="nf-tk"><div class="hd"><b>${new Date(t.saved).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · cuota ${t.odds.toFixed(2)}</b>${won ? '<span class="nf-res ok">✓ Ganado</span>' : lost ? '<span class="nf-res ko">✕ Perdido</span>' : '<span class="nf-res push">Pendiente</span>'}</div>
-        ${t.legs.map((l, i) => `<div class="lg"><span>${e(l.n)} · ${l.over ? "Más" : "Menos"} de ${r1(l.line)} ${e((SD[l.k] || {}).s || l.k)}</span>${rs[i] && rs[i] !== "?" ? resChip(rs[i]) : ""}</div>`).join("")}</div>`;
-    }).join("")}</section>`;
+    const all = loadTk().map((t, i) => (t.id ? t : Object.assign(t, { id: "t" + t.saved + "_" + i })));
+    if (!all.length) return "";
+    all.forEach((t) => t.legs.forEach((l) => { const s = live.sb[l.gid] || {}; if ((s.state === "in" || s.done) && !live.box[l.gid] && Date.now() - (live["bx" + l.gid] || 0) > 60000) { live["bx" + l.gid] = Date.now(); fetchBox(l.gid).then(() => { if (!typing()) render(); }); } }));
+    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", live: "En juego" }, LEG = { win: "✓", loss: "✕", pend: "•", live: "▸" };
+    const today = dayKey(Date.now()); const mode = st.bMode || "hoy"; const sel = mode === "hoy" ? today : (st.bDay || today);
+    const byDay = new Map(); all.forEach((t) => { const k = tkDay(t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(t); });
+    const dayStatus = (k) => { const rs = (byDay.get(k) || []).map((t) => tkResult(t).s); if (!rs.length) return ""; if (rs.some((x) => x === "live" || x === "pend")) return "live"; return rs.some((x) => x === "win") ? "win" : "loss"; };
+    const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); const x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const todayTxt = new Date().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " ");
+    let cal = "";
+    if (mode === "cal") {
+      const ym = st.calM || Math.floor(sel / 100), y = Math.floor(ym / 100), mo = ym % 100;
+      const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
+      let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mName = mName.charAt(0).toUpperCase() + mName.slice(1);
+      const cells = []; for (let i = 0; i < lead; i++) cells.push("<span></span>");
+      for (let d = 1; d <= days; d++) { const k = ym * 100 + d, stt = dayStatus(k); const cls = [k === sel ? "on" : "", k === today ? "today" : "", k > today ? "fut" : ""].join(" "); cells.push(stt ? `<button class="${cls}" data-nbday="${k}" aria-pressed="${k === sel}">${d}<i class="${stt}"></i></button>` : `<span class="${cls}">${d}<i></i></span>`); }
+      cal = `<div class="cal"><div class="calh"><button id="nfCalP" aria-label="Mes anterior">‹</button><b>${e(mName)}</b><button id="nfCalN" aria-label="Mes siguiente">›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div><div class="call"><span><i class="win"></i>Ganado</span><span><i class="loss"></i>Perdido</span><span><i class="live"></i>En juego</span></div></div>`;
+    }
+    const list = (byDay.get(sel) || []).slice().sort((a, b) => b.saved - a.saved).map((t) => ({ t, r: tkResult(t) }));
+    const won = list.filter((x) => x.r.s === "win").length, lv = list.filter((x) => x.r.s === "live" || x.r.s === "pend").length;
+    return `<section class="card" id="nfBoletos"><h2>Mis boletos NFL</h2>
+      <div class="bmode" role="group" aria-label="Ver boletos"><button data-nbm="hoy" aria-pressed="${mode === "hoy"}">Hoy · ${e(todayTxt)}</button><button data-nbm="cal" aria-pressed="${mode === "cal"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</button></div>
+      ${cal}<div class="bday"><b>${mode === "hoy" ? "Hoy" : e(fmtDay(sel))}</b><span>${list.length ? `${list.length} boleto${list.length === 1 ? "" : "s"} · ${won} ganado${won === 1 ? "" : "s"}${lv ? ` · ${lv} pendiente${lv === 1 ? "" : "s"}` : ""}` : "sin boletos"}</span></div>
+      ${list.length ? list.map(({ t, r }) => `<div class="bol ${r.s}"><div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${t.legs.length} selecci${t.legs.length === 1 ? "ón" : "ones"}</span><b>${(+t.odds || 0).toFixed(2)}</b></div>
+        <ul>${t.legs.map((l, i) => `<li class="${r.rs[i]}"><i>${LEG[r.rs[i]]}</i><span><b>${e(l.n)}</b> ${l.over ? "más" : "menos"} de ${r1(l.line)} ${e((SD[l.k] || {}).s || l.k)}</span><em>${(() => { const b = live.box[l.gid] && live.box[l.gid][String(l.pid)]; return b && b[l.k] != null ? (r.rs[i] === "live" || r.rs[i] === "pend" ? "lleva " : "hizo ") + r1(b[l.k]) : ""; })()}</em></li>`).join("")}</ul>
+        <div class="bact"><button class="bdel" data-ndel="${t.id}">Borrar</button></div></div>`).join("") : `<div class="empty">${mode === "hoy" ? "Todavía no guardas boletos hoy." : "No guardaste boletos ese día."}</div>`}
+    </section>`;
   }
 
   // ---------------------------------------------------------------- En vivo
@@ -525,23 +554,33 @@
     const add = $("#nfAdd", el); if (add) add.onclick = () => {
       const p = D.byId.get(String(st.pid)); const ev = propEval(p, st.stat, st.line); if (!ev) return;
       const g = D.games.find((x) => x.home === p.t || x.away === p.t);
-      const tk = loadTk(); tk.push({ saved: Date.now(), odds: 1.87, legs: [{ pid: p.id, n: p.n, k: st.stat, line: st.line, over: ev.pOver >= 0.5, gid: g && g.id }] }); saveTk(tk);
+      const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: 1.87, legs: [{ pid: p.id, n: p.n, k: st.stat, line: st.line, over: ev.pOver >= 0.5, gid: g && g.id }] }); saveTk(tk);
       add.textContent = "✓ Guardado en Mis boletos NFL";
     };
     const nl = $("#nfNL", el); if (nl) nl.onchange = () => { st.nLegs = +nl.value; rr(true); };
     const lg = $("#nfLegs", el); if (lg) lg.onclick = () => { st.legsOpen = !st.legsOpen; rr(true); };
     el.querySelectorAll("[data-odd]").forEach((i) => i.onchange = () => { st.odds[i.dataset.odd] = i.value.replace(",", "."); rr(true); });
+    el.querySelectorAll("[data-nbm]").forEach((b) => b.onclick = () => { st.bMode = b.dataset.nbm; st.bDay = null; st.calM = null; rr(true); });
+    el.querySelectorAll("[data-nbday]").forEach((b) => b.onclick = () => { st.bDay = +b.dataset.nbday; rr(true); });
+    const cm = (d) => { const base = st.calM || Math.floor((st.bDay || dayKey(Date.now())) / 100); let y = Math.floor(base / 100), m = base % 100 + d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } st.calM = y * 100 + m; rr(true); };
+    const cp = $("#nfCalP", el), cn = $("#nfCalN", el); if (cp) cp.onclick = () => cm(-1); if (cn) cn.onclick = () => cm(1);
+    el.querySelectorAll("[data-ndel]").forEach((b) => b.onclick = () => {
+      if (!confirm("¿Borrar este boleto?")) return;
+      const id = b.dataset.ndel; saveTk(loadTk().filter((t, i) => (t.id || "t" + t.saved + "_" + i) !== id)); rr(true); tkCount();
+    });
     const gen = $("#nfGen", el); if (gen) gen.onclick = () => { st.seed++; rr(true); };
     const sv = $("#nfSave", el); if (sv) sv.onclick = () => {
       const g = game(); const legs = piaLegs(g); if (!legs.length) return;
       const odd = (r) => parseFloat(st.odds[r.p.id + r.k]) || 1.87;
-      const tk = loadTk(); tk.push({ saved: Date.now(), odds: legs.reduce((a, r) => a * odd(r), 1), legs: legs.map((r) => ({ pid: r.p.id, n: r.p.n, k: r.k, line: r.line, over: r.over, gid: g.id })) }); saveTk(tk);
+      const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: legs.reduce((a, r) => a * odd(r), 1), legs: legs.map((r) => ({ pid: r.p.id, n: r.p.n, k: r.k, line: r.line, over: r.over, gid: g.id })) }); saveTk(tk);
       st.seed++; st.odds = {}; rr(true);
     };
   }
 
+  function tkCount() { const n = $("#tkNNfl"); if (n) n.textContent = loadTk().filter((t) => !D || tkDay(t) === dayKey(Date.now())).length; }
   // ---------------------------------------------------------------- arranque
   function init() {
+    const tb = $("#tkBtnNfl"); if (tb) tb.addEventListener("click", () => { st.tab = "ia"; st.sec = "pia"; st.pid = null; st.bMode = "hoy"; render(); const b = $("#nfBoletos"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" }); });
     const sw = $("#lgSw"); if (!sw || !$("#nflView")) return;
     sw.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => setLg(b.dataset.lg)));
     setLg(getLg());
