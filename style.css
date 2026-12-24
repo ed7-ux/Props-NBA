@@ -1476,3 +1476,4 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvks button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: 600 12px Inter, sans-serif; color: var(--muted); }
 .lvks button[aria-pressed="true"] { background: #FFFFFF; box-shadow: var(--shadow); color: #2563EB; font-weight: 700; } .lvks button.un[aria-pressed="true"] { color: #DC2626; }
 .lvkr b { white-space: nowrap; font-size: 12.5px; letter-spacing: -.2px; }
+.lvkt { font: 500 11px Inter, sans-serif; color: var(--muted); }

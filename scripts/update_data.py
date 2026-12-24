@@ -1540,6 +1540,21 @@ def lineups_only():
             out["kalshiUpdated"] = out["updated"]
         except Exception as e:  # noqa: BLE001  (incluye 429: se reintenta en la siguiente vuelta)
             log(f"   Kalshi: sin datos esta vez ({e.__class__.__name__})")
+    # Kalshi EN VIVO (props de jugadores de los partidos en juego): aparte de lo de antes del partido, cada ~25 s
+    nowm = now.strftime("%Y-%m-%dT%H:%M")
+    enjuego = [g for g in games if g.get("utc") and g["utc"][:16] <= nowm
+               and (now - datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)).total_seconds() < 4 * 3600]
+    out["kalshiLive"] = {k: v for k, v in (live.get("kalshiLive") or {}).items() if any(g.get("id") == k for g in enjuego)}
+    out["kalshiLiveUpdated"] = live.get("kalshiLiveUpdated")
+    if enjuego and _age(live.get("kalshiLiveUpdated")) >= 25:
+        try:
+            import kalshi
+            kd = kalshi.fetch([{"id": g["id"], "home": g["home"], "away": g["away"]} for g in enjuego], base.get("players", []), log=log, only_props=True)
+            for gid, v in kd.items():
+                out["kalshiLive"][gid] = {"props": (v or {}).get("props") or {}}
+            out["kalshiLiveUpdated"] = out["updated"]
+        except Exception as e:  # noqa: BLE001  (429: se reintenta en la siguiente vuelta)
+            log(f"   Kalshi en vivo: sin datos esta vez ({e.__class__.__name__})")
     # Apertura de Kalshi: primera línea principal vista de cada partido (total y diferencia local−visitante)
     ko = {k: v for k, v in (live.get("kalshiOpen") or {}).items() if k in out["kalshi"]}
     for g in games:

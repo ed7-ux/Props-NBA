@@ -281,7 +281,9 @@ function renderResult() {
     const sdR = Math.sqrt(Math.max(0.01, remExp * CF + Math.pow(0.15 * remExp, 2) + Math.pow(rate * 0.25 * remMin, 2)));   // + duda de cuántos minutos juega
     const pOurs = cur > line ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((line - cur - remExp) / sdR);
     // Kalshi en vivo: su precio a esta línea (interpolado entre sus líneas)
-    const kp = gCur && D.kalshi && D.kalshi[gCur.id] && D.kalshi[gCur.id].props && D.kalshi[gCur.id].props[String(p.id)];
+    // Kalshi EN VIVO: solo precios de durante el partido y recientes (menos de 3 min); los de antes del partido no se usan aquí
+    const kLiveOk = D.kalshiLiveUpdated && Date.now() - Date.parse(D.kalshiLiveUpdated) < 180000;
+    const kp = kLiveOk && gCur && D.kalshiLive && D.kalshiLive[gCur.id] && D.kalshiLive[gCur.id].props && D.kalshiLive[gCur.id].props[String(p.id)];
     const kl = kp && kp[sd.k] ? kp[sd.k].slice().sort((a, b) => a[0] - b[0]) : null;
     let pK = null;
     if (!done && cur <= line && kl && kl.length && line >= kl[0][0] && line <= kl[kl.length - 1][0]) {
@@ -328,7 +330,7 @@ function renderResult() {
       if (ks.length) {
         const q = (p0) => { const d = 1 / p0; return d < 10 ? d.toFixed(2) : d.toFixed(1); };
         const sw = isO ? "Más" : "Menos";
-        kHTML = `<div class="lvk"><div class="lvkh"><b>Líneas de Kalshi en vivo</b><div class="lvks" role="group" aria-label="Lado"><button data-kside="o" aria-pressed="${isO}">Más</button><button data-kside="u" aria-pressed="${!isO}" class="un">Menos</button></div></div>
+        kHTML = `<div class="lvk"><div class="lvkh"><b>Kalshi en vivo <small class="lvkt">· hace ${Math.max(1, Math.round((Date.now() - Date.parse(D.kalshiLiveUpdated)) / 1000))} s</small></b><div class="lvks" role="group" aria-label="Lado"><button data-kside="o" aria-pressed="${isO}">Más</button><button data-kside="u" aria-pressed="${!isO}" class="un">Menos</button></div></div>
           <div class="lvkr">${ks.map((x) => { const mine = Math.abs(x.L - line) < 0.01, val = best && x === best;
             return `<button data-kline="${x.L}" class="${mine ? "mine" : val ? "val" : ""}">${mine ? "<em>TU LÍNEA</em>" : val ? "<em>CON VALOR</em>" : ""}<b>${sw} ${r1(x.L)}</b><span class="q">cuota ${q(x.k)}</span><span class="k">Kalshi ${Math.round(x.k * 100)}%</span><span class="i">IA ${Math.round(x.ia * 100)}%</span></button>`; }).join("")}</div>
           ${best ? `<small><b>${sw} ${r1(best.L)}</b> tiene valor: paga <b>${q(best.k)}</b> (Kalshi ${Math.round(best.k * 100)}%) y la IA le da ${Math.round(best.ia * 100)}%.</small>` : `<small>Toca una línea para usarla.</small>`}</div>`;
