@@ -154,9 +154,9 @@
           for (const a of cat.athletes || []) {
             const id = String((a.athlete || {}).id); const s = a.stats || []; const o = out[id] || (out[id] = {});
             const n = (k) => { const i = at(k); return i < 0 ? 0 : parseFloat(String(s[i]).replace(/[^\d.-]/g, "")) || 0; };
-            if (cat.name === "passing") { const ca = String(s[at("C/ATT")] || "0/0").split("/"); o.PC = +ca[0] || 0; o.PY = n("YDS"); o.PTD = n("TD"); o.INT = n("INT"); }
+            if (cat.name === "passing") { const ca = String(s[at("C/ATT")] || "0/0").split("/"); o.PC = +ca[0] || 0; o.ATT = +ca[1] || 0; o.PY = n("YDS"); o.PTD = n("TD"); o.INT = n("INT"); }
             if (cat.name === "rushing") { o.CAR = n("CAR"); o.RY = n("YDS"); }
-            if (cat.name === "receiving") { o.REC = n("REC"); o.RECY = n("YDS"); }
+            if (cat.name === "receiving") { o.REC = n("REC"); o.RECY = n("YDS"); o.TGT = n("TGTS"); }
           }
         }
       }
@@ -633,25 +633,58 @@
         ${v.sp ? `<div class="nf-row">${crest(v.sp.tm)}<div class="grow"><div class="k">Hándicap</div><div class="v">${e(tShort(v.sp.tm))} ${sg(v.sp.line)}</div></div>${resChip(v.sp.res)}</div>` : ""}
         ${v.tot ? `<div class="nf-row">${sumIcon}<div class="grow"><div class="k">Total</div><div class="v">${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}</div></div>${resChip(v.tot.res)}</div>` : ""}</section>` : "";
     }
-    // Props en vivo
+    // Props en vivo: lo que lleva + lo que falta, ajustado por su uso y por cómo va el partido
     const lT = st.lT && [g.home, g.away].includes(st.lT) ? st.lT : g.away;
     const box = live.box[g.id] || {};
-    const pr = !Object.keys(box).length ? [] : D.players.filter((p) => p.t === lT && (D.props || {})[String(p.id)]).map((p) => {
-      const lines = D.props[String(p.id)]; let best = null;
-      for (const k of Object.keys(lines)) {
-        if (!SD[k]) continue; const line = lines[k][0]; const ev = propEval(p, k, line); if (!ev) continue;
-        const cur = (box[String(p.id)] || {})[k] || 0; const f = c ? c.f : fin ? 0 : 1;
-        const exp = cur + ev.ex * f; const need = line - cur;
-        const pO = need < 0 ? 1 : fin ? 0 : SD[k].d === "p" ? poisOver(ev.ex * f, need) : 1 - Phi((need - ev.ex * f) / Math.max(Math.sqrt(f) * Math.max(0.45 * ev.ex, 3), 0.5));
-        const ov = pO >= 0.5, prob = ov ? pO : 1 - pO;
-        const dec = need < 0 ? (ov ? "ok" : "ko") : null;
-        const score = dec ? prob - 1 : prob;   // primero las que siguen abiertas
-        if (!best || score > best.score) best = { p, k, line, cur, exp, ov, prob, dec, score };
-      }
-      return best;
-    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 4);
+    const f = c ? c.f : fin ? 0 : 1, el = 1 - f;
+    const PASS = { PY: 1, PC: 1, PTD: 1, INT: 1, REC: 1, RECY: 1 }, RUSH = { RY: 1, CAR: 1 };
+    const USE = { PY: "ATT", PC: "ATT", PTD: "ATT", INT: "ATT", RY: "CAR", CAR: "CAR", REC: "TGT", RECY: "TGT" };
+    const USE_IX = { ATT: IX.att, CAR: IX.car, TGT: IX.tgt }, USE_ES = { ATT: "pases", CAR: "acarreos", TGT: "veces buscado" };
+    function liveProp(p, k, line) {
+      const ev = propEval(p, k, line); if (!ev) return null;
+      const b = box[String(p.id)] || {}; const cur = b[k] || 0;
+      const d = p.t === g.home ? s.sh - s.sa : s.sa - s.sh;             // ventaja de su equipo
+      const cd = Math.max(-14, Math.min(14, d));
+      const gs = PASS[k] && !(k === "RY") ? 1 - cd * 0.012 : RUSH[k] ? 1 + cd * 0.012 : 1;   // perdiendo pasa más, ganando corre más
+      const rateObs = el > 0.2 ? cur / el : null;                        // ritmo de este partido (por partido completo)
+      const wObs = Math.min(0.45, 0.5 * el);                           // el ritmo del partido pesa más conforme avanza
+      const perGame = rateObs != null ? (1 - wObs) * ev.ex + wObs * rateObs : ev.ex;
+      const rem = Math.max(0, perGame * f * gs);
+      const exp = cur + rem;
+      const sdR = Math.max(Math.sqrt(Math.max(f, 0.02)) * Math.max(0.45 * ev.ex, 3), 0.5);
+      const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
+      // uso hasta ahora vs su promedio a esta altura
+      const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null;
+      return { p, k, line, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
+    }
+    // Los mejores jugadores del equipo (los mismos de Análisis IA) con su prop principal
+    const pr = !Object.keys(box).length ? [] : topPlayers(lT, 4).filter((t) => t.dk).map((t) => {
+      const lp = liveProp(t.p, t.k, t.line); if (!lp) return null;
+      const pO = lp.pOver(lp.line), ov = pO >= 0.5, prob = ov ? pO : 1 - pO;
+      const dec = lp.cur > lp.line ? (ov ? "ok" : "ko") : null;
+      return Object.assign(lp, { ov, prob, dec });
+    }).filter(Boolean);
     const sel = `<select class="nf-sel" id="nfLT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === lT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
-    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b></small><br><small style="color:var(--txt)"><b>${r.ov ? "Más" : "Menos"} de ${r1(r.line)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : pctBox(r.prob)}</div>`).join("")}</section>` : "";
+    const sel1 = pr.find((r) => String(r.p.id) === String(st.lvp)) || null;
+    const odds = (pp) => Math.max(1.03, 1 / Math.min(0.97, pp + 0.025));          // cuota aprox. con el margen normal de una casa
+    let card = "";
+    if (sel1 && !fin) {
+      const r = sel1; const step = SD[r.k].d === "p" ? 1 : r.k === "PY" ? 5 : r.k === "RY" || r.k === "RECY" ? 2 : 1;
+      const lines = []; for (let L = Math.floor(r.cur) + 0.5; L <= r.exp * 2 + 20; L += step) lines.push(L);
+      const safe = lines.filter((L) => r.pOver(L) >= 0.8).pop();
+      const val = lines.find((L) => { const q = r.pOver(L); return q <= 0.48 && q >= 0.36 && L > r.exp; });
+      const sug = (L, lab, cls) => { const q = r.pOver(L); return `<div class="nf-sug ${cls}"><div class="grow"><div class="lab">${lab}</div><b>Más de ${r1(L)}</b><small>Gana si hace más de ${r1(L)} ${e(SD[r.k].s)}</small></div><div style="text-align:right"><b class="pp">${pc(q)}%</b><small>cuota aprox. <b>${odds(q).toFixed(2)}</b></small></div></div>`; };
+      const usoTxt = r.uNow != null && r.uExp ? `${r1(r.uNow)} ${USE_ES[r.u]} (${r.uNow > r.uExp * 1.15 ? "más" : r.uNow < r.uExp * 0.85 ? "menos" : "igual"} que su promedio)` : "";
+      const gsTxt = Math.abs(r.d) >= 9 ? (r.d > 0 ? `va arriba por ${r.d}: corre más, pasa menos` : `va abajo por ${-r.d}: pasa más, corre menos`) : Math.abs(r.d) > 0 ? `${r.d > 0 ? "arriba" : "abajo"} por ${Math.abs(r.d)}: ritmo normal` : "empatados: ritmo normal";
+      card = `<section class="nf-card" style="gap:10px"><div style="display:flex;align-items:center;gap:10px">${photo(r.p, "l")}<div style="flex-grow:1"><b style="font-size:16px">${e(r.p.n)}</b><div class="nf-note" style="text-align:left">${e(r.p.pos)} · ${SD[r.k].n}</div></div>${crest(r.p.t)}</div>
+        <div class="nf-res3"><div><span>Lleva</span><b>${r1(r.cur)}</b></div><div><span>Esperamos</span><b>${r1(r.exp)}</b></div><div><span>Línea antes</span><b>${r1(r.line)}</b></div></div>
+        <div class="nf-frozen">📈 <b>Ajuste por el partido:</b> ${[usoTxt, gsTxt].filter(Boolean).join(" · ")}</div>
+        <b style="font-size:13.5px">¿Qué apostar ahora?</b>
+        ${safe != null ? sug(safe, "MUY PROBABLE · PAGA POCO", "g") : ""}${val != null ? sug(val, "PAGA BIEN · RIESGO MEDIO", "a") : ""}
+        ${safe == null && val == null ? '<div class="nf-note">Sin una línea clara ahora; revisa en unos minutos.</div>' : ""}
+        <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div></section>`;
+    }
+    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<button class="nf-pr" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";
     const hc = halfCard(g, s);
     return board + (pause(s) === "Medio tiempo" && hc ? hc : ana + hc) + props + last;
@@ -768,6 +801,7 @@
     el.querySelectorAll("[data-os]").forEach((b) => b.onclick = () => { st.oSide = b.dataset.os; rr(true); });
     el.querySelectorAll("[data-book]").forEach((b) => b.onclick = () => { st.book = b.dataset.book; rr(true); });
     el.querySelectorAll("[data-ob]").forEach((b) => b.onclick = () => { st.oBook = b.dataset.ob; rr(true); });
+    el.querySelectorAll("[data-lvp]").forEach((b) => b.onclick = () => { st.lvp = String(st.lvp) === b.dataset.lvp ? null : b.dataset.lvp; rr(true); });
     el.querySelectorAll("[data-pmt]").forEach((b) => b.onclick = () => { st.pmT = b.dataset.pmt; rr(true); });
     el.querySelectorAll("[data-top]").forEach((b) => b.onclick = () => { st.topT = b.dataset.top; rr(true); });
     const pt = $("#nfPT", el); if (pt) pt.onchange = () => { st.pT = pt.value; st.more = false; rr(true); };
