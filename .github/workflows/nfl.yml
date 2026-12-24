@@ -4,8 +4,7 @@ name: Datos NFL
 
 on:
   schedule:
-    - cron: "25 * * * *"      # cada hora
-    - cron: "55 15-23 * * 0,1,4,6"   # y cada media hora en días de partido (jue, sáb, dom, lun)
+    - cron: "5-59/20 * * * *"   # cada 20 min (lesiones e inactivos 90 min antes de cada juego)
   push:
     paths: ["scripts/nfl/**", ".github/workflows/nfl.yml"]
   workflow_dispatch:

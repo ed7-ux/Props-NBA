@@ -47,7 +47,7 @@
     if (!D && window.caches) { try { const c = await caches.match("data/nfl.json"); if (c) D = await c.json(); } catch (x) { /* sin copia */ } }
     if (!D) return false;
     D.byId = new Map((D.players || []).map((p) => [String(p.id), p]));
-    D.inj = D.inj || [];
+    D.inj = (D.inj || []).filter((i) => !/^active$/i.test(i.s || ""));
     D.injById = new Map(D.inj.filter((i) => i.id).map((i) => [String(i.id), i]));
     D.games = (D.games || []).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
     return true;
@@ -241,8 +241,15 @@
     if (st.tab === "ia") body = st.pid ? playerView() : iaView(g);
     else if (st.tab === "live") body = liveView(g);
     else body = oddsView(g);
+    const ago = (t) => (t ? (Date.now() - t) / 60000 : null);
+    const dot = (m) => (m == null ? "na" : m > 60 ? "lo" : m > 15 ? "md" : "ok");
+    const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—");
+    const tD = Date.parse(D.updated) || null, tL = live.sbT || null;
+    const anyLive = D.games.some((x) => lvState(x) === "in");
+    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tD))}"></i>DraftKings</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${anyLive ? dot(ago(tL)) : "na"}"></i>En vivo</span><b>${anyLive ? hm(tL) : "—"}</b></div></div>
+      <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
-    el.innerHTML = `<div class="nf">${nav}${st.pid && st.tab === "ia" ? "" : gsel}${body}
+    el.innerHTML = `<div class="nf">${srcs}${nav}${st.pid && st.tab === "ia" ? "" : gsel}${body}
       <p class="nf-note">Datos ESPN y líneas DraftKings · actualizado ${e(upd)}. Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     bind(el);
   }
@@ -277,7 +284,7 @@
     const ORD = { QB: 0, RB: 1, WR: 2, TE: 3 };
     const list = D.inj.filter((i) => i.t === injT).sort((a, b) => (/out|reserve/i.test(b.s) - /out|reserve/i.test(a.s)) || ((ORD[a.pos] ?? 9) - (ORD[b.pos] ?? 9)));
     const shown = st.more === "inj" ? list : list.slice(0, 6);
-    const injRows = shown.map((i) => { const p = D.byId.get(String(i.id)); return `<div class="nf-inj">${p ? photo(p) : `<span class="nf-ph">${e(ini(i.n))}</span>`}<div class="grow"><b>${e(i.n)}</b> <small>${e(i.pos)}${i.part ? " · " + e(partEs(i.part)) : ""} · ${e(ST_ES(i.s))}</small></div>${injChip(i)}</div>`; }).join("") || `<div class="nf-note">Sin lesiones reportadas.</div>`;
+    const injRows = shown.map((i) => { const p = D.byId.get(String(i.id)); return `<div class="nf-inj">${photo(p || { id: i.id, n: i.n, espn: !!i.id })}<div class="grow"><b>${e(i.n)}</b> <small>${e(i.pos)}${i.part ? " · " + e(partEs(i.part)) : ""} · ${e(ST_ES(i.s))}</small></div>${injChip(i)}</div>`; }).join("") || `<div class="nf-note">Sin lesiones reportadas.</div>`;
     const injMore = list.length > 6 && st.more !== "inj" ? `<button class="nf-more" data-more="inj">Ver las ${list.length} ⌄</button>` : "";
     // Alineación titular probable
     const luT = st.luT && [g.home, g.away].includes(st.luT) ? st.luT : g.away;
@@ -287,7 +294,7 @@
       ${val}
       ${topHTML(g)}
       <section class="nf-card"><div class="nf-h"><b>Lesiones y suspensiones</b><small>reporte oficial</small></div>${toggle("inj", injT)}<div>${injRows}</div>${injMore}</section>
-      <section class="nf-card"><div class="nf-h"><b>Alineación titular</b><small>probable · según su último partido</small></div>${toggle("lu", luT)}<div class="nf-lu">${lu}</div></section>`;
+      <section class="nf-card"><div class="nf-h"><b>Alineación titular</b><small>${(() => { const m = (Date.parse(g.utc) - Date.now()) / 60000; return lvState(g) !== "pre" ? "del partido" : m <= 90 ? "con inactivos oficiales" : "probable · inactivos 90 min antes"; })()}</small></div>${toggle("lu", luT)}<div class="nf-lu">${lu}</div></section>`;
   }
 
   // Los 3 jugadores con más producción esperada de cada equipo (puntos de fantasía aproximados)

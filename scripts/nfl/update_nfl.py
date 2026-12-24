@@ -200,7 +200,7 @@ def injuries(teams_playing):
         for i in team.get("injuries", []):
             ath = i.get("athlete") or {}
             t = (ath.get("team") or {}).get("abbreviation")
-            if t not in teams_playing:
+            if t not in teams_playing or (i.get("status") or "").lower() == "active":
                 continue
             pid = 0
             for l in ath.get("links", []):
