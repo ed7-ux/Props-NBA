@@ -316,7 +316,7 @@
       const over = r.ev.pOver >= 0.5, prob = over ? r.ev.pOver : 1 - r.ev.pOver;
       return `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)} <small>${e(r.p.pos)}</small></b><small>Esperamos <b style="color:var(--txt)">${r1(r.ev.ex)}</b> ${e(SD[r.k].s)} · ${over ? "Más" : "Menos"} de ${r1(r.line)}${r.dk ? " DK" : ""} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${r.inj ? injChip(r.inj) : ""}${pctBox(prob)}</button>`;
     }).join("");
-    return `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b><small>toca uno para su análisis</small></div>
+    return `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b></div>
       <div class="nf-seg two" role="group">${[g.away, g.home].map((a) => `<button data-top="${a}" aria-pressed="${a === tT}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>${rows || '<div class="nf-note">Sin datos suficientes.</div>'}</section>`;
   }
   const climaEs = (t) => { const m = ({ Rain: "Lluvia", Snow: "Nieve", Sunny: "Soleado", Clear: "Despejado", Cloudy: "Nublado", "Mostly Cloudy": "Mayormente nublado", "Partly Cloudy": "Parcialmente nublado", "Partly Sunny": "Parcialmente soleado", "Mostly Sunny": "Mayormente soleado", Showers: "Chubascos", Windy: "Viento", Fog: "Niebla", Thunderstorms: "Tormentas", "Light Rain": "Llovizna", Flurries: "Nevada ligera" }); const k = Object.keys(m).find((x) => x.toLowerCase() === String(t || "").toLowerCase()); return k ? m[k] : t || ""; };
@@ -588,30 +588,21 @@
   function propsMoves(g) {
     const side = st.oSide === "u" ? "u" : "o";
     const sideSeg = `<div class="nf-seg two" role="group" aria-label="Lado"><button data-os="o" aria-pressed="${side === "o"}">Más</button><button data-os="u" aria-pressed="${side === "u"}">Menos</button></div>`;
-    const tops = new Set([...topPlayers(g.away), ...topPlayers(g.home)].map((r) => String(r.p.id)));
-    const rows = [];
-    for (const p of D.players) {
-      if (p.t !== g.home && p.t !== g.away) continue;
-      const pr = (D.props || {})[String(p.id)]; if (!pr) continue;
-      for (const k of Object.keys(pr)) {
-        if (!SD[k]) continue; const [cur, op] = pr[k]; const H = (D.hist || {})[`p:${p.id}:${k}`] || [];
-        const first = op != null ? op : H.length ? H[0][1] : cur;
-        rows.push({ p, k, cur, first, diff: cur - first, top: tops.has(String(p.id)), H });
-      }
-    }
-    if (!rows.length) return sideSeg + `<div class="nf-empty">DraftKings todavía no publica las props de este partido.</div>`;
-    rows.sort((a, b) => (b.top - a.top) || (Math.abs(b.diff) - Math.abs(a.diff)));
-    const shown = st.more === "pmv" ? rows.slice(0, 40) : rows.filter((r) => r.top || r.diff).slice(0, 10);
-    const out = shown.map((r) => {
-      const easier = side === "o" ? r.diff < 0 : r.diff > 0;
-      const box = live.box[g.id] && live.box[g.id][String(r.p.id)]; const v = box ? box[r.k] || 0 : null; const fin = (live.sb[g.id] || {}).done || g.done;
-      const res = fin && v != null ? resChip(v === r.cur ? "push" : (v > r.cur) === (side === "o") ? "ok" : "ko") : "";
-      const spark = r.H.length >= 2 ? (() => { const ys = r.H.map((x) => x[1]); const y0 = Math.min(...ys), y1 = Math.max(...ys) || 1; return `<svg width="60" height="22" viewBox="0 0 60 22" aria-hidden="true"><polyline fill="none" stroke="${r.diff ? (easier ? "#15803D" : "#B91C1C") : "#8A93A1"}" stroke-width="2" points="${ys.map((y, i) => `${(i / (ys.length - 1)) * 58 + 1},${20 - ((y - y0) / Math.max(0.5, y1 - y0)) * 18}`).join(" ")}"/></svg>`; })() : "";
-      return `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}${r.top ? ' <small style="color:var(--brand2)">★</small>' : ""}</b><small>${side === "o" ? "Más" : "Menos"} de · ${SD[r.k].n}</small></span>${spark}<span style="text-align:right;white-space:nowrap"><small>${r1(r.first)} → </small><b class="${r.diff ? (easier ? "up" : "dn") : ""}" style="font:700 16px var(--display);color:${r.diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--txt)"}">${r1(r.cur)}</b>${r.diff ? `<br><small style="color:${easier ? "var(--good)" : "var(--bad)"}">${easier ? "más fácil" : "más difícil"}</small>` : ""}</span>${res}</div>`;
-    }).join("");
-    return sideSeg + `<section class="nf-card"><div class="nf-h"><b>Movimiento de props</b><small>★ mejores jugadores · DraftKings</small></div>${out}
-      ${st.more !== "pmv" && rows.length > shown.length ? `<button class="nf-more" data-more="pmv">Ver todas (${rows.length}) ⌄</button>` : ""}
-      <div class="nf-note" style="text-align:left">Verde = la línea se movió a favor de tu lado (${side === "o" ? "Más" : "Menos"}); rojo = en contra. DraftKings publica la línea de props, no su momio.</div></section>`;
+    const fin = (live.sb[g.id] || {}).done || g.done;
+    const block = (team) => {
+      const rows = topPlayers(team).filter((r) => r.dk).map((r) => {
+        const pr = (D.props || {})[String(r.p.id)][r.k]; const cur = pr[0]; const H = (D.hist || {})[`p:${r.p.id}:${r.k}`] || [];
+        const first = pr[1] != null ? pr[1] : H.length ? H[0][1] : cur; const diff = cur - first;
+        const easier = side === "o" ? diff < 0 : diff > 0;
+        const box = live.box[g.id] && live.box[g.id][String(r.p.id)]; const v = box ? box[r.k] || 0 : null;
+        const res = fin && v != null ? resChip(v === cur ? "push" : (v > cur) === (side === "o") ? "ok" : "ko") : "";
+        const spark = H.length >= 2 ? (() => { const ys = H.map((x) => x[1]); const y0 = Math.min(...ys), y1 = Math.max(...ys); return `<svg width="56" height="22" viewBox="0 0 56 22" aria-hidden="true"><polyline fill="none" stroke="${diff ? (easier ? "#15803D" : "#B91C1C") : "#8A93A1"}" stroke-width="2" points="${ys.map((y, i) => `${(i / (ys.length - 1)) * 54 + 1},${20 - ((y - y0) / Math.max(0.5, y1 - y0)) * 18}`).join(" ")}"/></svg>`; })() : "";
+        return `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${side === "o" ? "Más" : "Menos"} de · ${SD[r.k].n}</small></span>${spark}<span style="text-align:right;white-space:nowrap"><small>${r1(first)} → </small><b style="font:700 16px var(--display);color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--txt)"}">${r1(cur)}</b><br><small style="color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--muted)"}">${diff ? (easier ? "más fácil" : "más difícil") : "sin cambio"}</small></span>${res}</div>`;
+      }).join("");
+      return `<div class="nf-h" style="margin-top:4px">${crest(team, "s")}<b>${e(tShort(team))}</b></div>${rows || '<div class="nf-note" style="text-align:left">DraftKings todavía no publica sus props.</div>'}`;
+    };
+    return sideSeg + `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b><small>DraftKings</small></div>${block(g.away)}${block(g.home)}
+      <div class="nf-note" style="text-align:left">Verde = la línea se movió a favor de ${side === "o" ? "Más" : "Menos"}; rojo = en contra.</div></section>`;
   }
 
   // ---------------------------------------------------------------- eventos
