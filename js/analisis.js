@@ -664,9 +664,10 @@ function renderGame() {
     const done = RSc && RSc.hs != null;
     const BL = "#2563EB", RD = "#DC2626";
     const p100 = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
-    const sideBtn = (id, lbl, team, pIA, sub, isIA, open, res) => `<button class="cside${isIA ? " ia" : ""}${open ? " open" : ""}${res ? " r-" + res : ""}" ${id ? `data-cuo="${id}" aria-expanded="${open}"` : "disabled"}>
+    const sideBtn = (id, lbl, team, pIA, sub, isIA0, open, res) => { const isIA = isIA0 && pIA != null && Math.round(pIA * 100) > 50;   // 50-50: ninguno en verde
+      return `<button class="cside${isIA ? " ia" : ""}${open ? " open" : ""}${res ? " r-" + res : ""}" ${id ? `data-cuo="${id}" aria-expanded="${open}"` : "disabled"}>
         <span class="csl"><b>${team ? photoTeam(team) : ""}${lbl}</b><em>${pIA == null ? "—" : Math.round(pIA * 100) + "%"}</em></span>
-        <small>${sub}${isIA ? " · IA" : ""}${id ? (open ? " ▴" : " ▾") : ""}</small></button>`;
+        <small>${sub}${isIA ? " · IA" : ""}${id ? (open ? " ▴" : " ▾") : ""}</small></button>`; };
     const mvTag = (a, b, f, kind) => {
       if (a == null || b == null || Math.abs(a - b) < 0.005) return `<span class="cmv flat">= sin cambio</span>`;
       const up = b > a; return `<span class="cmv ${(kind ? !up : up) ? "up" : "dn"}">${kind || ""}${up ? "▲" : "▼"} ${kind ? `${fmtDec(a)} → ${fmtDec(b)}` : `${r1(Math.abs(b - a))} desde ${f(a)}`}</span>`;
@@ -731,8 +732,9 @@ function renderGame() {
         const tA = null, tB = null;
         const cc = { ...c, stS: c.st, csS: c.cs, kzS: c.kz };
         const ccB = { ...c, stS: c.st == null ? null : 1 - c.st, csS: c.cs == null ? null : 1 - c.cs, kzS: c.kz == null ? null : 1 - c.kz };
+        const par = Math.round(c.p * 100) === 50;
         return `<div class="cmk${val ? " val" : ""}">
-          <div class="cmkh"><b>${title}</b>${tag}</div>
+          <div class="cmkh"><b>${title}</b>${par ? `<span class="cmv flat">Parejo</span>` : ""}${tag}</div>
           ${val ? `<div class="cval"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><b>Con valor</b><span>${esc(c.pickS || c.pick)} paga de más · +${Math.round(edge * 100)} pts sobre ${esc(bookName)}</span></div>` : ""}
           <div class="csides">${(() => { const xa = sideBtn(key + ":a", sA, tA, c.p, `cuota ${oA ? fmtDec(+oA) : "—"}`, true, openA, resA), xb = sideBtn(key + ":b", sB, tB, 1 - c.p, `cuota ${oB ? fmtDec(+oB) : "—"}`, false, openB, resB); return c.mk === "t" && !c.ovr ? xb + xa : xa + xb; })()}</div>
           ${openA ? chart(cc, false) : openB ? chart(ccB, true) : ""}
@@ -746,7 +748,7 @@ function renderGame() {
       const nt = near(KS4.tot);
       if (nt) {
         const t = nt[0], po = 1 - Phi((t - W.T) / W.sdT), ov = po >= 0.5;
-        mk.push(`<div class="cmk"><div class="cmkh"><b>Total ${r1(t)}</b>${mvTag(OK.t, t, (x) => r1(x))}</div>
+        mk.push(`<div class="cmk"><div class="cmkh"><b>Total ${r1(t)}</b>${Math.round(po * 100) === 50 ? `<span class="cmv flat">Parejo</span>` : ""}${mvTag(OK.t, t, (x) => r1(x))}</div>
           <div class="csides">${sideBtn(null, "Más", null, po, `Kalshi ${Math.round(nt[1] * 100)}%`, ov, false, done ? (RSc.hs + RSc.as > t ? "ok" : "ko") : null)}${sideBtn(null, "Menos", null, 1 - po, `Kalshi ${100 - Math.round(nt[1] * 100)}%`, !ov, false, done ? (RSc.hs + RSc.as < t ? "ok" : "ko") : null)}</div></div>`);
       }
       const nm = near(KS4.mar);
@@ -755,8 +757,8 @@ function renderGame() {
         const pHc = 1 - Phi((m - W.M) / W.sdM), pf = hf ? pHc : 1 - pHc, kf = hf ? nm[1] : 1 - nm[1];
         const om = OK.m != null ? Math.abs(OK.m) : null;
         const Mr = done ? RSc.hs - RSc.as : null, fwin = done ? (hf ? Mr > m : -Mr > -m) : null;
-        mk.push(`<div class="cmk"><div class="cmkh"><b>Hándicap ${esc(ft)} −${r1(Lm)}</b>${mvTag(om, Lm, (x) => "−" + r1(x))}</div>
-          <div class="csides">${sideBtn(null, `${esc(ft)} −${r1(Lm)}`, null, pf, `Kalshi ${Math.round(kf * 100)}%`, pf >= 0.5, false, done ? (fwin ? "ok" : "ko") : null)}${sideBtn(null, `${esc(dt)} +${r1(Lm)}`, null, 1 - pf, `Kalshi ${100 - Math.round(kf * 100)}%`, pf < 0.5, false, done ? (fwin ? "ko" : "ok") : null)}</div></div>`);
+        mk.push(`<div class="cmk"><div class="cmkh"><b>Hándicap ${pf >= 0.5 ? `${esc(ft)} −${r1(Lm)}` : `${esc(dt)} +${r1(Lm)}`}</b>${mvTag(om, Lm, (x) => (pf >= 0.5 ? "−" : "+") + r1(x))}</div>
+          <div class="csides">${(() => { const xa = sideBtn(null, `${esc(ft)} −${r1(Lm)}`, null, pf, `Kalshi ${Math.round(kf * 100)}%`, pf >= 0.5, false, done ? (fwin ? "ok" : "ko") : null), xb = sideBtn(null, `${esc(dt)} +${r1(Lm)}`, null, 1 - pf, `Kalshi ${100 - Math.round(kf * 100)}%`, pf < 0.5, false, done ? (fwin ? "ko" : "ok") : null); return pf >= 0.5 ? xa + xb : xb + xa; })()}</div></div>`);
       }
       if (KS4.pHome != null) {
         const ph = W.pHome, hw = done ? RSc.hs > RSc.as : null;
