@@ -1,7 +1,7 @@
 {
-  "name": "Pick&Roll · Props NBA",
+  "name": "Pick&Roll · NBA y NFL",
   "short_name": "Pick&Roll",
-  "description": "Análisis de props de jugadores NBA antes del partido",
+  "description": "Análisis de props y partidos de la NBA y la NFL",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

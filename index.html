@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pick&amp;Roll · Props NBA</title>
+<title>Pick&amp;Roll · NBA y NFL</title>
 <meta name="claude:search" content="App para analizar props de jugadores NBA antes del partido. Eliges partido, jugador, tipo de apuesta y línea, y muestra un semáforo con la probabilidad, el rival y los últimos partidos. Parecida a una calculadora de apuestas deportivas o player props.">
-<meta name="description" content="Análisis de props de jugadores NBA antes del partido">
+<meta name="description" content="Análisis de props y partidos de la NBA y la NFL">
 <meta name="theme-color" content="#F4F5F7">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -19,16 +19,21 @@
 <div class="app">
   <header class="top">
     <div class="brand">
-      <div class="logo" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h22M20 9v22M12.5 12.5c4 4 4 11 0 15M27.5 12.5c-4 4-4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></svg></div>
+      <div class="logo" id="logoBox" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h22M20 9v22M12.5 12.5c4 4 4 11 0 15M27.5 12.5c-4 4-4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></svg></div>
       <div>
         <h1>Pick<span class="amp">&amp;</span>Roll</h1>
         <div class="updated" id="updated">Cargando datos…</div>
+        <div class="updated" id="updatedNfl" hidden></div>
       </div>
     </div>
     <button class="tkbtn" id="tkBtn" aria-label="Mis boletos de hoy">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/></svg><span id="tkN">0</span>
     </button>
   </header>
+  <div class="lgsw" id="lgSw" role="group" aria-label="Liga">
+    <button data-lg="nba" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FF6A1A"/><path d="M2 12h20M12 2v20M5 5c4 4 4 10 0 14M19 5c-4 4-4 10 0 14" fill="none" stroke="#0E1116" stroke-width="1.3"/></svg>NBA</button>
+    <button data-lg="nfl" aria-pressed="false"><svg width="24" height="22" viewBox="0 0 26 24" aria-hidden="true"><ellipse cx="13" cy="12" rx="11" ry="7" transform="rotate(-30 13 12)" fill="#8B4513"/><path d="M9 15l8-6M10.5 11l1.5 1.5M12.5 9.5l1.5 1.5M14.5 8l1.5 1.5" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round"/></svg>NFL</button>
+  </div>
   <div class="srcs" id="srcs" aria-label="Última actualización de cada fuente"></div>
 
   <div class="search" id="searchBox">
@@ -38,8 +43,9 @@
     <div class="results" id="results" hidden></div>
   </div>
   <div id="view"><div class="loading">Cargando estadísticas…</div></div>
+  <div id="nflView" hidden></div>
 
-  <div class="foot">Las probabilidades son estimaciones con estadísticas de la NBA (vía ESPN), no garantías. Apuesta con responsabilidad.</div>
+  <div class="foot" id="footNba">Las probabilidades son estimaciones con estadísticas de la NBA (vía ESPN), no garantías. Apuesta con responsabilidad.</div>
 </div>
 <!-- Mantenimiento: la web muestra un aviso; con ?dev se puede revisar (se recuerda en este navegador; ?dev=0 lo quita) -->
 <script>
@@ -51,8 +57,8 @@
     else if (/[?&]dev\b/.test(q)) localStorage.setItem("propsnba_dev", "1");
     dev = localStorage.getItem("propsnba_dev") === "1";
   } catch (e) { dev = /[?&]dev\b/.test(q); }
-  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/propsia.js", "js/odds.js", "js/aciertos.js", "js/main.js"]); if (MANT) document.title = "Pick&Roll · prueba"; return; }
-  document.body.innerHTML = '<div class="mant"><div class="mant-logo" aria-hidden="true"><svg width="72" height="72" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h22M20 9v22M12.5 12.5c4 4 4 11 0 15M27.5 12.5c-4 4-4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></svg></div><h1>Pick<span class="amp">&amp;</span>Roll</h1><p class="mant-t">En mantenimiento</p><p class="mant-s">Estamos mejorando la app por dentro. Los datos se siguen guardando y vuelve en cuanto terminemos.</p></div>';
+  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/propsia.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/nfl.js"]); if (MANT) document.title = "Pick&Roll · prueba"; return; }
+  document.body.innerHTML = '<div class="mant"><div class="mant-logo" aria-hidden="true"><svg width="72" height="72" viewBox="0 0 40 40"><defs><clipPath id="l"><rect width="20" height="40"/></clipPath><clipPath id="r"><rect x="20" width="20" height="40"/></clipPath></defs><rect width="40" height="40" rx="10" fill="#0E1116"/><g clip-path="url(#l)"><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h11M12.5 12.5c4 4 4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></g><g clip-path="url(#r)"><circle cx="20" cy="20" r="11" fill="none" stroke="#FFFFFF" stroke-width="2.4"/><path d="M23 16v8M21 18h4M21 20h4M21 22h4" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/></g><path d="M20 8v24" stroke="#0E1116" stroke-width="1.6"/></svg></div><h1>Pick<span class="amp">&amp;</span>Roll</h1><p class="mant-t">En mantenimiento</p><p class="mant-s">Estamos mejorando la app por dentro. Los datos se siguen guardando y vuelve en cuanto terminemos.</p></div>';
   // Se recarga sola cuando termina el mantenimiento (cambia la versión)
   var v0 = null;
   function chk() { fetch("sw.js?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/propsnba-v\d+/); if (!m) return; if (v0 && m[0] !== v0) location.reload(); v0 = v0 || m[0]; }).catch(function () {}); }

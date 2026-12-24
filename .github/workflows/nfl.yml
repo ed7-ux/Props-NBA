@@ -1,0 +1,43 @@
+# Datos de la NFL para la app (data/nfl.json): partidos, líneas de DraftKings, análisis IA antes del
+# partido, lesiones, jugadores, props y movimiento de líneas. Separado de la NBA: no toca sus archivos.
+name: Datos NFL
+
+on:
+  schedule:
+    - cron: "25 * * * *"      # cada hora
+    - cron: "55 15-23 * * 0,1,4,6"   # y cada media hora en días de partido (jue, sáb, dom, lun)
+  push:
+    paths: ["scripts/nfl/**", ".github/workflows/nfl.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos-nfl
+  cancel-in-progress: false
+
+jobs:
+  nfl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas numpy
+      - run: python scripts/nfl/update_nfl.py
+      - name: Guardar datos
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/nfl.json data/nfl_odds_hist.json
+          git diff --staged --quiet && exit 0
+          git commit -q -m "Datos NFL $(date -u +%F' '%H:%M)"
+          for i in 1 2 3 4 5; do
+            git push -q && exit 0
+            git pull -q --rebase -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
+            sleep $((i * 3))
+          done
+          echo "No se pudo subir después de 5 intentos"; exit 1

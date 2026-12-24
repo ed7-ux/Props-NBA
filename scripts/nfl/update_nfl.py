@@ -1,0 +1,393 @@
+"""Pick&Roll · datos de la NFL -> data/nfl.json
+
+Junta todo lo que usa la sección NFL de la app:
+  - partidos de la semana, horario, récord, estadio y clima (ESPN)
+  - líneas de DraftKings de apertura y actuales (ESPN)
+  - análisis IA antes del partido (scripts/nfl/nfl_model.py, se congela al empezar cada juego)
+  - lesiones y suspensiones (reporte de ESPN)
+  - estadísticas de jugadores por partido y defensa del rival (nflverse)
+  - titulares probables (QB, RB, WR, TE) según el último partido y las lesiones
+  - líneas de props de DraftKings (ESPN publica la línea; el momio no)
+  - movimiento de líneas del partido (data/nfl_odds_hist.json)
+No toca nada de la NBA.
+"""
+import io, json, os, re, sys, time
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import requests
+
+sys.path.insert(0, os.path.dirname(__file__))
+import nfl_model as M  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "data", "nfl.json")
+HIST = os.path.join(ROOT, "data", "nfl_odds_hist.json")
+SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
+CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl"
+REL = "https://github.com/nflverse/nflverse-data/releases/download"
+ESPN2NV = {"WSH": "WAS", "LAR": "LA"}          # abreviaturas distintas entre ESPN y nflverse
+NV2ESPN = {v: k for k, v in ESPN2NV.items()}
+
+http = requests.Session()
+http.headers["User-Agent"] = "Mozilla/5.0 (PickRoll)"
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def get(url, tries=3, raw=False, timeout=40):
+    last = None
+    for i in range(tries):
+        try:
+            r = http.get(url, timeout=timeout)
+            if r.status_code in (403, 404):
+                return None
+            r.raise_for_status()
+            return r.content if raw else r.json()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(2 + 3 * i)
+    log("   falló", url[:90], last)
+    return None
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def am2dec(v):
+    try:
+        x = float(str(v).replace("+", "").strip())
+    except (TypeError, ValueError):
+        return None
+    if abs(x) < 100:
+        return None
+    return round(1 + x / 100, 3) if x > 0 else round(1 + 100 / abs(x), 3)
+
+
+def num(v):
+    try:
+        return float(re.sub(r"^[ou]", "", str(v).strip().lower()).replace("+", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------------------------------------------------------------- partidos y líneas (ESPN)
+def parse_odds(comp):
+    od = (comp.get("odds") or [None])[0]
+    if not od:
+        return None
+    ml, ps, tt = od.get("moneyline") or {}, od.get("pointSpread") or {}, od.get("total") or {}
+    def g(d, *ks):
+        for k in ks:
+            d = (d or {}).get(k)
+        return d
+    line = {
+        "book": ((od.get("provider") or {}).get("name") or "DraftKings").replace("Draft Kings", "DraftKings"),
+        "total": num(od.get("overUnder")) if od.get("overUnder") is not None else num(g(tt, "over", "close", "line")),
+        "over": am2dec(g(tt, "over", "close", "odds")), "under": am2dec(g(tt, "under", "close", "odds")),
+        "spreadHome": num(g(ps, "home", "close", "line")),
+        "spreadHomeOdds": am2dec(g(ps, "home", "close", "odds")), "spreadAwayOdds": am2dec(g(ps, "away", "close", "odds")),
+        "mlHome": am2dec(g(ml, "home", "close", "odds")), "mlAway": am2dec(g(ml, "away", "close", "odds")),
+        "open": {"total": num(g(tt, "over", "open", "line")), "spreadHome": num(g(ps, "home", "open", "line")),
+                 "mlHome": am2dec(g(ml, "home", "open", "odds")), "mlAway": am2dec(g(ml, "away", "open", "odds"))},
+    }
+    if line["spreadHome"] is None and od.get("details"):
+        p = str(od["details"]).split()
+        if len(p) == 2 and num(p[1]) is not None:
+            home = next((c for c in comp.get("competitors", []) if c.get("homeAway") == "home"), {})
+            v = num(p[1])
+            line["spreadHome"] = v if p[0] == (home.get("team") or {}).get("abbreviation") else -v
+    if line["total"] is None and line["spreadHome"] is None and line["mlHome"] is None:
+        return None
+    return line
+
+
+def scoreboard(week=None):
+    url = f"{SITE}/scoreboard" + (f"?week={week}&seasontype=2" if week else "")
+    data = get(url) or {}
+    season = (data.get("season") or {}).get("year")
+    wk = (data.get("week") or {}).get("number")
+    stype = (data.get("season") or {}).get("type")
+    games, teams = [], {}
+    for e in data.get("events", []):
+        comp = (e.get("competitions") or [{}])[0]
+        side = {}
+        for c in comp.get("competitors", []):
+            t = c.get("team") or {}
+            a = t.get("abbreviation")
+            rec = next((r.get("summary") for r in c.get("records") or [] if r.get("type") == "total"), "")
+            side[c.get("homeAway")] = (a, c)
+            teams[a] = {"id": t.get("id"), "name": t.get("displayName"), "short": t.get("shortDisplayName") or t.get("name"),
+                        "color": "#" + (t.get("color") or "0E1116"), "alt": "#" + (t.get("alternateColor") or "FFFFFF"), "rec": rec}
+        if "home" not in side or "away" not in side:
+            continue
+        stt = (comp.get("status") or e.get("status") or {})
+        ty = stt.get("type") or {}
+        w = e.get("weather") or comp.get("weather") or {}
+        ven = comp.get("venue") or {}
+        games.append({
+            "id": e.get("id"), "utc": e.get("date"), "home": side["home"][0], "away": side["away"][0],
+            "venue": ven.get("fullName"), "indoor": bool(ven.get("indoor")),
+            "weather": {"txt": w.get("displayValue"), "t": w.get("temperature")} if w else None,
+            "state": ty.get("state"), "done": bool(ty.get("completed")),
+            "sh": int(side["home"][1].get("score") or 0), "sa": int(side["away"][1].get("score") or 0),
+            "detail": ty.get("shortDetail") or ty.get("detail"),
+            "lines": parse_odds(comp),
+            "tv": ", ".join(n for b in comp.get("broadcasts") or [] for n in b.get("names") or []),
+        })
+    return season, wk, stype, games, teams
+
+
+# ---------------------------------------------------------------- modelo antes del partido
+def model_for(games, season, week, prev):
+    try:
+        g = M.load_games()
+    except Exception as e:  # noqa: BLE001
+        log("   nflverse no respondió:", e)
+        return
+    # Líneas de DraftKings más recientes en lugar de las de nflverse (que se actualizan menos)
+    for x in games:
+        h, a = ESPN2NV.get(x["home"], x["home"]), ESPN2NV.get(x["away"], x["away"])
+        m = (g.season == season) & (g.week == week) & (g.home_team == h) & (g.away_team == a)
+        L = x.get("lines") or {}
+        if m.any():
+            if L.get("spreadHome") is not None:
+                g.loc[m, "spread_line"] = -L["spreadHome"]
+            if L.get("total") is not None:
+                g.loc[m, "total_line"] = L["total"]
+    f = M.features(g)
+    cm, ct, hist = M.fit_until(f, season, week)
+    hist = hist.assign(pm=M._pred(cm, hist[M.FM].values))
+    sdT = float(np.std(hist["T"] - M._pred(ct, hist[M.FT].values)))
+    from math import erf, sqrt
+    Phi = lambda z: 0.5 * (1 + erf(z / sqrt(2)))  # noqa: E731
+    old = {x["id"]: x.get("model") for x in (prev.get("games") or []) if x.get("model")}
+    for x in games:
+        if x["state"] != "pre" and old.get(x["id"]):           # congelado al empezar el partido
+            x["model"] = old[x["id"]]
+            continue
+        h, a = ESPN2NV.get(x["home"], x["home"]), ESPN2NV.get(x["away"], x["away"])
+        r = f[(f.season == season) & (f.week == week) & (f.home_team == h) & (f.away_team == a)]
+        if r.empty:
+            continue
+        r = r.iloc[0]
+        X = np.nan_to_num(r[M.FM].values.astype(float)); Y = np.nan_to_num(r[M.FT].values.astype(float))
+        pm = float(M._pred(cm, X[None, :])[0]); pt = float(M._pred(ct, Y[None, :])[0])
+        ph, pa = (pt + pm) / 2, (pt - pm) / 2
+        L = x.get("lines") or {}
+        mdl = {"pts": [round(ph, 1), round(pa, 1)],
+               "qh": [round(v, 1) for v in ph * M.SHARES], "qa": [round(v, 1) for v in pa * M.SHARES],
+               "pWinHome": round(M.cover_prob(hist, pm, 0), 3), "exp": round(pt, 1), "margin": round(pm, 1),
+               "t": now_iso()}
+        if L.get("spreadHome") is not None:
+            mdl["pCoverHome"] = round(M.cover_prob(hist, pm, -L["spreadHome"]), 3)
+            mdl["spreadHome"] = L["spreadHome"]
+        if L.get("total") is not None:
+            mdl["pOver"] = round(1 - Phi((L["total"] - pt) / sdT), 3)
+            mdl["total"] = L["total"]
+        x["model"] = mdl
+
+
+# ---------------------------------------------------------------- lesiones
+def injuries(teams_playing):
+    data = get(f"{SITE}/injuries", timeout=90) or {}
+    out = []
+    for team in data.get("injuries", []):
+        for i in team.get("injuries", []):
+            ath = i.get("athlete") or {}
+            t = (ath.get("team") or {}).get("abbreviation")
+            if t not in teams_playing:
+                continue
+            pid = 0
+            for l in ath.get("links", []):
+                m = re.search(r"/id/(\d+)", l.get("href", ""))
+                if m:
+                    pid = int(m.group(1)); break
+            det = i.get("details") or {}
+            txt = (i.get("shortComment") or "") + " " + (i.get("longComment") or "")
+            out.append({"id": pid, "n": ath.get("displayName") or "", "t": t,
+                        "pos": (ath.get("position") or {}).get("abbreviation") or "",
+                        "s": i.get("status") or "", "part": det.get("type") or "",
+                        "susp": "suspen" in (txt + (i.get("status") or "")).lower(), "d": i.get("date") or ""})
+    return out
+
+
+# ---------------------------------------------------------------- jugadores y defensa (nflverse)
+COLS = ["attempts", "completions", "passing_yards", "passing_tds", "passing_interceptions",
+        "carries", "rushing_yards", "rushing_tds", "targets", "receptions", "receiving_yards", "receiving_tds"]
+# índice en cada partido guardado: [semana_clave, rival, *COLS]
+GROUPS = {"PY": "passing_yards", "PC": "completions", "PTD": "passing_tds", "RY": "rushing_yards",
+          "CAR": "carries", "REC": "receptions", "RECY": "receiving_yards"}
+DEF_POS = {"PY": ["QB"], "PC": ["QB"], "PTD": ["QB"], "RY": ["RB", "QB"], "CAR": ["RB"], "REC": ["WR", "TE", "RB"], "RECY": ["WR", "TE", "RB"]}
+
+
+def csv_rel(path):
+    b = get(f"{REL}/{path}", raw=True, timeout=120)
+    return pd.read_csv(io.BytesIO(b), low_memory=False) if b else None
+
+
+def players_and_defense(season, teams_playing):
+    frames = [csv_rel(f"stats_player/stats_player_week_{y}.csv") for y in (season - 1, season)]
+    frames = [x for x in frames if x is not None]
+    pl = csv_rel("players/players.csv")
+    if not frames or pl is None:
+        return [], {}
+    S = pd.concat(frames)
+    S = S[S.season_type == "REG"].copy()
+    S["k"] = S.season * 100 + S.week
+    for c in COLS:
+        S[c] = pd.to_numeric(S[c], errors="coerce").fillna(0)
+    espn = dict(zip(pl.gsis_id, pl.espn_id))
+    # Defensa: lo que permite cada equipo a cada grupo (vs promedio de la liga), con más peso a lo reciente
+    dfac = {}
+    for st, col in GROUPS.items():
+        d = S[S.position.isin(DEF_POS[st])]
+        allow = d.groupby(["opponent_team", "k"])[col].sum().reset_index().sort_values("k")
+        lg = allow.groupby("k")[col].mean()
+        allow["rel"] = allow[col] / allow.k.map(lg).replace(0, np.nan)
+        for t, s in allow.groupby("opponent_team"):
+            v = s.rel.fillna(1).ewm(alpha=0.2).mean().iloc[-1]
+            dfac.setdefault(NV2ESPN.get(t, t), {})[st] = round(float(v), 3)
+    # Rango de cada defensa (1 = la que menos permite)
+    for st in GROUPS:
+        order = sorted(dfac, key=lambda t: dfac[t].get(st, 1))
+        for i, t in enumerate(order):
+            dfac[t][st + "_rk"] = i + 1
+    # Jugadores: QB, RB, WR, TE con partidos recientes en su equipo actual
+    S = S[S.position.isin(["QB", "RB", "WR", "TE"])]
+    last_k = S.k.max()
+    out = []
+    for pid, g in S.sort_values("k").groupby("player_id"):
+        t = NV2ESPN.get(g.team.iloc[-1], g.team.iloc[-1])
+        if t not in teams_playing or g.k.iloc[-1] < last_k - 100:   # sin jugar casi un año
+            continue
+        use = g.attempts + g.carries + g.targets
+        if use.tail(8).sum() < 6:
+            continue
+        eid = espn.get(pid)
+        try:
+            eid = int(float(eid))
+        except (TypeError, ValueError):
+            eid = None
+        rows = [[int(r.k), NV2ESPN.get(r.opponent_team, r.opponent_team)] + [int(getattr(r, c)) for c in COLS]
+                for r in g.tail(12).itertuples()]
+        out.append({"id": eid or pid, "espn": bool(eid), "n": g.player_display_name.iloc[-1], "t": t,
+                    "pos": g.position.iloc[-1], "g": rows})
+    return out, dfac
+
+
+def probable_starters(players, inj):
+    out_ids = {i["id"] for i in inj if re.search(r"out|reserve|suspen|doubtful", i["s"], re.I)}
+    by = {}
+    for p in players:
+        by.setdefault(p["t"], []).append(p)
+    st = {}
+    I = {c: i + 2 for i, c in enumerate(COLS)}
+    for t, ps in by.items():
+        last = max(r[0] for p in ps for r in p["g"])
+        def score(p, col, n=2):
+            return sum(r[I[col]] for r in p["g"] if r[0] >= last - (n - 1)) if p["g"] else 0
+        pick = {}
+        for pos, col in (("QB", "attempts"), ("RB", "carries"), ("WR", "targets"), ("TE", "targets")):
+            c = sorted([p for p in ps if p["pos"] == pos and p["id"] not in out_ids], key=lambda p: -score(p, col))
+            if c and score(c[0], col) > 0:
+                pick[pos] = c[0]["id"]
+        st[t] = pick
+    return st
+
+
+# ---------------------------------------------------------------- líneas de props (DraftKings vía ESPN)
+PROP_MAP = {"Total Passing Yards": "PY", "Total Pass Completions": "PC", "Total Passing Touchdowns": "PTD",
+            "Total Rushing Yards": "RY", "Total Carries": "CAR", "Total Receiving Yards": "RECY",
+            "Total Receptions": "REC", "Total Interceptions Thrown": "INT"}
+
+
+def props(games):
+    out, unknown = {}, set()
+    for x in games:
+        if x["state"] != "pre":
+            continue
+        page, items = 1, []
+        while page <= 4:
+            j = get(f"{CORE}/events/{x['id']}/competitions/{x['id']}/odds/100/propBets?limit=1000&page={page}") or {}
+            items += j.get("items", [])
+            if page >= int(j.get("pageCount") or 1):
+                break
+            page += 1
+        for it in items:
+            name = re.sub(r"\s*\(incl\. overtime\)", "", (it.get("type") or {}).get("name", "")).strip()
+            k = PROP_MAP.get(name)
+            if not k:
+                unknown.add(name); continue
+            m = re.search(r"/athletes/(\d+)", (it.get("athlete") or {}).get("$ref", ""))
+            try:
+                cur = float(((it.get("current") or {}).get("target") or {}).get("value"))
+            except (TypeError, ValueError):
+                continue
+            op = ((it.get("open") or {}).get("target") or {}).get("value")
+            if m:
+                out.setdefault(m.group(1), {})[k] = [cur, op]
+    if unknown:
+        log("   props sin usar:", ", ".join(sorted(unknown))[:400])
+    return out
+
+
+# ---------------------------------------------------------------- movimiento de líneas
+def record_lines(games):
+    try:
+        H = json.load(open(HIST))
+    except Exception:  # noqa: BLE001
+        H = {}
+    t = now_iso()
+    for x in games:
+        L = x.get("lines")
+        if not L or x["state"] != "pre":
+            continue
+        row = [t, L.get("total"), L.get("spreadHome"), L.get("mlHome"), L.get("mlAway")]
+        h = H.setdefault(x["id"], [])
+        if not h and L.get("open", {}).get("total") is not None:
+            o = L["open"]
+            h.append(["open", o.get("total"), o.get("spreadHome"), o.get("mlHome"), o.get("mlAway")])
+        if not h or h[-1][1:] != row[1:]:
+            h.append(row)
+    keep = {x["id"] for x in games}
+    H = {k: v for k, v in H.items() if k in keep or len(H) < 120}
+    json.dump(H, open(HIST, "w"), separators=(",", ":"))
+    return H
+
+
+def main():
+    try:
+        prev = json.load(open(OUT))
+    except Exception:  # noqa: BLE001
+        prev = {}
+    season, week, stype, games, teams = scoreboard()
+    if not games:
+        log("Sin partidos de la NFL en ESPN"); return
+    log(f"NFL {season} semana {week}: {len(games)} partidos")
+    playing = {x["home"] for x in games} | {x["away"] for x in games}
+    if stype == 2:
+        model_for(games, season, week, prev)
+    inj = injuries(playing)
+    log(f"   lesiones: {len(inj)}")
+    players, dfac = players_and_defense(season, playing)
+    log(f"   jugadores: {len(players)}")
+    starters = probable_starters(players, inj)
+    pr = props(games)
+    log(f"   props DraftKings: {len(pr)} jugadores")
+    if not pr and prev.get("props"):
+        pr = prev["props"]                      # se queda con las últimas si ESPN ya las quitó
+    hist = record_lines(games)
+    data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
+            "inj": inj, "players": players, "def": dfac, "starters": starters, "props": pr,
+            "hist": {k: v for k, v in hist.items() if k in {x["id"] for x in games}}}
+    json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
+    log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()
