@@ -137,10 +137,14 @@
     if (m.pOver != null && m.total != null) { const ov = m.pOver >= 0.5; out.tot = { over: ov, line: m.total, p: ov ? m.pOver : 1 - m.pOver }; }
     // Valor con cuota de 1.7 o más (DraftKings)
     const cand = [];
-    const add = (k, tm, txt, p, odds) => { if (odds && odds >= 1.7 && p - 1 / odds >= 0.03 && p - 1 / odds <= 0.15) cand.push({ k, tm, txt, p, odds, ev: p - 1 / odds }); };
+    const add = (k, tm, txt, p, odds) => { if (odds && odds >= 1.7 && p - 1 / odds >= 0.03 && p - 1 / odds <= 0.15) cand.push({ k, tm, txt, p, odds, ev: p - 1 / odds, book: "DK" }); };
     add("GANADOR", g.home, `${tShort(g.home)} gana`, pH, L.mlHome); add("GANADOR", g.away, `${tShort(g.away)} gana`, 1 - pH, L.mlAway);
     if (m.pCoverHome != null && L.spreadHome != null && L.spreadHome === m.spreadHome) { add("HÁNDICAP", g.home, `${tShort(g.home)} ${sg(L.spreadHome)}`, m.pCoverHome, L.spreadHomeOdds); add("HÁNDICAP", g.away, `${tShort(g.away)} ${sg(-L.spreadHome)}`, 1 - m.pCoverHome, L.spreadAwayOdds); }
     if (m.pOver != null && L.total === m.total) { add("TOTAL", null, `Más de ${r1(L.total)}`, m.pOver, L.over); add("TOTAL", null, `Menos de ${r1(L.total)}`, 1 - m.pOver, L.under); }
+    const km = kMain(g); const kv = (o) => { if (o.v != null && o.v < 2000) return; const odds = 1 / o.kp; if (odds >= 1.7 && odds <= 3 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) cand.push({ k: o.k, tm: o.tm, txt: o.txt, p: o.p, odds, ev: o.p - o.kp, book: "Kalshi" }); };
+    if (km.winH != null) { kv({ k: "GANADOR", tm: g.home, txt: `${tShort(g.home)} gana`, p: pH, kp: km.winH }); kv({ k: "GANADOR", tm: g.away, txt: `${tShort(g.away)} gana`, p: 1 - pH, kp: 1 - km.winH }); }
+    km.spAll.forEach((r) => { const ph = pMargin(m, r.x); kv({ k: "HÁNDICAP", tm: g.home, txt: `${tShort(g.home)} ${sg(-r.x)}`, p: ph, kp: r.p, v: r.v }); kv({ k: "HÁNDICAP", tm: g.away, txt: `${tShort(g.away)} ${sg(r.x)}`, p: 1 - ph, kp: 1 - r.p, v: r.v }); });
+    km.totAll.forEach((r) => { const po = pTotal(m, r.L); kv({ k: "TOTAL", tm: null, txt: `Más de ${r1(r.L)}`, p: po, kp: r.p, v: r.v }); kv({ k: "TOTAL", tm: null, txt: `Menos de ${r1(r.L)}`, p: 1 - po, kp: 1 - r.p, v: r.v }); });
     out.val = cand.sort((a, b) => b.ev - a.ev)[0] || null;
     // Calificación al terminar
     const s = live.sb[g.id] || {}; const done = g.done || s.done;
@@ -151,6 +155,21 @@
       if (out.sp) { const c = M + m.spreadHome; out.sp.res = c === 0 ? "push" : (c > 0) === (out.sp.tm === g.home) ? "ok" : "ko"; }
       if (out.tot) out.tot.res = T === m.total ? "push" : (T > m.total) === out.tot.over ? "ok" : "ko";
     }
+    return out;
+  }
+
+  // Kalshi: líneas principales (las más cercanas al 50%) y probabilidad IA para cualquier línea
+  const pMargin = (m, x) => Phi((m.margin - x) / 13.5);                 // P(local gana por más de x)
+  const pTotal = (m, L) => 1 - Phi((L - m.exp) / 13.3);                  // P(total > L)
+  function kMain(g) {
+    const K = g.kalshi || {}; const out = {};
+    if (K.win && K.win[g.home] != null) out.winH = K.win[g.home];
+    const sp = (K.spread || []).filter((r) => r[0] === g.home || r[0] === g.away).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] }));
+    if (sp.length) out.sp = sp.reduce((a, b) => (Math.abs(b.p - 0.5) < Math.abs(a.p - 0.5) ? b : a));
+    out.spAll = sp;
+    const tt = (K.total || []).map((r) => ({ L: r[0], p: r[1], v: r[2] }));
+    if (tt.length) out.tot = tt.reduce((a, b) => (Math.abs(b.p - 0.5) < Math.abs(a.p - 0.5) ? b : a));
+    out.totAll = tt;
     return out;
   }
   const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
@@ -246,7 +265,7 @@
     const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—");
     const tD = Date.parse(D.updated) || null, tL = live.sbT || null;
     const anyLive = D.games.some((x) => lvState(x) === "in");
-    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tD))}"></i>DraftKings</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${anyLive ? dot(ago(tL)) : "na"}"></i>En vivo</span><b>${anyLive ? hm(tL) : "—"}</b></div></div>
+    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tD))}"></i>DraftKings</span><b>${hm(tD)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
       <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
     el.innerHTML = `<div class="nf">${srcs}${nav}${st.pid && st.tab === "ia" ? "" : gsel}${body}
@@ -271,12 +290,25 @@
     const score = v.final ? `<b>${v.final.sa} – ${v.final.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
     const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e(t(g.away).rec || "")} · visita</span></div>
       <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e(t(g.home).rec || "")} · local</span></div></div>`;
-    const row = (icon, k, val, p, res) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div></div>${resChip(res)}${pctBox(p)}</div>`;
-    let rows = row(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, v.win.p, v.win.res);
-    if (v.sp) rows += row(crest(v.sp.tm), "Hándicap · DraftKings", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, v.sp.p, v.sp.res);
-    if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp)}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}`, v.tot.p, v.tot.res);
+    const row = (icon, k, val, p, res, sub) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${resChip(res)}${pctBox(p)}</div>`;
+    const L = g.lines || {}, km = kMain(g), hasK = !!(km.winH != null || km.sp || km.tot);
+    const book = hasK && st.book === "k" ? "k" : "dk";
+    const bookSeg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${book === "dk"}">DraftKings</button><button data-book="k" aria-pressed="${book === "k"}">Kalshi</button></div>` : "";
+    let rows = "";
+    if (book === "dk") {
+      const imp = (a, b) => (a && b ? (1 / a) / (1 / a + 1 / b) : null);
+      const wImp = imp(v.win.tm === g.home ? L.mlHome : L.mlAway, v.win.tm === g.home ? L.mlAway : L.mlHome);
+      rows = row(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, v.win.p, v.win.res, wImp ? `DraftKings ${pc(wImp)}%` : "");
+      if (v.sp) rows += row(crest(v.sp.tm), "Hándicap · DraftKings", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, v.sp.p, v.sp.res);
+      if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp)}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}`, v.tot.p, v.tot.res);
+    } else {
+      const fin = v.final; const M = fin ? fin.sh - fin.sa : null, T = fin ? fin.sh + fin.sa : null;
+      if (km.winH != null) { const h = m.pWinHome >= 0.5; const kp = h ? km.winH : 1 - km.winH; rows += row(crest(h ? g.home : g.away), "Ganador · Kalshi", `${e(tShort(h ? g.home : g.away))} gana`, h ? m.pWinHome : 1 - m.pWinHome, fin ? (M === 0 ? "push" : (M > 0) === h ? "ok" : "ko") : null, `Kalshi ${pc(kp)}%`); }
+      if (km.sp) { const ph = pMargin(m, km.sp.x), h = ph >= 0.5; rows += row(crest(h ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(h ? g.home : g.away))} ${sg(h ? -km.sp.x : km.sp.x)}`, h ? ph : 1 - ph, fin ? (M === km.sp.x ? "push" : (M > km.sp.x) === h ? "ok" : "ko") : null, `Kalshi ${pc(h ? km.sp.p : 1 - km.sp.p)}%`); }
+      if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · Kalshi · esperamos ${Math.round(m.exp)}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, `Kalshi ${pc(ov ? km.tot.p : 1 - km.tot.p)}%`); }
+    }
     const q = [0, 1, 2, 3].map((i) => `<div>Q${i + 1}<b>${Math.round(m.qa[i])}–${Math.round(m.qh[i])}</b></div>`).join("") + `<div class="nffin">Final<b>${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</b></div>`;
-    const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · DK ${pc(1 / v.val.odds)}%</div></div></section>` : "";
+    const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · ${v.val.book} ${pc(1 / v.val.odds)}%</div></div></section>` : "";
     const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? `${W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C · " : ""}${e(climaEs(W.txt))}` : "";
     // Lesiones y suspensiones
     const injT = st.injT && [g.home, g.away].includes(st.injT) ? st.injT : g.away;
@@ -290,7 +322,7 @@
     const luT = st.luT && [g.home, g.away].includes(st.luT) ? st.luT : g.away;
     const s = (D.starters || {})[luT] || {};
     const lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div><span class="p">${pos}</span><b>${p ? e(p.n) : "—"}</b>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
-    return `<section class="nf-card">${head}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
+    return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
       ${topHTML(g)}
       <section class="nf-card"><div class="nf-h"><b>Lesiones y suspensiones</b><small>reporte oficial</small></div>${toggle("inj", injT)}<div>${injRows}</div>${injMore}</section>
@@ -556,20 +588,26 @@
     const sides = st.oKind === "total" ? [["o", "Más"], ["u", "Menos"]] : [["a", tShort(g.away), g.away], ["h", tShort(g.home), g.home]];
     let side = st.oSide && sides.some((x) => x[0] === st.oSide) ? st.oSide : sides[0][0];
     const sideSeg = `<div class="nf-seg two" role="group" aria-label="Lado">${sides.map(([k, n, ab]) => `<button data-os="${k}" aria-pressed="${k === side}">${ab ? crest(ab, "s") : ""}${e(n)}</button>`).join("")}</div>`;
-    if (!H.length) return seg + sideSeg + `<div class="nf-empty">Todavía no hay movimiento guardado para este partido. Se registra cada vez que DraftKings cambia algo.</div>`;
-    const endT = pre ? Date.now() : Math.max(...H.filter((r) => r[0] !== "open").map((r) => Date.parse(r[0])), 0) || Date.now();
+    const HK = ((D.hist || {})["k:" + g.id] || []).filter((r) => r);
+    const ob = HK.length && st.oBook === "k" ? "k" : "dk";
+    const bookSeg = HK.length ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-ob="dk" aria-pressed="${ob === "dk"}">DraftKings</button><button data-ob="k" aria-pressed="${ob === "k"}">Kalshi</button></div>` : "";
+    const HH = ob === "k" ? HK : H;
+    if (!HH.length) return seg + sideSeg + `<div class="nf-empty">Todavía no hay movimiento guardado para este partido. Se registra cada vez que DraftKings cambia algo.</div>`;
+    const endT = pre ? Date.now() : Math.max(...HH.filter((r) => r[0] !== "open").map((r) => Date.parse(r[0])), 0) || Date.now();
+    const inv = (x) => (x ? 1 / x : null);
     let lineS = null, oddS = null, fmt, goodUp, title, meaning = "";
     if (st.oKind === "total") {
-      lineS = series(H, (r) => r[1], endT); oddS = series(H, (r) => (side === "o" ? r[5] : r[6]), endT);
+      lineS = series(HH, (r) => r[1], endT); oddS = ob === "k" ? series(HH, (r) => (r[2] == null ? null : side === "o" ? inv(r[2]) : inv(1 - r[2])), endT) : series(HH, (r) => (side === "o" ? r[5] : r[6]), endT);
       fmt = (v) => r1(v); goodUp = side === "u"; title = `${side === "o" ? "Más" : "Menos"} de`;
     } else if (st.oKind === "sp") {
-      lineS = series(H, (r) => (r[2] == null ? null : side === "h" ? r[2] : -r[2]), endT); oddS = series(H, (r) => (side === "h" ? r[7] : r[8]), endT);
+      const ix = ob === "k" ? 3 : 2;
+      lineS = series(HH, (r) => (r[ix] == null ? null : side === "h" ? r[ix] : -r[ix]), endT); oddS = ob === "k" ? null : series(HH, (r) => (side === "h" ? r[7] : r[8]), endT);
       fmt = (v) => sg(v); goodUp = true; title = `${tShort(side === "h" ? g.home : g.away)}`;
     } else {
-      oddS = series(H, (r) => (side === "h" ? r[3] : r[4]), endT); fmt = (v) => v.toFixed(2); goodUp = true; title = `${tShort(side === "h" ? g.home : g.away)} gana`;
+      oddS = ob === "k" ? series(HH, (r) => inv(side === "h" ? r[4] : r[5]), endT) : series(HH, (r) => (side === "h" ? r[3] : r[4]), endT); fmt = (v) => v.toFixed(2); goodUp = true; title = `${tShort(side === "h" ? g.home : g.away)} gana`;
     }
     const main = lineS || oddS;
-    if (!main) return seg + sideSeg + `<div class="nf-empty">Sin datos de esta línea.</div>`;
+    if (!main) return seg + bookSeg + sideSeg + `<div class="nf-empty">Sin datos de esta línea.</div>`;
     const first = main[0][1], last = main[main.length - 1][1], diff = last - first;
     const easier = st.oKind === "ml" ? diff > 0 : goodUp ? diff > 0 : diff < 0;    // la apuesta paga más o es más fácil
     if (!diff) meaning = "Sin movimiento desde que abrió.";
@@ -587,7 +625,7 @@
       else ok = side === "h" ? sh > sa : sa > sh;
       res = `<div class="nf-mv">Terminó ${sa}–${sh} · <b>${e(title)} ${st.oKind === "ml" ? "" : fmt(last)}</b> ${ok == null ? '<span class="nf-res push">Empate</span>' : ok ? '<span class="nf-res ok">✓ Se dio</span>' : '<span class="nf-res ko">✕ No se dio</span>'}</div>`;
     }
-    return seg + sideSeg + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(tShort(g.away))} @ ${e(tShort(g.home))}</b><small>DraftKings</small></div>
+    return seg + bookSeg + sideSeg + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(tShort(g.away))} @ ${e(tShort(g.home))}</b><small>${ob === "k" ? "Kalshi" : "DraftKings"}</small></div>
       <div class="nf-mv"><span>${e(title)}</span><span style="flex-grow:1"></span><span>Abrió <b>${fmt(first)}</b></span><span>→</span><span>${pre ? "Ahora" : "Cierre"} <b class="${diff ? (easier ? "up" : "dn") : ""}">${fmt(last)}</b></span></div>
       ${stepChart(main, fmt, st.oKind === "ml" ? true : goodUp, endLbl)}${oddTxt}<div class="nf-note" style="text-align:left">${meaning}</div>${res}</section>`;
   }
@@ -625,6 +663,8 @@
     el.querySelectorAll("[data-more]").forEach((b) => b.onclick = () => { st.more = b.dataset.more; rr(true); });
     el.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => { st.oKind = b.dataset.ok; st.oSide = null; st.more = false; rr(true); });
     el.querySelectorAll("[data-os]").forEach((b) => b.onclick = () => { st.oSide = b.dataset.os; rr(true); });
+    el.querySelectorAll("[data-book]").forEach((b) => b.onclick = () => { st.book = b.dataset.book; rr(true); });
+    el.querySelectorAll("[data-ob]").forEach((b) => b.onclick = () => { st.oBook = b.dataset.ob; rr(true); });
     el.querySelectorAll("[data-pmt]").forEach((b) => b.onclick = () => { st.pmT = b.dataset.pmt; rr(true); });
     el.querySelectorAll("[data-top]").forEach((b) => b.onclick = () => { st.topT = b.dataset.top; rr(true); });
     const pt = $("#nfPT", el); if (pt) pt.onchange = () => { st.pT = pt.value; st.more = false; rr(true); };

@@ -336,6 +336,64 @@ def props(games):
     return out
 
 
+
+# ---------------------------------------------------------------- Kalshi (ganador, hándicap y total)
+K_SERIES = {"win": "KXNFLGAME", "spread": "KXNFLSPREAD", "total": "KXNFLTOTAL"}
+K_ALIAS = {"WSH": ["WSH", "WAS"], "LAR": ["LAR", "LA"], "JAX": ["JAX", "JAC"], "LV": ["LV", "LVR"], "KC": ["KC"], "NO": ["NO", "NOS"],
+           "SF": ["SF"], "TB": ["TB"], "GB": ["GB"], "NE": ["NE"]}
+
+
+def kalshi(games):
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import kalshi as K
+    except Exception as e:  # noqa: BLE001
+        log("   Kalshi no disponible:", e); return {}
+    al = lambda a: K_ALIAS.get(a, [a])  # noqa: E731
+    keys = {}
+    for g in games:
+        for a in al(g["away"]):
+            for h in al(g["home"]):
+                keys[a + h] = g
+    code2abbr = {}
+    for g in games:
+        for ab in (g["home"], g["away"]):
+            for c in al(ab):
+                code2abbr.setdefault(g["id"], {})[c] = ab
+    out = {}
+    for kind, series in K_SERIES.items():
+        try:
+            ms = K._markets(series)
+        except K.Blocked:
+            log("   Kalshi: demasiadas peticiones, se conserva lo anterior"); break
+        except Exception as e:  # noqa: BLE001
+            log("   Kalshi", series, e); continue
+        n = 0
+        for m in ms:
+            tail = (m.get("event_ticker") or "").split("-")[-1]
+            g = keys.get(tail[7:]) if len(tail) > 7 else None
+            if not g:
+                continue
+            mid = K._mid(m)
+            if mid is None:
+                continue
+            e = out.setdefault(g["id"], {})
+            team = code2abbr[g["id"]].get(re.sub(r"[0-9.]+$", "", (m.get("ticker") or "").split("-")[-1]))
+            strike = m.get("floor_strike")
+            if kind == "win" and team:
+                e.setdefault("win", {})[team] = mid; n += 1
+            elif kind == "spread" and team and strike is not None:
+                e.setdefault("spread", []).append([team, float(strike), mid, K._vol(m)]); n += 1
+            elif kind == "total" and strike is not None:
+                e.setdefault("total", []).append([float(strike), mid, K._vol(m)]); n += 1
+        log(f"   Kalshi {series}: {len(ms)} mercados, {n} usados")
+        time.sleep(1.2)
+    for e in out.values():
+        for k in ("spread", "total"):
+            if k in e:
+                e[k].sort(key=lambda x: (x[0], x[1]) if isinstance(x[0], str) else x[0])
+    return out
+
 # ---------------------------------------------------------------- movimiento de líneas
 def record_lines(games, props_now=None):
     """Historial de líneas: [hora, total, hándicap local, ML local, ML visita, Más, Menos, cuota hándicap local, cuota visita].
@@ -357,6 +415,18 @@ def record_lines(games, props_now=None):
             h.append(["open", o.get("total"), o.get("spreadHome"), o.get("mlHome"), o.get("mlAway"), None, None, None, None])
         if not h or h[-1][1:] != row[1:]:
             h.append(row)
+    for x in games:
+        K = x.get("kalshi") or {}
+        if x["state"] != "pre" or not K:
+            continue
+        mt = min(K.get("total") or [[None, 9]], key=lambda r: abs(r[1] - 0.5))
+        sp = [(r[1] if r[0] == x["home"] else -r[1], r[2] if r[0] == x["home"] else 1 - r[2]) for r in K.get("spread") or []]
+        ms = min(sp or [(None, 9)], key=lambda r: abs(r[1] - 0.5))
+        w = K.get("win") or {}
+        row = [t, mt[0], mt[1] if mt[0] is not None else None, -ms[0] if ms[0] is not None else None, w.get(x["home"]), w.get(x["away"])]
+        h = H.setdefault("k:" + x["id"], [])
+        if not h or h[-1][1:] != row[1:]:
+            h.append(row)
     for pid, ks in (props_now or {}).items():
         for k, (cur, op) in ks.items():
             h = H.setdefault(f"p:{pid}:{k}", [])
@@ -366,7 +436,7 @@ def record_lines(games, props_now=None):
                 h.append([t, cur])
     keep = {x["id"] for x in games}
     live_p = set(props_now or {})
-    H = {k: v for k, v in H.items() if (k in keep) or (k.startswith("p:") and k.split(":")[1] in live_p)}
+    H = {k: v for k, v in H.items() if (k in keep) or (k.startswith("k:") and k[2:] in keep) or (k.startswith("p:") and k.split(":")[1] in live_p)}
     json.dump(H, open(HIST, "w"), separators=(",", ":"))
     return H
 
@@ -392,10 +462,15 @@ def main():
     log(f"   props DraftKings: {len(pr)} jugadores")
     if not pr and prev.get("props"):
         pr = prev["props"]                      # se queda con las últimas si ESPN ya las quitó
+    kal = kalshi([x for x in games if x["state"] != "post"])
+    old = {x["id"]: x.get("kalshi") for x in (prev.get("games") or []) if x.get("kalshi")}
+    for x in games:
+        x["kalshi"] = kal.get(x["id"]) or (old.get(x["id"]) if x["state"] != "pre" else None)
+    data_k = now_iso() if kal else prev.get("kalshiUpdated")
     hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
             "inj": inj, "players": players, "def": dfac, "starters": starters, "props": pr,
-            "hist": hist}
+            "hist": hist, "kalshiUpdated": data_k}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")
 
