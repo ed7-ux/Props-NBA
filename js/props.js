@@ -244,8 +244,9 @@ function renderResult() {
     const ck = lb.clk || {}, P0 = ck.p || 0;
     const [mm, ss] = String(ck.c || "0:00").split(":").map((x) => parseFloat(x) || 0), cl = mm + ss / 60;
     const Ttot = 48 + Math.max(0, P0 - 4) * 5;
-    const E = done ? Ttot : P0 <= 0 ? 0 : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
-    const qTxt = done ? "Final" : P0 <= 4 ? `Q${P0} ${ck.c || ""}` : `T. extra ${ck.c || ""}`;
+    const mp0 = lb.ps && lb.ps[p.id] ? lb.ps[p.id][3] || 0 : 0;   // sin reloj todavía: se estima por sus minutos jugados
+    const E = done ? Ttot : P0 <= 0 ? Math.min(47, mp0 / 0.7) : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
+    const qTxt = done ? "Final" : P0 <= 0 ? "cargando reloj…" : P0 <= 4 ? `Q${P0} ${ck.c || ""}` : `T. extra ${ck.c || ""}`;
     const scoreTxt = ck.h != null ? `${esc(g.away)} ${ck.a} – ${ck.h} ${esc(g.home)}` : "";
     const ps = lb.ps && lb.ps[p.id];
     const head = `<div class="lvh"><span>${done ? "" : `<i class="lvdot"></i>`}${done ? "Terminó" : "En vivo"} · ${qTxt}</span><b>${scoreTxt}</b></div>`;

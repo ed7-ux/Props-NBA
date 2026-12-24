@@ -277,11 +277,17 @@ async function liveScoreboard() {
       // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
       if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
         const b = await fetchBox(e.id);
-        if (b) { liveBox[e.id] = { ...liveBox[e.id], ps: b.ps, oc: b.oc, boxDone: b.done }; ch = true; }
+        if (b) { liveBox[e.id] = { ...liveBox[e.id], ps: b.ps, oc: b.oc || liveBox[e.id].oc, clk: liveBox[e.id].clk && liveBox[e.id].clk.p ? liveBox[e.id].clk : b.clk || liveBox[e.id].clk, boxDone: b.done }; ch = true; }
       }
     }
     return ch;
   } catch (e) { return false; }
+}
+// Reloj y marcador desde la página del partido (por si el marcador general todavía no llega)
+function hdrClk(d) {
+  const c = (((d.header || {}).competitions || [])[0]) || {}, s = c.status || {}, cs = c.competitors || [];
+  const sc = (ha) => { const x = cs.find((y) => y.homeAway === ha); return x ? +x.score || 0 : null; };
+  return s.period ? { p: +s.period || 0, c: String(s.displayClock || ""), h: sc("home"), a: sc("away") } : null;
 }
 async function fetchBox(id) {
   try {
@@ -318,7 +324,7 @@ async function fetchBox(id) {
       if (outId) oc[outId] = [0, per, clk];
       subs++;
     });
-    return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null };
+    return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null, clk: hdrClk(d) };
   } catch (e) { return null; }
 }
 
@@ -350,7 +356,8 @@ async function liveResults() {
             ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK"), n("PF"), String(ix("FG") < 0 ? "" : v[ix("FG")])];
           });
         });
-        liveBox[id] = { done: !!stt.completed, state: stt.state, ps };
+        const prev2 = liveBox[id] || {};   // no se borra el reloj ni quién está en la cancha
+        liveBox[id] = { ...prev2, done: !!stt.completed || !!prev2.done, state: stt.state, ps, clk: hdrClk(d) || prev2.clk };
         changed = true;
       } catch (e) { /* sin conexión con ESPN */ }
     }
