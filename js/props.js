@@ -162,6 +162,9 @@ ${tabs.replace(/^        /gm, "    ")}
 }
 
 // ---------- Resultado + explicaciones ----------
+// Reloj de ESPN a minutos: "7:32" = 7.53; con menos de 1 minuto viene en segundos ("22.2")
+const clkMin = (c) => { const t = String(c || "0:00"); if (t.includes(":")) { const [a, b] = t.split(":").map((x) => parseFloat(x) || 0); return a + b / 60; } return (parseFloat(t) || 0) / 60; };
+const clkTxt = (c) => { const t = String(c || ""); if (!t || t.includes(":")) return t; const s0 = Math.floor(parseFloat(t) || 0); return `0:${String(s0).padStart(2, "0")}`; };
 function renderResult() {
   const res = $("#res");
   const p = player();
@@ -242,11 +245,12 @@ function renderResult() {
     const state = lb.state, done = !!(lb.done || g.done);
     if (state !== "in" && !done) return "";
     const ck = lb.clk || {}, P0 = ck.p || 0;
-    const [mm, ss] = String(ck.c || "0:00").split(":").map((x) => parseFloat(x) || 0), cl = mm + ss / 60;
+    const cl = Math.max(0, Math.min(12, clkMin(ck.c)));
     const Ttot = 48 + Math.max(0, P0 - 4) * 5;
     const mp0 = lb.ps && lb.ps[p.id] ? lb.ps[p.id][3] || 0 : 0;   // sin reloj todavía: se estima por sus minutos jugados
-    const E = done ? Ttot : P0 <= 0 ? Math.min(47, mp0 / 0.7) : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
-    const qTxt = done ? "Final" : P0 <= 0 ? "cargando reloj…" : P0 <= 4 ? `Q${P0} ${ck.c || ""}` : `T. extra ${ck.c || ""}`;
+    const E0 = done ? Ttot : P0 <= 0 ? Math.min(47, mp0 / 0.7) : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
+    const E = Math.max(0, Math.min(Ttot, E0));   // nunca fuera de 0..fin del partido
+    const qTxt = done ? "Final" : P0 <= 0 ? "cargando reloj…" : cl <= 0.001 && ck.c ? (P0 === 2 ? "Medio tiempo" : P0 <= 4 ? `Fin del Q${P0}` : "Fin del tiempo extra") : P0 <= 4 ? `Q${P0} ${clkTxt(ck.c)}` : `T. extra ${clkTxt(ck.c)}`;
     const scoreTxt = ck.h != null ? `${esc(g.away)} ${ck.a} – ${ck.h} ${esc(g.home)}` : "";
     const ps = lb.ps && lb.ps[p.id];
     const head = `<div class="lvh"><span>${done ? "" : `<i class="lvdot"></i>`}${done ? "Terminó" : "En vivo"} · ${qTxt}</span><b>${scoreTxt}</b></div>`;
@@ -259,9 +263,10 @@ function renderResult() {
     let remMin = done ? 0 : Math.max(0, share * (Ttot - E));
     if (!done && pf >= 5 && E < 44) remMin *= 0.7;
     // En la cancha o en la banca (cambios de ESPN) y cómo cambia lo que le queda por jugar
-    const gm = (pp, c) => { const [a, b] = String(c || "0:00").split(":").map((x) => parseFloat(x) || 0), r = a + b / 60; return pp <= 4 ? (pp - 1) * 12 + (12 - r) : 48 + (pp - 5) * 5 + (5 - r); };
+    const gm = (pp, c) => { const r = clkMin(c); return pp <= 4 ? (pp - 1) * 12 + (12 - r) : 48 + (pp - 5) * 5 + (5 - r); };
     const oc = lb.oc && lb.oc[p.id];
-    const onC = oc ? oc[0] === 1 : null, since = oc ? gm(oc[1], oc[2]) : null, sat = oc && !onC ? Math.max(0, E - since) : 0;
+    const brk = !done && P0 > 0 && !!ck.c && cl <= 0.001;   // descanso entre cuartos: nadie está en la cancha
+    const onC = oc && !brk ? oc[0] === 1 : null, since = oc ? gm(oc[1], oc[2]) : null, sat = oc && !onC ? Math.max(0, E - since) : 0;
     const mar = ck.h != null ? Math.abs(ck.h - ck.a) : 0, isStar = mExp >= 28;
     let ocWhy = "";
     if (!done && onC === false) {
@@ -284,6 +289,7 @@ function renderResult() {
         if (i && kl[i][0] > line) { const [x0, y0] = kl[i - 1], [x1, y1] = kl[i]; pK = y0 + ((line - x0) / (x1 - x0)) * (y1 - y0); break; } }
     }
     const pAll = pK != null ? 0.5 * pOurs + 0.5 * pK : pOurs;
+    if (![pAll, proj, remMin, remExp].every(isFinite)) return `<section class="pcard pclive">${head}<p class="lvwait">Actualizando el reloj del partido…</p></section>`;
     const ov = pAll >= 0.5, pSide = ov ? pAll : 1 - pAll, pct = Math.round(pSide * 100);
     const lvC2 = pct >= 60 ? "hi" : pct >= 52 ? "md" : "lo";
     const sideT = ov ? "Más" : "Menos";
@@ -292,7 +298,7 @@ function renderResult() {
     const top = Math.max(line * 1.25, proj * 1.1, cur * 1.05, 1), X = (v) => Math.max(0, Math.min(100, (v / top) * 100));
     const preTxt = `${Math.round((preOver ? m.pOver : 1 - m.pOver) * 100)}% ${preOver ? "Más" : "Menos"}`;
     const need = Math.max(0, Math.floor(line - cur) + 1);   // lo que le falta para pasar la línea
-    const stChip = done ? `<span class="lvchip fin">Terminó</span>` : onC == null ? "" : `<span class="lvchip ${onC ? "on" : "off"}">${onC ? "🟢 En la cancha" : "🪑 En la banca"}</span>`;
+    const stChip = done ? `<span class="lvchip fin">Terminó</span>` : brk ? `<span class="lvchip fin">⏸ Descanso</span>` : onC == null ? "" : `<span class="lvchip ${onC ? "on" : "off"}">${onC ? "🟢 En la cancha" : "🪑 En la banca"}</span>`;
     const who = `<div class="lvwho">${photo(p.id, p.n, "pa")}<div><b>${esc(p.n)}</b><small>${esc(sd.label)} · línea ${r1(line)}</small></div>${stChip}</div>`;
     // 1) La respuesta en grande
     let big;
@@ -335,7 +341,7 @@ function renderResult() {
       ${done ? "" : dt("Le quedan", `~${Math.round(remMin)} min`) + dt("Su ritmo", `${rate.toFixed(2)} por min`)}
       ${!done && cur <= line ? dt("Nuestro cálculo", `${Math.round((ov ? pOurs : 1 - pOurs) * 100)}% ${sideT}`) + dt("Kalshi en vivo", pK != null ? `${Math.round((ov ? pK : 1 - pK) * 100)}% ${sideT}` : "sin línea") : ""}
       ${dt("Antes del partido", `${preTxt} de ${r1(line)}`)}
-      ${onC != null && !done ? dt(onC ? "En la cancha desde" : "En la banca desde", `${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(oc[2])}`) : ""}</div>
+      ${onC != null && !done ? dt(onC ? "En la cancha desde" : "En la banca desde", `${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(clkTxt(oc[2]))}`) : ""}</div>
       ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy. También ve si está en la cancha o en la banca: sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."} La línea es la de antes del partido. Se actualiza solo cada 20 segundos.</p>`)}</details>`;
     return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${kHTML}${det}</section>`;
   })();
