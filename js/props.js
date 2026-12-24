@@ -338,8 +338,8 @@ function renderResult() {
       }));
       const row = (cls, tag, sdn, L, p0, sub, right) => `<button data-kline="${L}" class="lvsg ${cls}"><div><em>${tag}</em><b>${sdn} de ${r1(L)}</b><small>${sub}</small></div><span><b>${Math.round(p0 * 100)}%</b><small>${right}</small></span></button>`;
       const seg = [], alt = [];
-      if (safeO) seg.push(row("o", "MÁS SEGURA", "Más", safeO.L, safeO.o, `Le faltan ${Math.floor(safeO.L - cur) + 1} ${unit} · quedan ~${Math.round(remMin)} min`, `cuota justa ${fair(safeO.o)}`));
-      if (safeU) seg.push(row("u", "MENOS SEGURA", "Menos", safeU.L, safeU.u, `Se pierde solo si hace ${Math.floor(safeU.L - cur) + 1} ${unit} más`, `cuota justa ${fair(safeU.u)}`));
+      if (safeO) seg.push(row("o", "SEGURA · MÁS", "Más", safeO.L, safeO.o, `Le faltan ${Math.floor(safeO.L - cur) + 1} ${unit} · quedan ~${Math.round(remMin)} min`, `cuota justa ${fair(safeO.o)}`));
+      if (safeU) seg.push(row("u", "SEGURA · MENOS", "Menos", safeU.L, safeU.u, `Se pierde solo si hace ${Math.floor(safeU.L - cur) + 1} ${unit} más`, `cuota justa ${fair(safeU.u)}`));
       if (kv) alt.push(row("v", "★ CON VALOR · KALSHI", kv.sd, kv.L, kv.ia, `Kalshi la paga ${(1 / kv.k).toFixed(2)} (${Math.round(kv.k * 100)}%) · la IA ve ${Math.round(kv.ia * 100)}%`, `paga ${(1 / kv.k).toFixed(2)}`));
       if (midO && !(kv && kv.sd === "Más" && Math.abs(kv.L - midO.L) < 0.01)) alt.push(row("o", "MÁS · PARA TU CASA", "Más", midO.L, midO.o, `Vale la pena si tu casa paga ${fair(midO.o)} o más`, `pide ${fair(midO.o)}+`));
       if (midU && !(kv && kv.sd === "Menos" && Math.abs(kv.L - midU.L) < 0.01)) alt.push(row("u", "MENOS · PARA TU CASA", "Menos", midU.L, midU.u, `Vale la pena si tu casa paga ${fair(midU.u)} o más`, `pide ${fair(midU.u)}+`));
