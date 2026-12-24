@@ -1472,3 +1472,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvkr .mine em { background: #FF6A1A; color: #0E1116; } .lvkr .val em { background: #16A34A; color: #FFFFFF; }
 .lvkr b { font: 700 13px var(--display); } .lvkr .q { font-size: 11px; font-weight: 700; } .lvkr .k { font-size: 10px; color: #6D28D9; } .lvkr .i { font-size: 10px; font-weight: 700; color: #15803D; }
 .lvk small { font-size: 12px; color: var(--txt2); line-height: 1.4; } .lvk small b:first-child { color: #15803D; }
+.lvkh { align-items: center; } .lvks { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #EDE4FF; }
+.lvks button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: 600 12px Inter, sans-serif; color: var(--muted); }
+.lvks button[aria-pressed="true"] { background: #FFFFFF; box-shadow: var(--shadow); color: #2563EB; font-weight: 700; } .lvks button.un[aria-pressed="true"] { color: #DC2626; }
+.lvkr b { white-space: nowrap; font-size: 12.5px; letter-spacing: -.2px; }

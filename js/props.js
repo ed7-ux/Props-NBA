@@ -311,19 +311,21 @@ function renderResult() {
       if (ov !== preOver) why += ` Antes del partido la IA veía ${preOver ? "Más" : "Menos"}; ahora cambió a <b>${ov ? "Más" : "Menos"}</b>.`;
     } else if (!done && cur > line) why = "El Más ya se cumplió aunque falte tiempo.";
     else why = `Antes del partido la IA veía <b>${preTxt}</b>${(preOver ? cur > line : cur < line) ? ": acertó" : ": no se dio"}.`;
-    // 3b) Líneas de Kalshi en vivo de este jugador: cuota, % de Kalshi y % de la IA (toca una para usarla)
+    // 3b) Líneas de Kalshi en vivo de este jugador, lado Más o Menos (el "No" de Kalshi = Menos)
     let kHTML = "";
     if (!done && kl && kl.length) {
+      const kSide = st.kSide === "o" || st.kSide === "u" ? st.kSide : ov ? "o" : "u", isO = kSide === "o";
       const pAt = (L) => (cur > L ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((L - cur - remExp) / sdR));
-      let ks = kl.filter((x) => x[0] > cur && x[1] >= 0.04 && x[1] <= 0.96).map((x) => ({ L: x[0], k: x[1], ia: pAt(x[0]) }));
+      let ks = kl.filter((x) => x[0] > cur && x[1] >= 0.04 && x[1] <= 0.96).map((x) => { const pa = pAt(x[0]); return { L: x[0], k: isO ? x[1] : 1 - x[1], ia: isO ? pa : 1 - pa }; });
       ks = ks.sort((a, b) => Math.abs(a.L - proj) - Math.abs(b.L - proj)).slice(0, 4).sort((a, b) => a.L - b.L);
       const best = ks.filter((x) => x.ia - x.k >= 0.08 && x.ia >= 0.4).sort((a, b) => (b.ia - b.k) - (a.ia - a.k))[0];
       if (ks.length) {
         const q = (p0) => { const d = 1 / p0; return d < 10 ? d.toFixed(2) : d.toFixed(1); };
-        kHTML = `<div class="lvk"><div class="lvkh"><b>Líneas de Kalshi en vivo</b><span>toca una para usarla</span></div>
+        const sw = isO ? "Más" : "Menos";
+        kHTML = `<div class="lvk"><div class="lvkh"><b>Líneas de Kalshi en vivo</b><div class="lvks" role="group" aria-label="Lado"><button data-kside="o" aria-pressed="${isO}">Más</button><button data-kside="u" aria-pressed="${!isO}" class="un">Menos</button></div></div>
           <div class="lvkr">${ks.map((x) => { const mine = Math.abs(x.L - line) < 0.01, val = best && x === best;
-            return `<button data-kline="${x.L}" class="${mine ? "mine" : val ? "val" : ""}">${mine ? "<em>TU LÍNEA</em>" : val ? "<em>CON VALOR</em>" : ""}<b>Más ${r1(x.L)}</b><span class="q">cuota ${q(x.k)}</span><span class="k">Kalshi ${Math.round(x.k * 100)}%</span><span class="i">IA ${Math.round(x.ia * 100)}%</span></button>`; }).join("")}</div>
-          ${best ? `<small><b>Más ${r1(best.L)}</b> tiene valor: paga <b>${q(best.k)}</b> (Kalshi ${Math.round(best.k * 100)}%) y la IA le da ${Math.round(best.ia * 100)}%.</small>` : ""}</div>`;
+            return `<button data-kline="${x.L}" class="${mine ? "mine" : val ? "val" : ""}">${mine ? "<em>TU LÍNEA</em>" : val ? "<em>CON VALOR</em>" : ""}<b>${sw} ${r1(x.L)}</b><span class="q">cuota ${q(x.k)}</span><span class="k">Kalshi ${Math.round(x.k * 100)}%</span><span class="i">IA ${Math.round(x.ia * 100)}%</span></button>`; }).join("")}</div>
+          ${best ? `<small><b>${sw} ${r1(best.L)}</b> tiene valor: paga <b>${q(best.k)}</b> (Kalshi ${Math.round(best.k * 100)}%) y la IA le da ${Math.round(best.ia * 100)}%.</small>` : `<small>Toca una línea para usarla.</small>`}</div>`;
       }
     }
     // 4) Lo técnico, escondido
@@ -378,6 +380,7 @@ function renderResult() {
     st.ia.manual = true; st.ia.view = null; st.ia.val = false; st.ia.sec = "gen"; st.tab = "ia"; renderAll(); window.scrollTo(0, 0);
   });
 
+  res.querySelectorAll("[data-kside]").forEach((b) => b.addEventListener("click", () => { st.kSide = b.dataset.kside; keepScroll(renderResult); }));
   res.querySelectorAll("[data-kline]").forEach((b) => b.addEventListener("click", () => { st.line = (+b.dataset.kline).toFixed(1); st.lineAuto = false; syncOdds(); keepScroll(renderAll); }));
   res.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => setN(+b.dataset.n)));
   res.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { st.filter = b.dataset.f; renderResult(); }));
