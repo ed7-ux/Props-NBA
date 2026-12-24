@@ -1477,3 +1477,13 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lvks button[aria-pressed="true"] { background: #FFFFFF; box-shadow: var(--shadow); color: #2563EB; font-weight: 700; } .lvks button.un[aria-pressed="true"] { color: #DC2626; }
 .lvkr b { white-space: nowrap; font-size: 12.5px; letter-spacing: -.2px; }
 .lvkt { font: 500 11px Inter, sans-serif; color: var(--muted); }
+/* Props en vivo · líneas sugeridas */
+.lvsgs { display: flex; flex-direction: column; gap: 8px; } .lvsgt { font-size: 14px; }
+.lvsgh { font-size: 12.5px; font-weight: 700; margin-top: 4px; } .lvsgh small { font-weight: 500; color: var(--muted); }
+.lvsg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--card); text-align: left; color: var(--txt); width: 100%; }
+.lvsg > div { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; } .lvsg em { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .3px; }
+.lvsg > div b { font: 700 18px var(--display); } .lvsg small { font-size: 11.5px; color: var(--txt2); }
+.lvsg > span { text-align: right; display: flex; flex-direction: column; align-items: flex-end; } .lvsg > span b { font: 700 22px var(--display); } .lvsg > span small { font-weight: 700; color: var(--txt); }
+.lvsg.o { border-color: #93C5FD; } .lvsg.o em, .lvsg.o > div b, .lvsg.o > span b { color: #1D4ED8; }
+.lvsg.u { border-color: #FCA5A5; } .lvsg.u em, .lvsg.u > div b, .lvsg.u > span b { color: #B91C1C; }
+.lvsg.v { border-color: #16A34A; background: #F0FDF4; } .lvsg.v em, .lvsg.v > div b, .lvsg.v > span b { color: #15803D; }

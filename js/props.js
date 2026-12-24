@@ -319,6 +319,32 @@ function renderResult() {
       if (ov !== preOver) why += ` Antes del partido la IA veía ${preOver ? "Más" : "Menos"}; ahora cambió a <b>${ov ? "Más" : "Menos"}</b>.`;
     } else if (!done && cur > line) why = "El Más ya se cumplió aunque falte tiempo.";
     else why = `Antes del partido la IA veía <b>${preTxt}</b>${(preOver ? cur > line : cur < line) ? ": acertó" : ": no se dio"}.`;
+    // 3a) Líneas sugeridas en vivo: las más seguras (80%+) y las que pagan 1.70 o más
+    let sgHTML = "";
+    if (!done && remMin > 0.5) {
+      const pAtS = (L) => (cur > L ? 1 : 1 - Phi((L - cur - remExp) / sdR));
+      const lo0 = Math.floor(cur) + 0.5, Ls = [];
+      for (let L = lo0; L <= cur + remExp + 3 * sdR + 1; L += 1) Ls.push(L);
+      const P = Ls.map((L) => ({ L, o: pAtS(L), u: 1 - pAtS(L) }));
+      const safeO = P.filter((x) => x.o >= 0.8 && x.L > cur).pop();
+      const safeU = P.find((x) => x.u >= 0.8);
+      const midO = P.filter((x) => x.o >= 0.52 && x.o <= 0.59).sort((a, b) => b.o - a.o)[0];
+      const midU = P.filter((x) => x.u >= 0.52 && x.u <= 0.59).sort((a, b) => b.u - a.u)[0];
+      const fair = (p0) => (Math.ceil((1 / p0) * 100) / 100).toFixed(2);
+      // Kalshi con valor y cuota 1.70+
+      let kv = null;
+      if (kl && kl.length) kl.filter((x) => x[0] > cur).forEach((x) => [["Más", x[1], pAtS(x[0])], ["Menos", 1 - x[1], 1 - pAtS(x[0])]].forEach(([sdn, kpp, ia]) => {
+        if (kpp > 0.02 && 1 / kpp >= 1.7 && ia - kpp >= 0.08 && ia >= 0.4 && (!kv || ia - kpp > kv.ia - kv.k)) kv = { sd: sdn, L: x[0], k: kpp, ia };
+      }));
+      const row = (cls, tag, sdn, L, p0, sub, right) => `<button data-kline="${L}" class="lvsg ${cls}"><div><em>${tag}</em><b>${sdn} de ${r1(L)}</b><small>${sub}</small></div><span><b>${Math.round(p0 * 100)}%</b><small>${right}</small></span></button>`;
+      const seg = [], alt = [];
+      if (safeO) seg.push(row("o", "MÁS SEGURA", "Más", safeO.L, safeO.o, `Le faltan ${Math.floor(safeO.L - cur) + 1} ${unit} · quedan ~${Math.round(remMin)} min`, `cuota justa ${fair(safeO.o)}`));
+      if (safeU) seg.push(row("u", "MENOS SEGURA", "Menos", safeU.L, safeU.u, `Se pierde solo si hace ${Math.floor(safeU.L - cur) + 1} ${unit} más`, `cuota justa ${fair(safeU.u)}`));
+      if (kv) alt.push(row("v", "★ CON VALOR · KALSHI", kv.sd, kv.L, kv.ia, `Kalshi la paga ${(1 / kv.k).toFixed(2)} (${Math.round(kv.k * 100)}%) · la IA ve ${Math.round(kv.ia * 100)}%`, `paga ${(1 / kv.k).toFixed(2)}`));
+      if (midO && !(kv && kv.sd === "Más" && Math.abs(kv.L - midO.L) < 0.01)) alt.push(row("o", "MÁS · PARA TU CASA", "Más", midO.L, midO.o, `Vale la pena si tu casa paga ${fair(midO.o)} o más`, `pide ${fair(midO.o)}+`));
+      if (midU && !(kv && kv.sd === "Menos" && Math.abs(kv.L - midU.L) < 0.01)) alt.push(row("u", "MENOS · PARA TU CASA", "Menos", midU.L, midU.u, `Vale la pena si tu casa paga ${fair(midU.u)} o más`, `pide ${fair(midU.u)}+`));
+      if (seg.length || alt.length) sgHTML = `<div class="lvsgs"><b class="lvsgt">Líneas sugeridas ahora</b>${seg.join("")}${alt.length ? `<div class="lvsgh">Cuota 1.70 o más <small>· ganan más de lo que pierden, pero no son seguras</small></div>${alt.join("")}` : ""}</div>`;
+    }
     // 3b) Líneas de Kalshi en vivo de este jugador, lado Más o Menos (el "No" de Kalshi = Menos)
     let kHTML = "";
     if (!done && kl && kl.length) {
@@ -345,7 +371,7 @@ function renderResult() {
       ${dt("Antes del partido", `${preTxt} de ${r1(line)}`)}
       ${onC != null && !done ? dt(onC ? "En la cancha desde" : "En la banca desde", `${oc[1] <= 4 ? "Q" + oc[1] : "T. extra"} ${esc(clkTxt(oc[2]))}`) : ""}</div>
       ${info(`<p>La proyección suma lo que lleva y lo que esperamos en lo que le queda: sus minutos normales y su ritmo de hoy. También ve si está en la cancha o en la banca: sentado con 4 faltas, mucho rato en la banca en el último cuarto o con el partido decidido le quita minutos; en un final cerrado, a los titulares les suma.</p><p>${pK != null ? "El % mezcla mitad nuestro cálculo y mitad Kalshi en vivo." : "Kalshi no tiene esta línea en vivo: el % es solo nuestro cálculo."} La línea es la de antes del partido. Se actualiza solo cada 20 segundos.</p>`)}</details>`;
-    return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${kHTML}${det}</section>`;
+    return `<section class="pcard pclive${done ? " fin" : ""}" aria-live="polite">${head}${who}${big}${prog}<div class="lvwhy"><span aria-hidden="true">💬</span><span>${why}</span></div>${sgHTML}${kHTML}${det}</section>`;
   })();
   const verdictHTML = `
   <section class="pcard pcard3" aria-live="polite">
