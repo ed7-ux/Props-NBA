@@ -362,12 +362,12 @@
     // Alineación titular probable
     const luT = st.luT && [g.home, g.away].includes(st.luT) ? st.luT : g.away;
     const s = (D.starters || {})[luT] || {};
-    const lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div><span class="p">${pos}</span><b>${p ? e(p.n) : "—"}</b>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
+    const lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
     return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
       ${topHTML(g)}
       <section class="nf-card"><div class="nf-h"><b>Lesiones y suspensiones</b><small>reporte oficial</small></div>${toggle("inj", injT)}<div>${injRows}</div>${injMore}</section>
-      <section class="nf-card"><div class="nf-h"><b>Alineación titular</b><small>${(() => { const m = (Date.parse(g.utc) - Date.now()) / 60000; return lvState(g) !== "pre" ? "del partido" : m <= 90 ? "con inactivos oficiales" : "probable · inactivos 90 min antes"; })()}</small></div>${toggle("lu", luT)}<div class="nf-lu">${lu}</div></section>`;
+      <section class="nf-card"><div class="nf-h"><b>Alineación titular</b><small>${(() => { const m = (Date.parse(g.utc) - Date.now()) / 60000; return lvState(g) !== "pre" ? "del partido" : m <= 90 ? "con inactivos oficiales" : "probable · inactivos 90 min antes"; })()}</small></div>${toggle("lu", luT)}<div>${lu}</div></section>`;
   }
 
   // Los 3 jugadores con más producción esperada de cada equipo (puntos de fantasía aproximados)
