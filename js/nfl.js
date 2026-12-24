@@ -52,6 +52,39 @@
     D.games = (D.games || []).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
     return true;
   }
+  // Datos al momento desde la VPS (si no responde, sigue todo con GitHub)
+  const VPS = "https://api.cubehero.us/nfl_vivo.json";
+  let vivoT = 0;
+  async function loadVivo() {
+    if (!D) return false;
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch(VPS + "?_=" + Date.now(), { cache: "no-store", signal: ctl.signal }); clearTimeout(tm);
+      if (!r.ok) return false;
+      const V = await r.json(); if (!V || !V.games) return false;
+      vivoT = Date.now();
+      for (const g of D.games) {
+        const v = V.games[g.id]; if (!v) continue;
+        if (v.lines && v.state === "pre") g.lines = v.lines;
+        if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
+        if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
+      }
+      const T = (x) => Date.parse(x) || 0;
+      if (V.inj && T(V.injUpdated) > T(D.updated)) { D.inj = V.inj.filter((i) => !/^active$/i.test(i.s || "")); D.injById = new Map(D.inj.filter((i) => i.id).map((i) => [String(i.id), i])); D.injUpdated = V.injUpdated; }
+      if (V.props && T(V.propsUpdated) > T(D.updated)) D.props = Object.assign(D.props || {}, V.props);
+      if (V.hist) {
+        D.hist = D.hist || {};
+        for (const [k, rows] of Object.entries(V.hist)) {
+          const base = D.hist[k] || []; const seen = new Set(base.map((r) => r[0]));
+          const add = rows.filter((r) => r[0] !== "open" && !seen.has(r[0]));
+          if (add.length) D.hist[k] = base.concat(add).sort((a, b) => (a[0] === "open" ? -1 : b[0] === "open" ? 1 : T(a[0]) - T(b[0])));
+        }
+      }
+      if (T(V.kalshiUpdated) > T(D.kalshiUpdated)) D.kalshiUpdated = V.kalshiUpdated;
+      D.vivoUpdated = V.updated;
+      return true;
+    } catch (x) { return false; }
+  }
   async function start() {
     if (D) { render(); return; }
     if (loading) return loading;
@@ -59,6 +92,7 @@
     loading = (async () => {
       const ok = await load();
       if (!ok) { $("#nflView").innerHTML = '<div class="err"><b>Todavía no hay datos de la NFL.</b><br>Se generan solos en unos minutos; vuelve a intentar.<br><button class="addbtn" id="nfRetry" style="margin-top:12px">Reintentar</button></div>'; $("#nfRetry").onclick = () => { loading = null; start(); }; return; }
+      await loadVivo();
       const g = D.games.find((x) => x.state === "in") || D.games.find((x) => x.state === "pre") || D.games[0];
       st.gid = g && g.id;
       if (D.games.some((x) => x.state === "in")) st.tab = "live";
@@ -82,6 +116,8 @@
   // ---------------------------------------------------------------- en vivo (ESPN directo)
   async function tick() {
     if (getLg() !== "nfl" || !D) return;
+    const soonV = D.games.some((g) => lvState(g) === "in" || (lvState(g) === "pre" && Date.parse(g.utc) - Date.now() < 150 * 6e4));
+    if (Date.now() - vivoT > (soonV ? 30000 : 240000)) { if (await loadVivo() && !typing() && st.tab !== "live") { const y = window.scrollY; render(); window.scrollTo(0, y); } }
     const near = D.games.some((g) => { const t = Date.parse(g.utc); return lvState(g) === "in" || (t && Date.now() > t - 15 * 6e4 && Date.now() < t + 5 * 36e5 && lvState(g) !== "post"); });
     if (!near && Date.now() - live.sbT < 10 * 6e4) return;
     try {
@@ -161,8 +197,8 @@
   // Kalshi: líneas principales (las más cercanas al 50%) y probabilidad IA para cualquier línea
   const pMargin = (m, x) => Phi((m.margin - x) / 13.5);                 // P(local gana por más de x)
   const pTotal = (m, L) => 1 - Phi((L - m.exp) / 13.3);                  // P(total > L)
-  function kMain(g) {
-    const K = g.kalshi || {}; const out = {};
+  function kMain(g, K0) {
+    const K = K0 || g.kalshi || {}; const out = {};
     if (K.win && K.win[g.home] != null) out.winH = K.win[g.home];
     const sp = (K.spread || []).filter((r) => r[0] === g.home || r[0] === g.away).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] }));
     if (sp.length) out.sp = sp.reduce((a, b) => (Math.abs(b.p - 0.5) < Math.abs(a.p - 0.5) ? b : a));
@@ -263,9 +299,10 @@
     const ago = (t) => (t ? (Date.now() - t) / 60000 : null);
     const dot = (m) => (m == null ? "na" : m > 60 ? "lo" : m > 15 ? "md" : "ok");
     const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—");
-    const tD = Date.parse(D.updated) || null, tL = live.sbT || null;
+    const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.injUpdated) || 0) || null, tL = live.sbT || null;
+    const tDK = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
     const anyLive = D.games.some((x) => lvState(x) === "in");
-    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tD))}"></i>DraftKings</span><b>${hm(tD)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
+    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tDK))}"></i>DraftKings</span><b>${hm(tDK)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
       <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
     el.innerHTML = `<div class="nf">${srcs}${nav}${st.pid && st.tab === "ia" ? "" : gsel}${body}
@@ -513,16 +550,29 @@
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
       ${c && !fin ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(g.away)} ${pc(1 - c.pH)}% · ${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${(D.teams[g.home] || {}).color || "#FFB612"}"><s style="width:${pc(1 - c.pH)}%;background:${(D.teams[g.away] || {}).color || "#E31837"}"></s></i></div>` : ""}</section>`;
-    let ana = "";
+    let ana = "", liveVal = "";
     if (c && !fin) {
       const L = g.lines || {}; const favH = c.pH >= 0.5;
       const row = (icon, k, val, sub, p) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div><div class="nfsub">${sub}</div></div>${pctBox(p)}</div>`;
       const exH = (c.T + c.M) / 2, exA = (c.T - c.M) / 2;
-      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, `Final esperado ${Math.round(exA)} – ${Math.round(exH)}`, favH ? c.pH : 1 - c.pH);
-      if (L.spreadHome != null) { const pc0 = Phi((c.M + L.spreadHome) / Math.max(13.5 * Math.sqrt(c.f), 0.8)); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
-      if (L.total != null) { const po = 1 - Phi((L.total - c.T) / c.sdT); rows += row(sumIcon, "Total · línea de antes", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(L.total)}`, `Esperamos ${Math.round(c.T)} puntos`, po >= 0.5 ? po : 1 - po); }
+      const KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 3 * 6e4 ? kMain(g, g.kalshiLive) : null;
+      const sdM = Math.max(13.5 * Math.sqrt(c.f), 0.8);
+      const kW = KL && KL.winH != null ? ` · Kalshi ${pc(favH ? KL.winH : 1 - KL.winH)}%` : "";
+      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, `Final esperado ${Math.round(exA)} – ${Math.round(exH)}${kW}`, favH ? c.pH : 1 - c.pH);
+      const pOverL = (x) => 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => Phi((c.M - x) / sdM);
+      if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph); }
+      else if (L.spreadHome != null) { const pc0 = pHomeBy(-L.spreadHome); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
+      if (KL && KL.tot) { const po = pOverL(KL.tot.L); rows += row(sumIcon, "Total · Kalshi en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(KL.tot.L)}`, `Esperamos ${Math.round(c.T)} · Kalshi ${pc(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)}%`, po >= 0.5 ? po : 1 - po); }
+      else if (L.total != null) { const po = pOverL(L.total); rows += row(sumIcon, "Total · línea de antes", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(L.total)}`, `Esperamos ${Math.round(c.T)} puntos`, po >= 0.5 ? po : 1 - po); }
+      // ★ Valor en vivo contra Kalshi (cuota 1.7+)
+      if (KL) {
+        let best = null; const tv = (o) => { if (o.v != null && o.v < 1000) return; const odds = 1 / o.kp; if (odds >= 1.7 && odds <= 3.2 && o.p - o.kp >= 0.04 && o.p - o.kp <= 0.12 && (!best || o.p - o.kp > best.ev)) best = Object.assign(o, { odds, ev: o.p - o.kp }); };
+        KL.spAll.forEach((r) => { const ph = pHomeBy(r.x); tv({ tm: g.home, txt: `${tShort(g.home)} ${sg(-r.x)}`, p: ph, kp: r.p, v: r.v }); tv({ tm: g.away, txt: `${tShort(g.away)} ${sg(r.x)}`, p: 1 - ph, kp: 1 - r.p, v: r.v }); });
+        KL.totAll.forEach((r) => { const po = pOverL(r.L); tv({ tm: null, txt: `Más de ${r1(r.L)}`, p: po, kp: r.p, v: r.v }); tv({ tm: null, txt: `Menos de ${r1(r.L)}`, p: 1 - po, kp: 1 - r.p, v: r.v }); });
+        if (best) liveVal = `<section class="nf-val">${best.tm ? crest(best.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO · CUOTA 1.7+</div><b class="v">${e(best.txt)}</b></div><div class="o"><b>${best.odds.toFixed(2)}</b><div>IA ${pc(best.p)}% · Kalshi ${pc(best.kp)}%</div></div></section>`;
+      }
       const qBox = c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.p}º cuarto<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
-      ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div>${rows}${qBox}</section>`;
+      ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div>${rows}${qBox}</section>${liveVal}`;
     }
     if (fin) {
       const v = gameView(g);

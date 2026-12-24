@@ -14,12 +14,10 @@ No toca nada de la NBA.
 import io, json, os, re, sys, time
 from datetime import datetime, timezone
 
-import numpy as np
-import pandas as pd
 import requests
 
 sys.path.insert(0, os.path.dirname(__file__))
-import nfl_model as M  # noqa: E402
+# numpy, pandas y el modelo se cargan solo donde se usan (la VPS no los necesita)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "data", "nfl.json")
@@ -144,6 +142,8 @@ def scoreboard(week=None):
 
 # ---------------------------------------------------------------- modelo antes del partido
 def model_for(games, season, week, prev):
+    import numpy as np
+    import nfl_model as M
     try:
         g = M.load_games()
     except Exception as e:  # noqa: BLE001
@@ -226,11 +226,14 @@ DEF_POS = {"PY": ["QB"], "PC": ["QB"], "PTD": ["QB"], "RY": ["RB", "QB"], "CAR":
 
 
 def csv_rel(path):
+    import pandas as pd
     b = get(f"{REL}/{path}", raw=True, timeout=120)
     return pd.read_csv(io.BytesIO(b), low_memory=False) if b else None
 
 
 def players_and_defense(season, teams_playing):
+    import numpy as np
+    import pandas as pd
     frames = [csv_rel(f"stats_player/stats_player_week_{y}.csv") for y in (season - 1, season)]
     frames = [x for x in frames if x is not None]
     pl = csv_rel("players/players.csv")

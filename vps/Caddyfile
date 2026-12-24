@@ -7,7 +7,7 @@ api.cubehero.us {
 		Cache-Control "no-store"
 		X-Content-Type-Options "nosniff"
 	}
-	@datos path /titulares.json
+	@datos path /titulares.json /nfl_vivo.json
 	handle @datos {
 		file_server
 	}
