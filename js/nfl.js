@@ -84,6 +84,7 @@
         }
       }
       if (T(V.kalshiUpdated) > T(D.kalshiUpdated)) D.kalshiUpdated = V.kalshiUpdated;
+      if (V.half) D.half = Object.assign(D.half || {}, V.half);
       D.vivoUpdated = V.updated;
       return true;
     } catch (x) { return false; }
@@ -558,6 +559,27 @@
     const half = ps === "Medio tiempo";
     return { M, pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }
+
+  // Análisis al medio tiempo (lo hace la VPS en el descanso y se congela al empezar el 3er cuarto)
+  function halfCard(g, s) {
+    const h = (D.half || {})[g.id]; if (!h) return "";
+    const fin = s.state === "post" || s.done; const M = fin ? s.sh - s.sa : null, T = fin ? s.sh + s.sa : null;
+    const gr = (ok, push) => (fin ? resChip(push ? "push" : ok ? "ok" : "ko") : "");
+    const row = (icon, k, val, sub, p, res) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res}${pctBox(p)}</div>`;
+    let rows = "";
+    if (h.tot) rows += row(sumIcon, `Total · ${h.tot.src}`, `${h.tot.over ? "Más" : "Menos"} de ${r1(h.tot.L)}`, `Esperamos ${Math.round(h.Tf)} puntos`, h.tot.p, gr(h.tot.over ? T > h.tot.L : T < h.tot.L, T === h.tot.L));
+    if (h.sp) { const home = h.sp.tm === g.home; rows += row(crest(h.sp.tm), `Hándicap · ${h.sp.src}`, `${e(tShort(h.sp.tm))} ${sg(h.sp.line)}`, "", h.sp.p, gr(home ? M > h.sp.x : M < h.sp.x, M === h.sp.x)); }
+    if (h.win) { const fH = (h.Tf + h.Mf) / 2, fA = (h.Tf - h.Mf) / 2; rows += row(crest(h.win.tm), "Ganador", `${e(tShort(h.win.tm))} gana`, `Final esperado ${Math.round(fA)} – ${Math.round(fH)}`, h.win.p, gr(h.win.tm === g.home ? M > 0 : M < 0, M === 0)); }
+    const q = `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${Math.round(h.q3[1])}–${Math.round(h.q3[0])}</b></div><div>4º cuarto<b>${Math.round(h.q4[1])}–${Math.round(h.q4[0])}</b></div></div><div class="nf-note">${e(tShort(g.away))} – ${e(tShort(g.home))} · al descanso iban ${h.as}–${h.hs}</div>`;
+    let val = "";
+    if (h.val) {
+      const v = h.val; const txt = v.k === "TOTAL" ? v.txt : `${tShort(v.tm)} ${sg(v.line)}`;
+      const ok = !fin ? null : v.k === "TOTAL" ? (v.over ? T > v.L : T < v.L) : v.tm === g.home ? M > v.x : M < v.x;
+      val = `<section class="nf-val">${v.tm ? crest(v.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR AL MEDIO TIEMPO · CUOTA 1.7+</div><b class="v">${e(txt)}</b></div><div class="o"><b>${v.odds.toFixed(2)}</b><div>IA ${pc(v.p)}% · ${v.bk === "DraftKings" ? "DK" : "Kalshi"} ${pc(v.kp)}%</div></div>${fin ? resChip(ok ? "ok" : "ko") : ""}</section>`;
+    }
+    const tag = fin ? "calificado ✓ / ✕" : h.frozen ? "🔒 congelado al iniciar el 3er cuarto" : "se congela al iniciar el 3er cuarto";
+    return `<section class="nf-card"><div class="nf-h"><b>Análisis al medio tiempo</b><small>${tag}</small></div>${rows}${q}</section>${val}`;
+  }
   function liveView(g) {
     const s = live.sb[g.id] || { state: g.state, sh: g.sh, sa: g.sa };
     if (s.state === "pre" || !s.state) {
@@ -631,7 +653,8 @@
     const sel = `<select class="nf-sel" id="nfLT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === lT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
     const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b></small><br><small style="color:var(--txt)"><b>${r.ov ? "Más" : "Menos"} de ${r1(r.line)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : pctBox(r.prob)}</div>`).join("")}</section>` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";
-    return board + ana + props + last;
+    const hc = halfCard(g, s);
+    return board + (pause(s) === "Medio tiempo" && hc ? hc : ana + hc) + props + last;
   }
 
   // ---------------------------------------------------------------- Odds (movimiento de líneas)

@@ -43,6 +43,90 @@ def mins_to(utc):
         return 1e9
 
 
+
+SH = [0.19, 0.31, 0.20, 0.30]
+
+
+def _phi(z):
+    from math import erf, sqrt
+    return 0.5 * (1 + erf(z / sqrt(2)))
+
+
+def half_analysis(g, pre, kl, dl):
+    """Análisis al medio tiempo: total, hándicap y ganador del partido, Q3/Q4 y valor 1.7+ (DraftKings/Kalshi en vivo).
+    pre = modelo de antes del partido; kl = Kalshi en vivo; dl = DraftKings en vivo."""
+    hs, as_ = g["sh"], g["sa"]; h1, m1 = hs + as_, hs - as_
+    exp, mar = pre.get("exp"), pre.get("margin")
+    if exp is None or mar is None:
+        return None
+    T2 = 0.5 * exp + 0.15 * (h1 - 0.5 * exp)          # 2º tiempo: lo esperado + un poco del ritmo del 1º
+    M2 = 0.5 * mar                                     # la ventaja esperada del 2º tiempo no depende del marcador
+    Tf, Mf = h1 + T2, m1 + M2
+    # Mezcla con el mercado en vivo (ya sabe lo que pasa en la cancha)
+    def main_tot(K):
+        t = (K or {}).get("total") or []
+        return min(t, key=lambda r: abs(r[1] - 0.5))[0] if t else None
+    def main_mar(K):
+        sp = [(r[1] if r[0] == g["home"] else -r[1], r[2] if r[0] == g["home"] else 1 - r[2]) for r in (K or {}).get("spread") or [] if r[0] in (g["home"], g["away"])]
+        return min(sp, key=lambda r: abs(r[1] - 0.5))[0] if sp else None
+    kT, kM = main_tot(kl), main_mar(kl)
+    dT = (dl or {}).get("total"); dM = -(dl or {})["spreadHome"] if dl and dl.get("spreadHome") is not None else None
+    mT = kT if kT is not None else dT; mM = kM if kM is not None else dM
+    W = 0.6
+    if mT is not None:
+        Tf = (1 - W) * Tf + W * mT
+    if mM is not None:
+        Mf = (1 - W) * Mf + W * mM
+    sdT, sdM = 9.4, 9.5
+    pOver = lambda L: 1 - _phi((L - Tf) / sdT)          # noqa: E731
+    pHome = lambda x: _phi((Mf - x) / sdM)                # noqa: E731  P(local gana por más de x)
+    out = {"hs": hs, "as": as_, "Tf": round(Tf, 1), "Mf": round(Mf, 1), "t": U.now_iso(),
+           "q3": [round((Tf - h1) * 0.4 / 2 + (Mf - m1) * 0.4 / 2, 1), round((Tf - h1) * 0.4 / 2 - (Mf - m1) * 0.4 / 2, 1)],
+           "q4": [round((Tf - h1) * 0.6 / 2 + (Mf - m1) * 0.6 / 2, 1), round((Tf - h1) * 0.6 / 2 - (Mf - m1) * 0.6 / 2, 1)]}
+    src = "Kalshi en vivo" if kT is not None else "DraftKings en vivo" if dT is not None else "antes del partido"
+    L = mT if mT is not None else pre.get("total")
+    if L is not None:
+        p = pOver(L); out["tot"] = {"L": L, "over": p >= 0.5, "p": round(max(p, 1 - p), 3), "src": src}
+    X = mM if mM is not None else (-pre["spreadHome"] if pre.get("spreadHome") is not None else None)
+    if X is not None:
+        p = pHome(X); home = p >= 0.5
+        out["sp"] = {"tm": g["home"] if home else g["away"], "line": round(-X if home else X, 1), "x": X, "p": round(max(p, 1 - p), 3),
+                     "src": "Kalshi en vivo" if kM is not None else "DraftKings en vivo" if dM is not None else "antes del partido"}
+    pw = _phi(Mf / sdM); out["win"] = {"tm": g["home"] if pw >= 0.5 else g["away"], "p": round(max(pw, 1 - pw), 3)}
+    # ★ Valor 1.7+ en todas las líneas en vivo
+    best = None
+    def tv(o):
+        nonlocal best
+        if o.get("v") is not None and o["v"] < 1000:
+            return
+        odds = 1 / o["kp"] if o["kp"] > 0 else 0
+        ev = o["p"] - o["kp"]
+        if 1.7 <= odds <= 3.2 and 0.03 <= ev <= 0.12 and (not best or ev > best["ev"]):
+            best = dict(o, odds=round(odds, 2), ev=round(ev, 3))
+    for r in (kl or {}).get("total") or []:
+        po = pOver(r[0]); vol = r[2] if len(r) > 2 else None
+        tv({"k": "TOTAL", "tm": None, "txt": f"Más de {r[0]:g}", "p": po, "kp": r[1], "v": vol, "bk": "Kalshi", "L": r[0], "over": True})
+        tv({"k": "TOTAL", "tm": None, "txt": f"Menos de {r[0]:g}", "p": 1 - po, "kp": 1 - r[1], "v": vol, "bk": "Kalshi", "L": r[0], "over": False})
+    for r in (kl or {}).get("spread") or []:
+        if r[0] not in (g["home"], g["away"]):
+            continue
+        x, kp = (r[1], r[2]) if r[0] == g["home"] else (-r[1], 1 - r[2]); ph = pHome(x); vol = r[3] if len(r) > 3 else None
+        tv({"k": "HÁNDICAP", "tm": g["home"], "line": -x, "x": x, "p": ph, "kp": kp, "v": vol, "bk": "Kalshi"})
+        tv({"k": "HÁNDICAP", "tm": g["away"], "line": x, "x": x, "p": 1 - ph, "kp": 1 - kp, "v": vol, "bk": "Kalshi"})
+    if dl:
+        if dl.get("total") is not None:
+            po = pOver(dl["total"])
+            if dl.get("over"): tv({"k": "TOTAL", "tm": None, "txt": f"Más de {dl['total']:g}", "p": po, "kp": 1 / dl["over"], "bk": "DraftKings", "L": dl["total"], "over": True})
+            if dl.get("under"): tv({"k": "TOTAL", "tm": None, "txt": f"Menos de {dl['total']:g}", "p": 1 - po, "kp": 1 / dl["under"], "bk": "DraftKings", "L": dl["total"], "over": False})
+        if dl.get("spreadHome") is not None:
+            x = -dl["spreadHome"]; ph = pHome(x)
+            if dl.get("spreadHomeOdds"): tv({"k": "HÁNDICAP", "tm": g["home"], "line": -x, "x": x, "p": ph, "kp": 1 / dl["spreadHomeOdds"], "bk": "DraftKings"})
+            if dl.get("spreadAwayOdds"): tv({"k": "HÁNDICAP", "tm": g["away"], "line": x, "x": x, "p": 1 - ph, "kp": 1 / dl["spreadAwayOdds"], "bk": "DraftKings"})
+    if best:
+        best["p"], best["kp"] = round(best["p"], 3), round(best["kp"], 3)
+        out["val"] = best
+    return out
+
 def main():
     now = time.time()
     S = load(STATE, {})
@@ -96,6 +180,25 @@ def main():
         if pr:
             out["props"].update(pr)
             out["propsUpdated"] = U.now_iso()
+    # Análisis al medio tiempo: se rehace durante el descanso y se congela al empezar el 3er cuarto
+    HALF = os.path.join(OUT_DIR, ".nfl_half.json")
+    HF = load(HALF, {})
+    base = load(os.path.join(U.ROOT, "data", "nfl.json"), {})
+    pre_model = {x["id"]: x.get("model") for x in base.get("games") or [] if x.get("model")}
+    for g in games:
+        if g["state"] != "in" or not pre_model.get(g["id"]):
+            continue
+        at_half = "HALFTIME" in g.get("tname", "").upper() or (g.get("period") == 2 and str(g.get("clock", "")).strip() in ("0:00", "0.0", "0"))
+        if at_half and not (HF.get(g["id"]) or {}).get("frozen"):
+            gg = out["games"][g["id"]]
+            a = half_analysis(g, pre_model[g["id"]], gg.get("kalshiLive"), gg.get("linesLive"))
+            if a:
+                HF[g["id"]] = a
+        elif (g.get("period") or 0) >= 3 and HF.get(g["id"]) and not HF[g["id"]].get("frozen"):
+            HF[g["id"]]["frozen"] = True
+    HF = {k: v for k, v in HF.items() if k in out["games"]}
+    save(HALF, HF)
+    out["half"] = HF
     # Historial propio (cada cambio, con su hora)
     H = load(HIST, {})
     t = U.now_iso()

@@ -134,6 +134,7 @@ def scoreboard(week=None):
             "state": ty.get("state"), "done": bool(ty.get("completed")),
             "sh": int(side["home"][1].get("score") or 0), "sa": int(side["away"][1].get("score") or 0),
             "detail": ty.get("shortDetail") or ty.get("detail"),
+            "period": stt.get("period") or 0, "clock": stt.get("displayClock") or "", "tname": ty.get("name") or "",
             "lines": parse_odds(comp),
             "tv": ", ".join(n for b in comp.get("broadcasts") or [] for n in b.get("names") or []),
         })
@@ -465,6 +466,10 @@ def main():
     log(f"   props DraftKings: {len(pr)} jugadores")
     if not pr and prev.get("props"):
         pr = prev["props"]                      # se queda con las últimas si ESPN ya las quitó
+    half = dict(prev.get("half") or {})
+    vv = get("https://api.cubehero.us/nfl_vivo.json", tries=1, timeout=15) or {}
+    half.update(vv.get("half") or {})
+    half = {k: v for k, v in half.items() if k in {x["id"] for x in games}}
     kal = kalshi([x for x in games if x["state"] != "post"])
     old = {x["id"]: x.get("kalshi") for x in (prev.get("games") or []) if x.get("kalshi")}
     for x in games:
@@ -473,7 +478,7 @@ def main():
     hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
             "inj": inj, "players": players, "def": dfac, "starters": starters, "props": pr,
-            "hist": hist, "kalshiUpdated": data_k}
+            "hist": hist, "kalshiUpdated": data_k, "half": half}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")
 
