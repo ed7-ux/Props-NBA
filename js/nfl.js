@@ -599,9 +599,11 @@
         const spark = H.length >= 2 ? (() => { const ys = H.map((x) => x[1]); const y0 = Math.min(...ys), y1 = Math.max(...ys); return `<svg width="56" height="22" viewBox="0 0 56 22" aria-hidden="true"><polyline fill="none" stroke="${diff ? (easier ? "#15803D" : "#B91C1C") : "#8A93A1"}" stroke-width="2" points="${ys.map((y, i) => `${(i / (ys.length - 1)) * 54 + 1},${20 - ((y - y0) / Math.max(0.5, y1 - y0)) * 18}`).join(" ")}"/></svg>`; })() : "";
         return `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${side === "o" ? "Más" : "Menos"} de · ${SD[r.k].n}</small></span>${spark}<span style="text-align:right;white-space:nowrap"><small>${r1(first)} → </small><b style="font:700 16px var(--display);color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--txt)"}">${r1(cur)}</b><br><small style="color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--muted)"}">${diff ? (easier ? "más fácil" : "más difícil") : "sin cambio"}</small></span>${res}</div>`;
       }).join("");
-      return `<div class="nf-h" style="margin-top:4px">${crest(team, "s")}<b>${e(tShort(team))}</b></div>${rows || '<div class="nf-note" style="text-align:left">DraftKings todavía no publica sus props.</div>'}`;
+      return rows || '<div class="nf-note" style="text-align:left">DraftKings todavía no publica sus props.</div>';
     };
-    return sideSeg + `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b><small>DraftKings</small></div>${block(g.away)}${block(g.home)}
+    const pmT = st.pmT && [g.home, g.away].includes(st.pmT) ? st.pmT : g.away;
+    const tSeg = `<div class="nf-seg two" role="group" aria-label="Equipo">${[g.away, g.home].map((a) => `<button data-pmt="${a}" aria-pressed="${a === pmT}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>`;
+    return sideSeg + `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b><small>DraftKings</small></div>${tSeg}${block(pmT)}
       <div class="nf-note" style="text-align:left">Verde = la línea se movió a favor de ${side === "o" ? "Más" : "Menos"}; rojo = en contra.</div></section>`;
   }
 
@@ -616,6 +618,7 @@
     el.querySelectorAll("[data-more]").forEach((b) => b.onclick = () => { st.more = b.dataset.more; rr(true); });
     el.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => { st.oKind = b.dataset.ok; st.oSide = null; st.more = false; rr(true); });
     el.querySelectorAll("[data-os]").forEach((b) => b.onclick = () => { st.oSide = b.dataset.os; rr(true); });
+    el.querySelectorAll("[data-pmt]").forEach((b) => b.onclick = () => { st.pmT = b.dataset.pmt; rr(true); });
     el.querySelectorAll("[data-top]").forEach((b) => b.onclick = () => { st.topT = b.dataset.top; rr(true); });
     const pt = $("#nfPT", el); if (pt) pt.onchange = () => { st.pT = pt.value; st.more = false; rr(true); };
     const lt = $("#nfLT", el); if (lt) lt.onchange = () => { st.lT = lt.value; rr(true); };
