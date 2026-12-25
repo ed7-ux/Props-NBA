@@ -68,7 +68,7 @@
         if (v.lines && v.state === "pre") g.lines = v.lines;
         if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
         if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
-        if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail"]) if (v[k] != null) g[k] = v[k]; }
+        if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail"]) if (v[k] != null) g[k] = v[k]; g.vT = Date.parse(V.updated) || Date.now(); }
         // DraftKings en vivo: solo si de verdad cambió respecto a la línea de cierre
         const LL = v.linesLive, LC = g.lines || {};
         g.dkLive = LL && (LL.total !== LC.total || LL.spreadHome !== LC.spreadHome || LL.mlHome !== LC.mlHome) ? LL : null;
@@ -108,7 +108,7 @@
     })();
     return loading;
   }
-  const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  const typing = () => document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   const game = () => (D.games || []).find((g) => g.id === st.gid) || D.games[0];
   const tShort = (a) => (D.teams[a] && D.teams[a].short) || a;
   const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${String(a).toLowerCase()}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
@@ -116,26 +116,29 @@
   const ini = (n) => String(n).split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const photo = (p, cls = "") => `<span class="nf-ph ${cls}" aria-hidden="true">${e(ini(p.n))}${p.espn !== false ? `<img src="https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const when = (utc) => { const d = new Date(utc); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(".", ""); };
-  const lvState = (g) => { const s = live.sb[g.id]; return s ? s.state : g.state; };
+  const lvState = (g) => sbOf(g).state;
   // Estado en vivo: ESPN directo y, si aún no llega, lo último de la VPS/GitHub (nunca "undefined")
-  const sbOf = (g) => { const s = live.sb[g.id] || { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "" };
+  // Si ESPN directo se atora y la VPS tiene algo más nuevo, manda la VPS (marcador, cuarto y reloj)
+  const sbOf = (g) => { const L = live.sb[g.id]; const V = { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "" };
+    let s = !L ? V : (g.vT && g.state && g.vT > (L.t || 0) + 15000) ? Object.assign({}, L, V, { poss: g.period !== L.period || g.clock !== L.clock ? null : L.poss, dd: g.clock !== L.clock ? "" : L.dd }) : L;
     return s.state === "in" && !s.period ? Object.assign({}, s, { period: 1, clock: s.clock && s.clock !== "0:00" ? s.clock : "15:00" }) : s; };
 
   // ---------------------------------------------------------------- en vivo (ESPN directo)
   async function tick() {
     if (getLg() !== "nfl" || !D) return;
     const soonV = D.games.some((g) => lvState(g) === "in" || (lvState(g) === "pre" && Date.parse(g.utc) - Date.now() < 150 * 6e4));
-    if (Date.now() - vivoT > (soonV ? 30000 : 240000)) { if (await loadVivo() && !typing() && st.tab !== "live") { const y = window.scrollY; render(); window.scrollTo(0, y); } }
+    if (Date.now() - vivoT > (D.games.some((g) => lvState(g) === "in") ? 18000 : soonV ? 30000 : 240000)) { if (await loadVivo() && !typing() && st.tab !== "live") { const y = window.scrollY; render(); window.scrollTo(0, y); } }
     const near = D.games.some((g) => { const t = Date.parse(g.utc); return lvState(g) === "in" || (t && Date.now() > t - 15 * 6e4 && Date.now() < t + 5 * 36e5 && lvState(g) !== "post"); });
     if (!near && Date.now() - live.sbT < 10 * 6e4) return;
     try {
-      const r = await fetch(`${ESPN}/scoreboard?week=${D.week}&seasontype=2&_=${Date.now()}`, { cache: "no-store" });
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(`${ESPN}/scoreboard?week=${D.week}&seasontype=2&_=${Date.now()}`, { cache: "no-store", signal: ctl.signal }); clearTimeout(tm);
       const j = await r.json(); live.sbT = Date.now();
       for (const ev of j.events || []) {
         const c = (ev.competitions || [])[0] || {}; const ty = ((c.status || ev.status || {}).type) || {};
         const side = {}; (c.competitors || []).forEach((x) => { side[x.homeAway] = x; });
         const sit = c.situation || {};
-        live.sb[ev.id] = { state: ty.state, done: !!ty.completed, detail: ty.shortDetail, tname: ty.name || "", period: (c.status || {}).period || 0, clock: (c.status || {}).displayClock || "",
+        live.sb[ev.id] = { t: Date.now(), state: ty.state, done: !!ty.completed, detail: ty.shortDetail, tname: ty.name || "", period: (c.status || {}).period || 0, clock: (c.status || {}).displayClock || "",
           sh: +((side.home || {}).score || 0), sa: +((side.away || {}).score || 0), poss: sit.possession, possText: sit.possessionText || "", dd: sit.downDistanceText || sit.shortDownDistanceText || "",
           red: !!sit.isRedZone, last: (sit.lastPlay || {}).text || "", homeId: ((side.home || {}).team || {}).id, awayId: ((side.away || {}).team || {}).id,
           lq: { h: ((side.home || {}).linescores || []).map((q) => +q.value || 0), a: ((side.away || {}).linescores || []).map((q) => +q.value || 0) } };
@@ -143,8 +146,8 @@
       if (!st.manual) { const lv = D.games.find((x) => lvState(x) === "in"); if (lv && lvState(game()) !== "in") st.gid = lv.id; }
       const g = game();
       if (g && (lvState(g) === "in" || (lvState(g) === "post" && !live.box[g.id])) && Date.now() - live.sumT > 25000) { live.sumT = Date.now(); await fetchBox(g.id); }
-      if (!typing() && (st.tab === "live" || D.games.some((x) => lvState(x) === "in"))) { const y = window.scrollY; render(); window.scrollTo(0, y); }
-    } catch (x) { /* sin conexión: se reintenta en 20 s */ }
+    } catch (x) { /* ESPN no respondió: se usa lo de la VPS y se reintenta en 20 s */ }
+    if (!typing() && (st.tab === "live" || D.games.some((x) => lvState(x) === "in"))) { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
   // Estadísticas de cada jugador en el partido: {espnId: {PY, PC, PTD, INT, RY, CAR, REC, RECY}}
   async function fetchBox(gid) {
