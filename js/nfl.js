@@ -68,6 +68,7 @@
         if (v.lines && v.state === "pre") g.lines = v.lines;
         if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
         if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
+        if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail"]) if (v[k] != null) g[k] = v[k]; }
         // DraftKings en vivo: solo si de verdad cambió respecto a la línea de cierre
         const LL = v.linesLive, LC = g.lines || {};
         g.dkLive = LL && (LL.total !== LC.total || LL.spreadHome !== LC.spreadHome || LL.mlHome !== LC.mlHome) ? LL : null;
@@ -116,6 +117,9 @@
   const photo = (p, cls = "") => `<span class="nf-ph ${cls}" aria-hidden="true">${e(ini(p.n))}${p.espn !== false ? `<img src="https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const when = (utc) => { const d = new Date(utc); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(".", ""); };
   const lvState = (g) => { const s = live.sb[g.id]; return s ? s.state : g.state; };
+  // Estado en vivo: ESPN directo y, si aún no llega, lo último de la VPS/GitHub (nunca "undefined")
+  const sbOf = (g) => { const s = live.sb[g.id] || { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "" };
+    return s.state === "in" && !s.period ? Object.assign({}, s, { period: 1, clock: s.clock && s.clock !== "0:00" ? s.clock : "15:00" }) : s; };
 
   // ---------------------------------------------------------------- en vivo (ESPN directo)
   async function tick() {
@@ -383,7 +387,7 @@
     }
     return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
-      ${halfCard(g, live.sb[g.id] || { state: g.state, done: g.done, sh: g.sh, sa: g.sa })}
+      ${halfCard(g, sbOf(g))}
       ${topHTML(g)}
       <section class="nf-card"><div class="nf-h"><b>Lesiones y suspensiones</b><small>reporte oficial</small></div>${toggle("inj", injT)}<div>${injRows}</div>${injMore}</section>
       <section class="nf-card"><div class="nf-h"><b>Alineación titular</b><small>${(() => { const m = (Date.parse(g.utc) - Date.now()) / 60000; return lvState(g) !== "pre" ? "del partido" : m <= 90 ? "con inactivos oficiales" : "probable · inactivos 90 min antes"; })()}</small></div>${toggle("lu", luT)}<div>${lu}</div></section>`;
@@ -599,8 +603,17 @@
     const tag = fin ? "calificado ✓ / ✕" : h.frozen ? "🔒 congelado al iniciar el 3er cuarto" : "se congela al iniciar el 3er cuarto";
     return `<section class="nf-card"><div class="nf-h"><b>Análisis al medio tiempo</b><small>${tag}</small></div>${rows}${q}</section>${val}`;
   }
+  // Colores de la barra: si los dos equipos usan tonos oscuros o parecidos, el local usa su color alterno
+  function barCols(g) {
+    const T = (a) => D.teams[a] || {}; const rgb = (h) => { const m = String(h || "").replace("#", ""); return m.length === 6 ? [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)) : [128, 128, 128]; };
+    const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let a = T(g.away).color || "#E31837", h = T(g.home).color || "#FFB612";
+    if (lum(rgb(a)) < 40) a = T(g.away).alt || a;
+    if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40) h = T(g.home).alt && dist(rgb(a), rgb(T(g.home).alt)) >= 120 ? T(g.home).alt : "#C9CED6";
+    return [a, h];
+  }
   function liveView(g) {
-    const s = live.sb[g.id] || { state: g.state, sh: g.sh, sa: g.sa };
+    const s = sbOf(g);
     if (s.state === "pre" || !s.state) {
       const nx = D.games.filter((x) => lvState(x) === "in");
       return `<div class="nf-empty">${nx.length ? `Hay ${nx.length} partido${nx.length > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(tShort(g.away))} @ ${e(tShort(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.</div>`;
@@ -612,7 +625,7 @@
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : "act. cada 20 s"}</span></div>
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && !ps && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
-      ${c && !fin ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(g.away)} ${pc(1 - c.pH)}% · ${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${(D.teams[g.home] || {}).color || "#FFB612"}"><s style="width:${pc(1 - c.pH)}%;background:${(D.teams[g.away] || {}).color || "#E31837"}"></s></i></div>` : ""}</section>`;
+      ${c && !fin ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(g.away)} ${pc(1 - c.pH)}% · ${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${barCols(g)[1]}"><s style="width:${pc(1 - c.pH)}%;background:${barCols(g)[0]}"></s></i></div>` : ""}</section>`;
     let ana = "", liveVal = "";
     if (c && !fin) {
       const L = g.lines || {}; const favH = c.pH >= 0.5;

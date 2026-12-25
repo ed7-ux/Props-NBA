@@ -149,7 +149,7 @@ def main():
         pg = prevG.get(g["id"]) or {}
         pre_lines = g.get("lines") if g["state"] == "pre" else pg.get("lines")       # se queda la línea de cierre
         live_lines = dict(g["lines"], t=U.now_iso()) if g["state"] == "in" and g.get("lines") else None
-        out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "lines": pre_lines, "linesLive": live_lines,
+        out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "period": g.get("period") or 0, "clock": g.get("clock") or "", "tname": g.get("tname") or "", "detail": g.get("detail") or "", "lines": pre_lines, "linesLive": live_lines,
                                  "kalshi": (prevG.get(g["id"]) or {}).get("kalshi"), "kalshiLive": (prevG.get(g["id"]) or {}).get("kalshiLive")}
     # Kalshi
     if due("k", 30 if live else 240):
