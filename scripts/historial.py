@@ -226,6 +226,21 @@ def update(base, injuries=None, lines=None, src=None, log=print, now=None, live=
                                     cuartos.team_share(tg.get(g["home"]), qm["tot"]),
                                     cuartos.team_share(tg.get(g["away"]), qm["tot"]))
                 pr["q"] = q["q"]
+                # Fórmula nueva (q2), la misma de core.js, para que el respaldo guarde lo mismo que muestra la app
+                kq = cuartos.kalshi_quarters((live or {}).get("kalshi") or base.get("kalshi"), g["id"], g["home"], g["away"])
+                pr["q2"] = cuartos.predict2(q["T"], q["M"], g["home"], g["away"], tg, qm, kq)
+        except Exception:  # noqa: BLE001
+            pass
+        # Qué se sabía al predecir: titulares confirmados de cada equipo (lesiones y versión ya vienen en ctx / v)
+        try:
+            if live is None and "_tit" not in locals():
+                try:
+                    with open(os.path.join(os.path.dirname(HIST_FILE), "titulares.json"), encoding="utf-8") as f:
+                        _tit = json.load(f)
+                except (OSError, ValueError):
+                    _tit = {}
+            st = (((live if live is not None else _tit) or {}).get("starters") or {}).get(g["id"]) or {}
+            pr.setdefault("ctx", {})["tit"] = {g["home"]: st.get(g["home"]) or [], g["away"]: st.get(g["away"]) or []}
         except Exception:  # noqa: BLE001
             pass
         keep = ("total", "over", "under", "spreadHome", "spreadHomeOdds", "spreadAwayOdds", "mlHome", "mlAway")

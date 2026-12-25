@@ -1637,6 +1637,9 @@ def main():
             log(f"   VALIDACIÓN: {x}")
         log("No se guardó data/nba.json: se conserva el anterior")
         sys.exit(4)
+    if not demo:
+        for x in validar.avisos_nba(data):
+            log(f"   aviso: {x}")
     with open(OUT_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     kb = os.path.getsize(OUT_FILE) / 1024

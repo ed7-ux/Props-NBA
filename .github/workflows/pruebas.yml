@@ -19,5 +19,7 @@ jobs:
         run: node tests/core_snapshot.js
       - name: Respaldo en Python igual al núcleo
         run: python tests/test_respaldo.py
+      - name: Validación de datos
+        run: python tests/test_validar.py
       - name: Sintaxis
         run: node --check core.js && for f in js/*.js; do node --check "$f"; done && python -m py_compile scripts/*.py

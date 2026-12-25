@@ -42,10 +42,50 @@ def problemas_nba(data):
             p.append(f"ESPN: partido de hoy con equipo desconocido {g.get('away')}@{g.get('home')}")
         if not g.get("id") or not _fecha_ok(g.get("utc")):
             p.append(f"ESPN: partido de hoy sin id u hora válida {g.get('away')}@{g.get('home')}")
+    ids_hoy = [g.get("id") for g in data.get("today") or []]
+    if len(ids_hoy) != len(set(ids_hoy)):
+        p.append("ESPN: partidos de hoy repetidos")
     gm = data.get("gm") or {}
     if gm and not all(_num(gm.get(k)) for k in ("L", "Lp", "h", "sdM", "sdT")):
         p.append("Modelo de partido (gm): parámetros faltantes o no numéricos")
     return p
+
+
+def avisos_nba(data, hoy=None):
+    """Cosas raras que NO impiden guardar pero conviene saber (se escriben en el registro)."""
+    a = []
+    players = data.get("players") or []
+    # Datos viejos: la fecha más reciente de partido de cualquier jugador
+    try:
+        ult = max(g[0] for x in players for g in (x.get("g") or [])[-1:])
+        hoy = hoy or int(datetime.utcnow().strftime("%Y%m%d"))
+        dias = (datetime.strptime(str(hoy), "%Y%m%d") - datetime.strptime(str(ult), "%Y%m%d")).days
+        if dias > 4:
+            a.append(f"ESPN: el último partido de jugadores es del {ult} ({dias} días): ¿datos atrasados?")
+    except (ValueError, TypeError):
+        a.append("ESPN: no se pudo leer la fecha del último partido de jugadores")
+    # Valores fuera de rango en partidos de jugador: minutos 0-65, puntos 0-90
+    raros = [x.get("n") for x in players for g in (x.get("g") or [])[-3:]
+             if isinstance(g, list) and len(g) > 4 and _num(g[3]) and _num(g[4]) and not (0 <= g[3] <= 65 and 0 <= g[4] <= 90)]
+    if raros:
+        a.append(f"ESPN: {len(raros)} partidos de jugador con minutos/puntos fuera de rango (ej. {raros[:3]})")
+    # Marcadores por cuarto que no cuadran con el final (sin tiempo extra la suma debe ser igual; con TE, menor)
+    malos = 0
+    for team, rows in (data.get("tg") or {}).items():
+        for r in rows[-5:]:
+            if isinstance(r, list) and len(r) > 6 and isinstance(r[6], list) and _num(r[3]):
+                if len(r[6]) != 4 or sum(r[6]) > r[3] or sum(r[6]) < r[3] - 40:
+                    malos += 1
+    if malos:
+        a.append(f"ESPN: {malos} marcadores por cuarto que no cuadran con el final")
+    # Líneas del día fuera de rango
+    for g in data.get("today") or []:
+        L = g.get("lines") or {}
+        if _num(L.get("total")) and not (170 <= L["total"] <= 290):
+            a.append(f"DraftKings: total raro {L['total']} en {g.get('away')}@{g.get('home')}")
+        if _num(L.get("spreadHome")) and abs(L["spreadHome"]) > 30:
+            a.append(f"DraftKings: hándicap raro {L['spreadHome']} en {g.get('away')}@{g.get('home')}")
+    return a
 
 
 def limpiar_live(out, log=print):
@@ -59,7 +99,8 @@ def limpiar_live(out, log=print):
                 del odds[pid][k]
                 quit.append(f"DraftKings: cuota inválida {pid}/{k}")
     for gid, L in list((out.get("lines") or {}).items()):
-        if not isinstance(L, dict) or any(L.get(k) is not None and not _num(L.get(k)) for k in ("total", "spreadHome", "over", "under", "mlHome", "mlAway")):
+        if not isinstance(L, dict) or any(L.get(k) is not None and not _num(L.get(k)) for k in ("total", "spreadHome", "over", "under", "mlHome", "mlAway")) \
+                or (_num(L.get("total")) and not 150 <= L["total"] <= 300) or (_num(L.get("spreadHome")) and abs(L["spreadHome"]) > 35):
             del out["lines"][gid]
             quit.append(f"DraftKings: líneas inválidas del partido {gid}")
     for gid, K in list((out.get("kalshi") or {}).items()):
@@ -71,6 +112,11 @@ def limpiar_live(out, log=print):
             if K.get(k) is not None and not isinstance(K.get(k), list):
                 del K[k]
                 quit.append(f"Kalshi: {k} inválido en {gid}")
+            elif isinstance(K.get(k), list):
+                ok = [r for r in K[k] if isinstance(r, list) and len(r) >= 2 and _num(r[-1]) and 0 <= r[-1] <= 1]
+                if len(ok) != len(K[k]):
+                    quit.append(f"Kalshi: {len(K[k]) - len(ok)} precios fuera de 0-1 en {gid}/{k}")
+                    K[k] = ok
     inj = out.get("injuries")
     if inj is not None and not isinstance(inj, list):
         out["injuries"] = []
