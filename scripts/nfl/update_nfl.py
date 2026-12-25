@@ -336,13 +336,19 @@ def depth_charts(season, games, teams, inj, players):
     out_ids = {i["id"] for i in inj if OUT_RE.search(i["s"])}
     for i in inj:
         names.setdefault(i["id"], i["n"])
+    def _int(v):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 0
     for p in players:
-        names.setdefault(int(p["id"]), p["n"])
+        if _int(p["id"]):
+            names.setdefault(_int(p["id"]), p["n"])
     tgt = {}   # receptores por objetivos recientes (para el 2º y 3er WR si ESPN solo da un renglón)
     for p in players:
-        if p["pos"] == "WR" and p["g"]:
+        if p["pos"] == "WR" and p["g"] and _int(p["id"]):
             last = max(r[0] for r in p["g"])
-            tgt.setdefault(p["t"], []).append((-sum(r[10] for r in p["g"] if r[0] >= last - 1), int(p["id"])))
+            tgt.setdefault(p["t"], []).append((-sum(r[10] for r in p["g"] if r[0] >= last - 1), _int(p["id"])))
     res = {}
     teams_now = {x["home"] for x in games if not x["done"]} | {x["away"] for x in games if not x["done"]}
     for ab in sorted(teams_now):
@@ -540,7 +546,10 @@ def main():
     players, dfac = players_and_defense(season, playing)
     log(f"   jugadores: {len(players)}")
     starters = probable_starters(players, inj)
-    depth = depth_charts(season, games, teams, inj, players)
+    try:
+        depth = depth_charts(season, games, teams, inj, players)
+    except Exception as ex:  # noqa: BLE001  (la alineación nunca debe tumbar lo demás)
+        log("   alineaciones: error", ex); depth = {}
     log(f"   alineaciones completas: {len(depth)} equipos")
     depth = {**{k: v for k, v in (prev.get("depth") or {}).items() if k in playing}, **depth}
     pr = props(games)
