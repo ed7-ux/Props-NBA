@@ -12,8 +12,11 @@ import io, json, math, sys, urllib.request
 import numpy as np, pandas as pd
 
 GAMES_URL = "https://github.com/nflverse/nfldata/raw/master/data/games.csv"
-FM = ["spread_line", "s_m", "qbd", "rest", "div"]
-FT = ["total_line", "s_t", "qbs", "wind", "cold", "div", "wind15", "prime"]
+# Diferencia: probado 2019-2026 semana a semana, nada le gana a la línea de DraftKings (rating propio, cambio de QB,
+# descanso, viaje, bye, divisional… todo empeoraba). Se usa la línea y los números clave (3, 7) para los %.
+FM = ["spread_line"]
+# Total: lo que sí le suma a la línea (2019-2026): rating de ataque/defensa, cambio de QB, viento y partidos de noche.
+FT = ["total_line", "s_t", "qbs", "wind", "wind15", "prime"]
 SHARES = np.array([0.19, 0.31, 0.20, 0.30])   # reparto normal de puntos por cuarto en la NFL
 
 

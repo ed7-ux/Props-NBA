@@ -252,18 +252,29 @@
     LCB: "Esquinero izq.", RCB: "Esquinero der.", CB: "Esquinero", NB: "Esquinero nickel", SS: "Safety fuerte", FS: "Safety libre", S: "Safety", PK: "Pateador", K: "Pateador", P: "Despejador" };
   const DEF_TXT = { PY: "vs pase", PC: "vs pase", PTD: "vs pase", INT: "vs pase", RY: "vs carrera", CAR: "vs carrera", REC: "vs recepción", RECY: "vs recepción" };
   function statVals(p, k) {
-    const d = SD[k]; const useI = k === "RY" && p.pos === "QB" ? IX.att : d.use; const min = k === "RY" && p.pos === "QB" ? 15 : d.min;
-    return p.g.filter((r) => r[useI] >= min).map((r) => r[d.i]);
+    // Todos los partidos que jugó (antes solo los de mucho uso: eso inflaba la proyección 6-14% y empujaba a "Más")
+    const d = SD[k]; const useI = k === "RY" && p.pos === "QB" ? IX.att : d.use;
+    return p.g.filter((r) => r[useI] >= 1).map((r) => r[d.i]);
   }
   function oppOf(p) { const g = D.games.find((x) => x.home === p.t || x.away === p.t); return g ? (g.home === p.t ? g.away : g.home) : null; }
+  // Yardas: curva gamma (sesgada a la derecha, como las yardas reales) en vez de la campana normal
+  function gammaQ(a, x) {   // Q(a, x) = 1 - P(a, x), gamma incompleta regularizada
+    if (x <= 0) return 1; const gl = lgam(a);
+    if (x < a + 1) { let sum = 1 / a, del = sum, ap = a; for (let n = 0; n < 200; n++) { ap += 1; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-10) break; } return 1 - sum * Math.exp(-x + a * Math.log(x) - gl); }
+    let b = x + 1 - a, c = 1e30, d = 1 / b, hh = d;
+    for (let i = 1; i < 200; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-30) d = 1e-30; c = b + an / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; const del = d * c; hh *= del; if (Math.abs(del - 1) < 1e-10) break; }
+    return Math.exp(-x + a * Math.log(x) - gl) * hh;
+  }
+  function lgam(z) { const g = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let x = z, y = z, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let ser = 1.000000000190015; for (const c of g) ser += c / ++y; return -t + Math.log(2.5066282746310005 * ser / x); }
+  const gammaOver = (ex, sd, line) => { if (ex <= 0) return 0; const k = (ex / sd) ** 2, th = sd * sd / ex; return gammaQ(k, line / th); };
   function propEval(p, k, line) {
     const v = statVals(p, k); if (v.length < 2) return null;
-    const h = v.slice(-8); let ws = 0, s = 0; h.forEach((x, i) => { const w = Math.pow(0.8, h.length - 1 - i); ws += w; s += w * x; });
+    const h = v.slice(-12); let ws = 0, s = 0; h.forEach((x, i) => { const w = Math.pow(0.9, h.length - 1 - i); ws += w; s += w * x; });
     const mu = s / ws; const opp = oppOf(p); const df = (opp && D.def[opp] && D.def[opp][k]) || 1;
     const ex = mu * (0.7 + 0.3 * df);
     let pOver;
     if (SD[k].d === "p") pOver = poisOver(ex, line);
-    else { const h16 = v.slice(-16), m16 = h16.reduce((a, b) => a + b, 0) / h16.length; const sd = Math.max(Math.sqrt(h16.reduce((a, b) => a + (b - m16) ** 2, 0) / h16.length), 0.35 * ex + 1); pOver = 1 - Phi((line - ex) / sd); }
+    else { const h16 = v.slice(-16), m16 = h16.reduce((a, b) => a + b, 0) / h16.length; const sd = Math.max(Math.sqrt(h16.reduce((a, b) => a + (b - m16) ** 2, 0) / h16.length), 0.35 * ex + 1); pOver = gammaOver(ex, sd, line); }
     // DraftKings pone su línea cerca del 50%: si es su línea, la estadística pesa 55% y el mercado 45%
     const dk = dkLine(p, k); const w = dk != null && Math.abs(dk - line) < 0.01 ? 0.55 : 0.85;
     pOver = 0.5 + (pOver - 0.5) * w; pOver = Math.max(0.05, Math.min(0.95, pOver));
