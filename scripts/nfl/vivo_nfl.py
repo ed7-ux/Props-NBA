@@ -28,6 +28,24 @@ def load(path, default):
         return default
 
 
+LIVE_KEYS = ["sh", "sa", "period", "clock", "tname", "detail", "state", "done", "poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq", "sbT"]
+
+
+def lanzar_marcador():
+    """Arranca (si no corre ya) el marcador rápido, aparte del ciclo de la NBA."""
+    import subprocess
+    try:
+        pid = int(open("/tmp/pickroll-nfl-marcador.pid").read().strip())
+        os.kill(pid, 0); return
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "marcador_nfl.py"), OUT_DIR],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/tmp")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def save(path, data):
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -137,6 +155,7 @@ def main():
         return 0 if S.get("active") else 1
     S["sb"] = now
     season, week, stype, games, teams = U.scoreboard()
+    sb_t = U.now_iso()
     if not games:
         save(STATE, S); return 1
     live = [g for g in games if g["state"] == "in"]
@@ -150,7 +169,12 @@ def main():
         pre_lines = g.get("lines") if g["state"] == "pre" else pg.get("lines")       # se queda la línea de cierre
         live_lines = dict(g["lines"], t=U.now_iso()) if g["state"] == "in" and g.get("lines") else None
         out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "period": g.get("period") or 0, "clock": g.get("clock") or "", "tname": g.get("tname") or "", "detail": g.get("detail") or "", "lines": pre_lines, "linesLive": live_lines,
-                                 "kalshi": (prevG.get(g["id"]) or {}).get("kalshi"), "kalshiLive": (prevG.get(g["id"]) or {}).get("kalshiLive")}
+                                 "kalshi": (prevG.get(g["id"]) or {}).get("kalshi"), "kalshiLive": (prevG.get(g["id"]) or {}).get("kalshiLive"), "sbT": sb_t}
+        for k in ("poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq"):   # lo que pone el marcador rápido
+            if k in pg:
+                out["games"][g["id"]][k] = pg[k]
+    if live:
+        lanzar_marcador()
     # Kalshi
     if due("k", 30 if live else 240):
         S["k"] = now
@@ -230,6 +254,15 @@ def main():
     H = {k: v[-200:] for k, v in H.items() if k in ids or (k.startswith("k:") and k[2:] in ids) or (k.startswith("p:") and k.split(":")[1] in out["props"])}
     save(HIST, H)
     out["hist"] = H
+    # Si el marcador rápido escribió algo más nuevo mientras esto corría, se queda lo suyo
+    try:
+        cur = (json.load(open(OUT)).get("games") or {})
+        for gid, gg in out["games"].items():
+            c = cur.get(gid) or {}
+            if (c.get("sbT") or "") > (gg.get("sbT") or ""):
+                gg.update({k: c[k] for k in LIVE_KEYS if k in c})
+    except Exception:  # noqa: BLE001
+        pass
     save(OUT, out)
     S["active"] = active
     save(STATE, S)

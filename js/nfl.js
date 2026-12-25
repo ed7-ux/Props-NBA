@@ -68,7 +68,7 @@
         if (v.lines && v.state === "pre") g.lines = v.lines;
         if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
         if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
-        if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail"]) if (v[k] != null) g[k] = v[k]; g.vT = Date.parse(V.updated) || Date.now(); }
+        if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail", "poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq"]) if (v[k] != null) g[k] = v[k]; g.vT = Date.parse(v.sbT || V.updated) || Date.now(); }
         // DraftKings en vivo: solo si de verdad cambió respecto a la línea de cierre
         const LL = v.linesLive, LC = g.lines || {};
         g.dkLive = LL && (LL.total !== LC.total || LL.spreadHome !== LC.spreadHome || LL.mlHome !== LC.mlHome) ? LL : null;
@@ -122,8 +122,13 @@
   const lvState = (g) => sbOf(g).state;
   // Estado en vivo: ESPN directo y, si aún no llega, lo último de la VPS/GitHub (nunca "undefined")
   // Si ESPN directo se atora y la VPS tiene algo más nuevo, manda la VPS (marcador, cuarto y reloj)
-  const sbOf = (g) => { const L = live.sb[g.id]; const V = { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "" };
-    let s = !L ? V : (g.vT && g.state && g.vT > (L.t || 0) + 15000) ? Object.assign({}, L, V, { poss: g.period !== L.period || g.clock !== L.clock ? null : L.poss, dd: g.clock !== L.clock ? "" : L.dd }) : L;
+  // Avance del partido (para quedarse con la fuente que va más adelante: ESPN directo o VPS)
+  const prog = (x) => x.state === "post" ? 1e6 : x.state === "in" ? (x.period || 1) * 1000 + ((x.period > 4 ? 10 : 15) - clkMin(x.clock, x.period || 1)) * 10 : 0;
+  const sbOf = (g) => { const L = live.sb[g.id];
+    const V = { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "",
+      poss: g.poss || null, possText: g.possText || "", dd: g.dd || "", red: !!g.red, last: g.last || "", homeId: g.homeId || (L || {}).homeId, awayId: g.awayId || (L || {}).awayId, lq: g.lq || (L || {}).lq, t: g.vT || 0 };
+    const useV = !L || (g.vT && g.state && (prog(V) > prog(L) || (prog(V) === prog(L) && (V.sh + V.sa) > (L.sh + L.sa)) || (Date.now() - (L.t || 0) > 60000 && g.vT > (L.t || 0))));
+    let s = useV ? Object.assign({}, L || {}, V) : L;
     return s.state === "in" && !s.period ? Object.assign({}, s, { period: 1, clock: s.clock && s.clock !== "0:00" ? s.clock : "15:00" }) : s; };
 
   // ---------------------------------------------------------------- en vivo (ESPN directo)
