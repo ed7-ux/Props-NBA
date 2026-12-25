@@ -577,6 +577,11 @@
     if (/END_PERIOD|END_OF_PERIOD/.test(n) || (zero && s.state === "in" && q !== 4)) return q > 4 ? "Fin del tiempo extra" : `Fin del ${q}º cuarto`;
     return null;
   }
+  // Curva real (nflverse 2019-2025, ~57,000 momentos de partido): fracción del total esperado que falta y su desviación
+  const LIVE_MIN = [1.72, 3.7, 5.69, 7.69, 9.68, 11.68, 13.66, 15.69, 17.69, 19.69, 21.68, 23.7, 25.69, 27.7, 29.67, 31.74, 33.69, 35.69, 37.69, 39.69, 41.69, 43.67, 45.69, 47.69, 49.69, 51.69, 53.69, 55.69, 57.7, 59.4], LIVE_R = [0.0754, 0.0953, 0.1337, 0.1674, 0.1996, 0.2327, 0.2672, 0.3021, 0.3356, 0.3668, 0.3984, 0.4307, 0.4614, 0.4847, 0.5297, 0.5772, 0.6313, 0.6629, 0.694, 0.7256, 0.7577, 0.791, 0.824, 0.8564, 0.8866, 0.9173, 0.9484, 0.9779, 0.9978, 1.0065], LIVE_SD = [4.3, 4.71, 5.46, 6.01, 6.48, 6.95, 7.4, 7.79, 8.11, 8.4, 8.72, 9.02, 9.28, 9.49, 9.84, 10.18, 10.51, 10.69, 10.89, 11.11, 11.38, 11.64, 11.87, 12.04, 12.22, 12.42, 12.6, 12.79, 12.92, 13.0];
+  const interp = (xs, ys, x) => { if (x <= xs[0]) return ys[0] * x / xs[0]; if (x >= xs[xs.length - 1]) return ys[ys.length - 1]; let i = 1; while (xs[i] < x) i++; const t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[i - 1] + t * (ys[i] - ys[i - 1]); };
+  const remR = (mins) => mins <= 0 ? 0 : interp(LIVE_MIN, LIVE_R, mins);
+  const remSD = (mins) => mins <= 0 ? 0.8 : interp(LIVE_MIN, LIVE_SD, mins);
   function liveCalc(g, s) {
     const m = g.model; if (!m) return null;
     const p = s.period || 1;
@@ -588,8 +593,11 @@
     const M = s.sh - s.sa + m.margin * f + ep * Math.min(1, 0.4 + f);
     const sd = Math.max(13.5 * Math.sqrt(f), 0.8);
     const pH = Phi(M / sd);
-    const T = s.sh + s.sa + m.exp * f + Math.abs(ep) * 0.5, sdT = Math.max(13 * Math.sqrt(f), 0.8);
-    const qi = Math.min(p, 4) - 1; const curQ = p <= 4 ? m.exp * SH[qi] * (qLeft / 15) : 0; const nextQ = p < 4 ? m.exp * SH[qi + 1] : 0;
+    // Total en vivo con la curva real de la NFL (2019-2025): cuánto de lo esperado falta según los minutos que quedan
+    const T = p > 4 ? s.sh + s.sa + m.exp * f + Math.abs(ep) * 0.5 : s.sh + s.sa + m.exp * remR(rem) + Math.abs(ep) * 0.3;
+    const sdT = p > 4 ? Math.max(13 * Math.sqrt(f), 0.8) : Math.max(remSD(rem) * Math.sqrt(m.exp / 45), 0.8);
+    const qi = Math.min(p, 4) - 1; const endQ = (4 - Math.min(p, 4)) * 15;
+    const curQ = p <= 4 ? m.exp * (remR(rem) - remR(endQ)) : 0; const nextQ = p < 4 ? m.exp * (remR(endQ) - remR(endQ - 15)) : 0;
     const half = ps === "Medio tiempo";
     return { M, pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }

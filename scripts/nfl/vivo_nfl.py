@@ -77,7 +77,7 @@ def half_analysis(g, pre, kl, dl):
     exp, mar = pre.get("exp"), pre.get("margin")
     if exp is None or mar is None:
         return None
-    T2 = 0.5 * exp + 0.15 * (h1 - 0.5 * exp)          # 2º tiempo: lo esperado + un poco del ritmo del 1º
+    T2 = 0.535 * exp                                   # 2º tiempo: 53.5% de lo esperado (2019-2025); el ritmo del 1º no predice
     M2 = 0.5 * mar                                     # la ventaja esperada del 2º tiempo no depende del marcador
     Tf, Mf = h1 + T2, m1 + M2
     # Mezcla con el mercado en vivo (ya sabe lo que pasa en la cancha)
@@ -95,12 +95,12 @@ def half_analysis(g, pre, kl, dl):
         Tf = (1 - W) * Tf + W * mT
     if mM is not None:
         Mf = (1 - W) * Mf + W * mM
-    sdT, sdM = 9.4, 9.5
+    sdT, sdM = 9.8, 9.5
     pOver = lambda L: 1 - _phi((L - Tf) / sdT)          # noqa: E731
     pHome = lambda x: _phi((Mf - x) / sdM)                # noqa: E731  P(local gana por más de x)
     out = {"hs": hs, "as": as_, "Tf": round(Tf, 1), "Mf": round(Mf, 1), "t": U.now_iso(),
-           "q3": [round((Tf - h1) * 0.4 / 2 + (Mf - m1) * 0.4 / 2, 1), round((Tf - h1) * 0.4 / 2 - (Mf - m1) * 0.4 / 2, 1)],
-           "q4": [round((Tf - h1) * 0.6 / 2 + (Mf - m1) * 0.6 / 2, 1), round((Tf - h1) * 0.6 / 2 - (Mf - m1) * 0.6 / 2, 1)]}
+           "q3": [round((Tf - h1) * 0.46 / 2 + (Mf - m1) * 0.46 / 2, 1), round((Tf - h1) * 0.46 / 2 - (Mf - m1) * 0.46 / 2, 1)],
+           "q4": [round((Tf - h1) * 0.54 / 2 + (Mf - m1) * 0.54 / 2, 1), round((Tf - h1) * 0.54 / 2 - (Mf - m1) * 0.54 / 2, 1)]}
     src = "Kalshi en vivo" if kT is not None else "DraftKings en vivo" if dT is not None else "antes del partido"
     L = mT if mT is not None else pre.get("total")
     if L is not None:

@@ -13,7 +13,7 @@ import numpy as np, pandas as pd
 
 GAMES_URL = "https://github.com/nflverse/nfldata/raw/master/data/games.csv"
 FM = ["spread_line", "s_m", "qbd", "rest", "div"]
-FT = ["total_line", "s_t", "qbs", "wind", "cold", "div", "wind15"]
+FT = ["total_line", "s_t", "qbs", "wind", "cold", "div", "wind15", "prime"]
 SHARES = np.array([0.19, 0.31, 0.20, 0.30])   # reparto normal de puntos por cuarto en la NFL
 
 
@@ -60,6 +60,8 @@ def features(g):
     g["wind15"] = np.where(outdoor, (w - 15).clip(lower=0), 0)
     g["cold"] = np.where(outdoor, (40 - g.temp.fillna(55)).clip(lower=0), 0)
     g["div"] = g.div_game.fillna(0)
+    # Partidos de noche (jueves/domingo/lunes, 7 pm ET o más): históricamente salen más bajos que la línea
+    g["prime"] = (g.gametime.astype(str) >= "19:00").astype(float)
     g["M"] = g.home_score - g.away_score; g["T"] = g.home_score + g.away_score
     return g
 
