@@ -1605,3 +1605,6 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .nf-sug .pp { font: 700 20px var(--display); }
 .nf-sug.g { background: var(--goodbg); border: 1.5px solid #BBF7D0; } .nf-sug.g .lab, .nf-sug.g .pp { color: var(--good); }
 .nf-sug.a { background: #FFF7ED; border: 1.5px solid #FDBA74; } .nf-sug.a .lab, .nf-sug.a .pp { color: #C2410C; }
+.nf-qs small { display: block; font-size: 10.5px; margin-top: 2px; color: var(--muted); }
+.nf-qs i { display: block; font-style: normal; font-size: 10.5px; font-weight: 700; margin-top: 2px; }
+.nf-qs i.ok { color: #15803D; } .nf-qs i.ko { color: #B91C1C; } .nf-qs div.nffin i { color: #C9CED6; }

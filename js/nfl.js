@@ -367,7 +367,7 @@
       if (km.sp) { const ph = pMargin(m, km.sp.x), h = ph >= 0.5; rows += row(crest(h ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(h ? g.home : g.away))} ${sg(h ? -km.sp.x : km.sp.x)}`, h ? ph : 1 - ph, fin ? (M === km.sp.x ? "push" : (M > km.sp.x) === h ? "ok" : "ko") : null, `Kalshi ${pc(h ? km.sp.p : 1 - km.sp.p)}%`); }
       if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · Kalshi · esperamos ${Math.round(m.exp)}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, `Kalshi ${pc(ov ? km.tot.p : 1 - km.tot.p)}%`); }
     }
-    const q = [0, 1, 2, 3].map((i) => `<div>Q${i + 1}<b>${Math.round(m.qa[i])}–${Math.round(m.qh[i])}</b></div>`).join("") + `<div class="nffin">Final<b>${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</b></div>`;
+    const q = qTiles(g, m);
     const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · ${v.val.book} ${pc(1 / v.val.odds)}%</div></div></section>` : "";
     const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? `${W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C · " : ""}${e(climaEs(W.txt))}` : "";
     // Lesiones y suspensiones
@@ -396,7 +396,7 @@
     } else {
       lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
     }
-    return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
+    return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Marcador más probable por cuarto · % = quién gana el cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
       ${halfCard(g, sbOf(g))}
       ${topHTML(g)}
@@ -625,6 +625,23 @@
   }
   // Segundos desde el último dato en vivo (ESPN directo o VPS)
   const liveAge = (g) => { const t = Math.max((live.sb[g.id] || {}).t || 0, g.vT || 0); return t ? (Date.now() - t) / 1000 : 1e9; };
+  // Cuartos con marcadores reales de la NFL (7–3, 10–7…) y % de ganar cada cuarto; ✓/✕ al terminar
+  function qTiles(g, m) {
+    if (!m.qs || !m.qw) return [0, 1, 2, 3].map((i) => `<div>Q${i + 1}<b>${Math.round(m.qa[i])}–${Math.round(m.qh[i])}</b></div>`).join("") + `<div class="nffin">Final<b>${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</b></div>`;
+    const S = sbOf(g), lq = S.lq || g.lq, fin = S.state === "post";
+    const tiles = [0, 1, 2, 3].map((i) => {
+      const [pH, pT, pA] = m.qw[i]; const k = pA >= pH && pA >= pT ? "A" : pH >= pT ? "H" : "T";
+      const tag = k === "T" ? `Emp. ${pc(pT)}%` : `${e(g[k === "H" ? "home" : "away"])} ${pc(k === "H" ? pH : pA)}%`;
+      let res = "";
+      if (lq && lq.h && lq.a && lq.h.length > i && lq.a.length > i && (fin || (S.period || 0) > i + 1)) {
+        const rh = lq.h[i], ra = lq.a[i], real = rh > ra ? "H" : ra > rh ? "A" : "T";
+        res = `<i class="${real === k ? "ok" : "ko"}">${real === k ? "✓" : "✕"} ${ra}–${rh}</i>`;
+      }
+      return `<div>Q${i + 1}<b>${m.qs.a[i]}–${m.qs.h[i]}</b><small>${tag}</small>${res}</div>`;
+    }).join("");
+    const fa = m.qs.a.reduce((x, y) => x + y, 0), fh = m.qs.h.reduce((x, y) => x + y, 0);
+    return tiles + `<div class="nffin">Final<b>${fa}–${fh}</b>${fin ? `<i>${S.sa}–${S.sh}</i>` : ""}</div>`;
+  }
   function liveView(g) {
     const s = sbOf(g);
     if (s.state === "pre" || !s.state) {

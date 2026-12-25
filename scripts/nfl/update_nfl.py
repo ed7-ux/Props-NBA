@@ -145,6 +145,7 @@ def scoreboard(week=None):
 def model_for(games, season, week, prev):
     import numpy as np
     import nfl_model as M
+    import nfl_quarters as NQ
     try:
         g = M.load_games()
     except Exception as e:  # noqa: BLE001
@@ -170,6 +171,8 @@ def model_for(games, season, week, prev):
     for x in games:
         if x["state"] != "pre" and old.get(x["id"]):           # congelado al empezar el partido
             x["model"] = old[x["id"]]
+            if "qs" not in x["model"]:                           # solo agrega la vista por cuartos; los números no cambian
+                NQ.add_quarters(x["model"])
             continue
         h, a = ESPN2NV.get(x["home"], x["home"]), ESPN2NV.get(x["away"], x["away"])
         r = f[(f.season == season) & (f.week == week) & (f.home_team == h) & (f.away_team == a)]
@@ -190,7 +193,7 @@ def model_for(games, season, week, prev):
         if L.get("total") is not None:
             mdl["pOver"] = round(1 - Phi((L["total"] - pt) / sdT), 3)
             mdl["total"] = L["total"]
-        x["model"] = mdl
+        x["model"] = NQ.add_quarters(mdl)
 
 
 # ---------------------------------------------------------------- lesiones
