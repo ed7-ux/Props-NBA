@@ -226,10 +226,15 @@ GROUPS = {"PY": "passing_yards", "PC": "completions", "PTD": "passing_tds", "RY"
 DEF_POS = {"PY": ["QB"], "PC": ["QB"], "PTD": ["QB"], "RY": ["RB", "QB"], "CAR": ["RB"], "REC": ["WR", "TE", "RB"], "RECY": ["WR", "TE", "RB"]}
 
 
+_CSV = {}
+
+
 def csv_rel(path):
     import pandas as pd
-    b = get(f"{REL}/{path}", raw=True, timeout=120)
-    return pd.read_csv(io.BytesIO(b), low_memory=False) if b else None
+    if path not in _CSV:
+        b = get(f"{REL}/{path}", raw=True, timeout=120)
+        _CSV[path] = pd.read_csv(io.BytesIO(b), low_memory=False) if b else None
+    return _CSV[path]
 
 
 def players_and_defense(season, teams_playing):
@@ -302,6 +307,79 @@ def probable_starters(players, inj):
                 pick[pos] = c[0]["id"]
         st[t] = pick
     return st
+
+
+# ---------------------------------------------------------------- alineación completa (depth chart de ESPN)
+OF_ORDER = ["qb", "rb", "wr", "te", "lt", "lg", "c", "rg", "rt", "fb"]
+DF_ORDER = ["lde", "rde", "de", "ldt", "rdt", "nt", "dt", "wlb", "mlb", "slb", "lilb", "rilb", "lolb", "rolb", "olb", "ilb", "lb",
+            "lcb", "rcb", "cb", "nb", "ss", "fs", "s"]
+ST_ORDER = ["pk", "p", "kr", "pr", "ls"]
+OUT_RE = re.compile(r"out|reserve|suspen|doubtful", re.I)
+
+
+def _aid(ref):
+    m = re.search(r"/athletes/(\d+)", ref or "")
+    return int(m.group(1)) if m else 0
+
+
+def depth_charts(season, games, teams, inj, players):
+    """Titulares de cada equipo que juega: ataque, defensa y especiales, en orden de importancia.
+    Si el titular del depth chart está fuera (out/IR/suspendido/doubtful) entra el siguiente."""
+    pl = csv_rel("players/players.csv")
+    names = {}
+    if pl is not None:
+        for a, n in zip(pl.espn_id, pl.display_name):
+            try:
+                names[int(float(a))] = n
+            except (TypeError, ValueError):
+                pass
+    out_ids = {i["id"] for i in inj if OUT_RE.search(i["s"])}
+    for i in inj:
+        names.setdefault(i["id"], i["n"])
+    for p in players:
+        names.setdefault(int(p["id"]), p["n"])
+    tgt = {}   # receptores por objetivos recientes (para el 2º y 3er WR si ESPN solo da un renglón)
+    for p in players:
+        if p["pos"] == "WR" and p["g"]:
+            last = max(r[0] for r in p["g"])
+            tgt.setdefault(p["t"], []).append((-sum(r[10] for r in p["g"] if r[0] >= last - 1), int(p["id"])))
+    res = {}
+    teams_now = {x["home"] for x in games if not x["done"]} | {x["away"] for x in games if not x["done"]}
+    for ab in sorted(teams_now):
+        tid = (teams.get(ab) or {}).get("id")
+        d = get(f"{CORE}/seasons/{season}/teams/{tid}/depthcharts?limit=10", tries=2) if tid else None
+        if not d:
+            continue
+        groups = {"of": [], "df": [], "st": []}
+        for it in d.get("items", []):
+            pos = it.get("positions") or {}
+            keys = set(pos)
+            g = "st" if "pk" in keys else "of" if "qb" in keys else "df"
+            order = {"of": OF_ORDER, "df": DF_ORDER, "st": ST_ORDER}[g]
+            seen = {x[1] for x in groups[g]}
+            for k in sorted(keys, key=lambda k: (order.index(re.sub(r"\d", "", k)) if re.sub(r"\d", "", k) in order else 99,
+                                                   (pos[k].get("athletes") or [{}])[0].get("slot", 0))):
+                if g == "st" and k not in ("pk", "p"):
+                    continue
+                aths = sorted(pos[k].get("athletes") or [], key=lambda a: a.get("rank", 9))
+                ids = [_aid((a.get("athlete") or {}).get("$ref")) for a in aths]
+                ids = [i for i in ids if i and i not in seen]
+                if not ids:
+                    continue
+                pick = next((i for i in ids if i not in out_ids), ids[0])
+                ab_pos = ((pos[k].get("position") or {}).get("abbreviation") or k).upper()
+                bk = next((i for i in ids if i != pick and i not in out_ids), 0)   # suplente por si lo bajan a última hora
+                groups[g].append([ab_pos, pick, names.get(pick, "")] + ([bk, names.get(bk, "")] if bk else []))
+                seen.add(pick)
+            if g == "of" and sum(1 for x in groups["of"] if x[0] == "WR") == 1:   # completa 3 receptores
+                have = {x[1] for x in groups["of"]}
+                extra = [i for _, i in sorted(tgt.get(ab, [])) if i not in have and i not in out_ids][:2]
+                at = max(n for n, x in enumerate(groups["of"]) if x[0] == "WR") + 1
+                for j, i in enumerate(extra):
+                    groups["of"].insert(at + j, ["WR", i, names.get(i, "")])
+        if groups["of"] or groups["df"]:
+            res[ab] = groups
+    return res
 
 
 # ---------------------------------------------------------------- líneas de props (DraftKings vía ESPN)
@@ -462,6 +540,9 @@ def main():
     players, dfac = players_and_defense(season, playing)
     log(f"   jugadores: {len(players)}")
     starters = probable_starters(players, inj)
+    depth = depth_charts(season, games, teams, inj, players)
+    log(f"   alineaciones completas: {len(depth)} equipos")
+    depth = {**{k: v for k, v in (prev.get("depth") or {}).items() if k in playing}, **depth}
     pr = props(games)
     log(f"   props DraftKings: {len(pr)} jugadores")
     if not pr and prev.get("props"):
@@ -477,7 +558,7 @@ def main():
     data_k = now_iso() if kal else prev.get("kalshiUpdated")
     hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
-            "inj": inj, "players": players, "def": dfac, "starters": starters, "props": pr,
+            "inj": inj, "players": players, "def": dfac, "starters": starters, "depth": depth, "props": pr,
             "hist": hist, "kalshiUpdated": data_k, "half": half}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")

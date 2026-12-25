@@ -20,7 +20,7 @@
   const NFL_LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><g transform="rotate(-35 20 20)"><ellipse cx="20" cy="20" rx="12" ry="8" fill="#8B4513"/><path d="M15 20h10M17 18v4M20 18v4M23 18v4" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/></g></svg>';
 
   let D = null, loading = null;
-  const st = { oSide: null, topT: null, tab: "ia", gid: null, sec: "partido", injT: null, luT: null, pT: null, more: false, q: "", qres: null, pid: null, stat: null, n: 5, line: null, nLegs: 2, seed: 0, legsOpen: false, odds: {}, oKind: "total", lT: null };
+  const st = { oSide: null, topT: null, tab: "ia", gid: null, sec: "partido", injT: null, luT: null, luG: "of", pT: null, more: false, q: "", qres: null, pid: null, stat: null, n: 5, line: null, nLegs: 2, seed: 0, legsOpen: false, odds: {}, oKind: "total", lT: null };
   const live = { sb: {}, box: {}, sumT: 0, sbT: 0 };
 
   // ---------------------------------------------------------------- liga
@@ -231,6 +231,10 @@
   };
   const POS_STATS = { QB: ["PY", "PC", "PTD", "RY", "INT"], RB: ["RY", "CAR", "REC", "RECY"], WR: ["REC", "RECY"], TE: ["REC", "RECY"] };
   const POS_ES = { QB: "Quarterback", RB: "Corredor", WR: "Receptor", TE: "Ala cerrada" };
+  const DPOS_ES = { QB: "Quarterback", RB: "Corredor", FB: "Fullback", WR: "Receptor", TE: "Ala cerrada", LT: "Tackle izquierdo", LG: "Guardia izquierdo", C: "Centro", RG: "Guardia derecho", RT: "Tackle derecho",
+    LDE: "Ala defensiva izq.", RDE: "Ala defensiva der.", DE: "Ala defensiva", LDT: "Tackle defensivo izq.", RDT: "Tackle defensivo der.", DT: "Tackle defensivo", NT: "Tackle nariz",
+    WLB: "Apoyador débil", MLB: "Apoyador central", SLB: "Apoyador fuerte", LILB: "Apoyador interior izq.", RILB: "Apoyador interior der.", LOLB: "Apoyador exterior izq.", ROLB: "Apoyador exterior der.", OLB: "Apoyador exterior", ILB: "Apoyador interior", LB: "Apoyador",
+    LCB: "Esquinero izq.", RCB: "Esquinero der.", CB: "Esquinero", NB: "Esquinero nickel", SS: "Safety fuerte", FS: "Safety libre", S: "Safety", PK: "Pateador", K: "Pateador", P: "Despejador" };
   const DEF_TXT = { PY: "vs pase", PC: "vs pase", PTD: "vs pase", INT: "vs pase", RY: "vs carrera", CAR: "vs carrera", REC: "vs recepción", RECY: "vs recepción" };
   function statVals(p, k) {
     const d = SD[k]; const useI = k === "RY" && p.pos === "QB" ? IX.att : d.use; const min = k === "RY" && p.pos === "QB" ? 15 : d.min;
@@ -362,7 +366,21 @@
     // Alineación titular probable
     const luT = st.luT && [g.home, g.away].includes(st.luT) ? st.luT : g.away;
     const s = (D.starters || {})[luT] || {};
-    const lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
+    const dep = (D.depth || {})[luT];
+    let lu;
+    if (dep && (dep.of || []).length) {
+      const luG = ["of", "df", "st"].includes(st.luG) ? st.luG : "of";
+      const OUTR = /out|reserve|suspen|doubtful/i;
+      const rowsL = (dep[luG] || []).map(([pos, id, n, bid, bn]) => {
+        const iS = D.injById.get(String(id)); let sub = "";
+        if (iS && OUTR.test(iS.s) && bid) { sub = ` · entra por ${e(n || "titular")}`; id = bid; n = bn; }
+        const p = D.byId.get(String(id)) || { id, n: n || "—", espn: !!id }; const i = D.injById.get(String(id));
+        return `<div class="nf-inj">${photo(p)}<div class="grow"><b>${e(n || p.n)}</b><small>${e(DPOS_ES[pos] || pos)}${sub}</small></div>${i ? injChip(i) : '<span class="nf-chip ok">✓</span>'}</div>`;
+      }).join("");
+      lu = `<div class="nf-seg" role="group" aria-label="Unidad" style="margin-top:8px">${[["of", "Ataque"], ["df", "Defensa"], ["st", "Pateadores"]].map(([k, t]) => `<button data-lug="${k}" aria-pressed="${k === luG}">${t}</button>`).join("")}</div>${rowsL || '<div class="nf-note">Sin datos.</div>'}`;
+    } else {
+      lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
+    }
     return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Puntos por cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
       ${halfCard(g, live.sb[g.id] || { state: g.state, done: g.done, sh: g.sh, sa: g.sa })}
@@ -797,6 +815,7 @@
     el.querySelectorAll("[data-sec]").forEach((b) => b.onclick = () => { st.sec = b.dataset.sec; st.more = false; rr(true); });
     el.querySelectorAll("[data-inj]").forEach((b) => b.onclick = () => { st.injT = b.dataset.inj; st.more = false; rr(true); });
     el.querySelectorAll("[data-lu]").forEach((b) => b.onclick = () => { st.luT = b.dataset.lu; rr(true); });
+    el.querySelectorAll("[data-lug]").forEach((b) => b.onclick = () => { st.luG = b.dataset.lug; rr(true); });
     el.querySelectorAll("[data-more]").forEach((b) => b.onclick = () => { st.more = b.dataset.more; rr(true); });
     el.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => { st.oKind = b.dataset.ok; st.oSide = null; st.more = false; rr(true); });
     el.querySelectorAll("[data-os]").forEach((b) => b.onclick = () => { st.oSide = b.dataset.os; rr(true); });
