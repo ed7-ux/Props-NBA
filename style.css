@@ -1610,10 +1610,11 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .nf-qs i.ok { color: #15803D; } .nf-qs i.ko { color: #B91C1C; } .nf-qs div.nffin i { color: #C9CED6; }
 /* Tu línea y cuota (props en vivo NFL) */
 .nf-prw { position: relative; }
-.nf-pr.tl { padding-bottom: 44px; }
-.nf-prbar { position: absolute; left: 58px; right: 12px; bottom: 9px; display: flex; gap: 8px; align-items: center; }
-.nf-statsel { height: 32px; max-width: 58%; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; }
-.nf-tlmini { flex-shrink: 0; height: 32px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.nf-pr.tl { padding-bottom: 50px; }
+.nf-prbar { position: absolute; left: 2px; right: 4px; bottom: 8px; display: flex; gap: 8px; align-items: center; }
+.nf-statsel { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid #CBD2DC; background: var(--card, #fff) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%235B6472%27 stroke-width=%273%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 9px center; -webkit-appearance: none; appearance: none; color: var(--txt); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nf-statsel option { font-size: 15px; }
+.nf-tlmini { flex-shrink: 0; height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .nf-tlmini.on { border: 1.5px solid #1D4ED8; background: #EFF6FF; color: #1D4ED8; font-weight: 700; }
 .nf-tlbtn { height: 44px; border-radius: 12px; border: 1.5px dashed #1D4ED8; background: #EFF6FF; color: #1D4ED8; font-weight: 700; font-size: 14px; cursor: pointer; }
 .nf-tl { border: 1.5px solid #1D4ED8; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
