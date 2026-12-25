@@ -42,7 +42,7 @@ jobs:
           subir() {                       # push con reintentos; en un choque se queda con lo nuestro
             for i in 1 2 3 4 5; do
               git push -q && return 0
-              git pull -q --rebase -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
+              git pull -q --rebase --autostash -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
               sleep $((i * 2))
             done
             echo "push rechazado 5 veces: se reintenta en el siguiente ciclo (nada se pierde)"
