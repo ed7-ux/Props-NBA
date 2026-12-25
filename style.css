@@ -1611,7 +1611,9 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 /* Tu línea y cuota (props en vivo NFL) */
 .nf-prw { position: relative; }
 .nf-pr.tl { padding-bottom: 44px; }
-.nf-tlmini { position: absolute; left: 58px; bottom: 10px; height: 30px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.nf-prbar { position: absolute; left: 58px; right: 12px; bottom: 9px; display: flex; gap: 8px; align-items: center; }
+.nf-statsel { height: 32px; max-width: 58%; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; }
+.nf-tlmini { flex-shrink: 0; height: 32px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line, #E3E6EB); background: var(--card, #fff); color: var(--txt); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .nf-tlmini.on { border: 1.5px solid #1D4ED8; background: #EFF6FF; color: #1D4ED8; font-weight: 700; }
 .nf-tlbtn { height: 44px; border-radius: 12px; border: 1.5px dashed #1D4ED8; background: #EFF6FF; color: #1D4ED8; font-weight: 700; font-size: 14px; cursor: pointer; }
 .nf-tl { border: 1.5px solid #1D4ED8; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }

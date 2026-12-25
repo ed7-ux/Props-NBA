@@ -244,6 +244,7 @@
     REC: { n: "Recepciones", s: "recepciones", i: IX.rec, use: IX.tgt, min: 2, d: "p" },
     RECY: { n: "Yardas recep.", s: "yds recep.", i: IX.recy, use: IX.tgt, min: 2, d: "n" },
   };
+  const STAT_FULL = { PY: "Yardas de pase", PC: "Pases completos", PTD: "TD de pase", INT: "Intercepciones", RY: "Yardas por tierra", CAR: "Acarreos", REC: "Recepciones", RECY: "Yardas recibidas" };
   const POS_STATS = { QB: ["PY", "PC", "PTD", "RY", "INT"], RB: ["RY", "CAR", "REC", "RECY"], WR: ["REC", "RECY"], TE: ["REC", "RECY"] };
   const POS_ES = { QB: "Quarterback", RB: "Corredor", WR: "Receptor", TE: "Ala cerrada" };
   const DPOS_ES = { QB: "Quarterback", RB: "Corredor", FB: "Fullback", WR: "Receptor", TE: "Ala cerrada", LT: "Tackle izquierdo", LG: "Guardia izquierdo", C: "Centro", RG: "Guardia derecho", RT: "Tackle derecho",
@@ -739,8 +740,12 @@
       return { p, k, line, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
     }
     // Los mejores jugadores del equipo (los mismos de Análisis IA) con su prop principal
+    st.lpk = st.lpk || {};
+    const lineFor = (p, k) => { const dk = dkLine(p, k); if (dk != null) return { line: dk, dk: true }; const v = statVals(p, k); return { line: v.length ? Math.floor([...v.slice(-8)].sort((a, b) => a - b)[Math.floor(Math.min(8, v.length) / 2)]) + 0.5 : 0.5, dk: false }; };
     const pr = !Object.keys(box).length ? [] : topPlayers(lT, 4).filter((t) => t.dk).map((t) => {
-      const lp = liveProp(t.p, t.k, t.line); if (!lp) return null;
+      const opts = (POS_STATS[t.p.pos] || [t.k]).filter((k) => k === t.k || statVals(t.p, k).length >= 3);
+      const k = opts.includes(st.lpk[t.p.id]) ? st.lpk[t.p.id] : t.k; const LF = k === t.k ? { line: t.line, dk: true } : lineFor(t.p, k);
+      const lp = liveProp(t.p, k, LF.line); if (!lp) return null; lp.opts = opts; lp.dkLine = LF.dk;
       const pO = lp.pOver(lp.line), ov = pO >= 0.5, prob = ov ? pO : 1 - pO;
       const dec = lp.cur > lp.line ? (ov ? "ok" : "ko") : null;
       return Object.assign(lp, { ov, prob, dec });
@@ -790,7 +795,7 @@
         ${safe == null && val == null ? '<div class="nf-note">Sin una línea clara ahora; revisa en unos minutos.</div>' : ""}
         <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div></section>`;
     }
-    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr${fin ? "" : " tl"}" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
+    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr tl" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}${r.dkLine ? "" : " · línea IA"}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button><div class="nf-prbar"><select class="nf-statsel" data-lpk="${r.p.id}" aria-label="Estadística de ${e(r.p.n)}">${r.opts.map((k) => `<option value="${k}"${k === r.k ? " selected" : ""}>${STAT_FULL[k] || SD[k].n}</option>`).join("")}</select>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div></div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";
     const hc = halfCard(g, s);
     return board + (pause(s) === "Medio tiempo" && hc ? hc : ana + hc) + props + last;
@@ -909,6 +914,7 @@
     el.querySelectorAll("[data-book]").forEach((b) => b.onclick = () => { st.book = b.dataset.book; rr(true); });
     el.querySelectorAll("[data-ob]").forEach((b) => b.onclick = () => { st.oBook = b.dataset.ob; rr(true); });
     el.querySelectorAll("[data-lvp]").forEach((b) => b.onclick = () => { st.lvp = String(st.lvp) === b.dataset.lvp ? null : b.dataset.lvp; rr(true); });
+    el.querySelectorAll("[data-lpk]").forEach((sl) => sl.onchange = () => { st.lpk[sl.dataset.lpk] = sl.value; st.lvp = sl.dataset.lpk; sl.blur(); rr(true); });
     el.querySelectorAll("[data-tlopen]").forEach((b) => b.onclick = () => { st.lvp = b.dataset.tlopen; st.tl = b.dataset.tlopen; rr(true); const t = el.querySelector(".nf-tl"); if (t) t.scrollIntoView({ block: "center" }); });
     el.querySelectorAll("[data-tlclose]").forEach((b) => b.onclick = () => { st.tl = null; rr(true); });
     const tlBox = el.querySelector(".nf-tl");
