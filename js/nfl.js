@@ -58,7 +58,7 @@
   async function loadVivo() {
     if (!D) return false;
     try {
-      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 4000);
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
       const r = await fetch(VPS + "?_=" + Date.now(), { cache: "no-store", signal: ctl.signal }); clearTimeout(tm);
       if (!r.ok) return false;
       const V = await r.json(); if (!V || !V.games) return false;
@@ -104,7 +104,10 @@
       render();
       tick();
       setInterval(tick, 20000);
-      setInterval(async () => { if (getLg() === "nfl" && !typing()) { const y = window.scrollY; await load(); render(); window.scrollTo(0, y); } }, 5 * 60000);
+      // Al volver a la app (pantalla apagada, otra app): actualiza YA, sin esperar los 20 s, y reintenta pronto si la red aún no despierta
+      const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
+      document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+      setInterval(async () => { if (getLg() === "nfl" && !typing()) { const y = window.scrollY; await load(); await loadVivo(); render(); window.scrollTo(0, y); } }, 5 * 60000);
     })();
     return loading;
   }
@@ -615,6 +618,8 @@
     if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40) h = T(g.home).alt && dist(rgb(a), rgb(T(g.home).alt)) >= 120 ? T(g.home).alt : "#C9CED6";
     return [a, h];
   }
+  // Segundos desde el último dato en vivo (ESPN directo o VPS)
+  const liveAge = (g) => { const t = Math.max((live.sb[g.id] || {}).t || 0, g.vT || 0); return t ? (Date.now() - t) / 1000 : 1e9; };
   function liveView(g) {
     const s = sbOf(g);
     if (s.state === "pre" || !s.state) {
@@ -625,7 +630,7 @@
     const posH = !pause(s) && s.poss && s.poss === s.homeId, posA = !pause(s) && s.poss && s.poss === s.awayId;
     const ps = !fin && pause(s);
     const qTxt = fin ? "Final" : ps || (s.period > 4 ? "Tiempo extra · " + clkTxt(s.clock) : `${s.period}º cuarto · ${clkTxt(s.clock)}`);
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : "act. cada 20 s"}</span></div>
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : liveAge(g) > 90 ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && !ps && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
       ${c && !fin ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(g.away)} ${pc(1 - c.pH)}% · ${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${barCols(g)[1]}"><s style="width:${pc(1 - c.pH)}%;background:${barCols(g)[0]}"></s></i></div>` : ""}</section>`;
