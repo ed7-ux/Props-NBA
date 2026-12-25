@@ -40,12 +40,12 @@ jobs:
           # Archivos que SOLO escribe este ciclo: la copia local siempre es la más completa
           PROPIOS="data/titulares.json data/historial.json data/resultados.json data/odds_hist.json data/valor.json data/aciertos.json"
           subir() {                       # push con reintentos; en un choque se queda con lo nuestro
-            for i in 1 2 3 4 5; do
+            for i in 1 2 3 4 5 6 7 8; do
               git push -q && return 0
               git pull -q --rebase --autostash -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
-              sleep $((i * 2))
+              sleep $(( i * 2 + RANDOM % 5 ))
             done
-            echo "push rechazado 5 veces: se reintenta en el siguiente ciclo (nada se pierde)"
+            echo "push rechazado 8 veces: se reintenta en el siguiente ciclo (nada se pierde)"
             return 1
           }
           guardar() {

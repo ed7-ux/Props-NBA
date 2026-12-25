@@ -34,9 +34,9 @@ jobs:
           [ ! -d data/cache ] || git add data/cache
           git diff --staged --quiet && exit 0
           git commit -q -m "Datos NBA $(date -u +%F)"
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3 4 5 6 7 8; do
             git push -q && exit 0
             git pull -q --rebase --autostash -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
-            sleep $((i * 3))
+            sleep $(( i * 2 + RANDOM % 5 ))
           done
-          echo "No se pudo subir después de 5 intentos"; exit 1
+          echo "No se pudo subir después de 8 intentos"; exit 1
