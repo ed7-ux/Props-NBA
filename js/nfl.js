@@ -748,6 +748,30 @@
     const sel = `<select class="nf-sel" id="nfLT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === lT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
     const sel1 = pr.find((r) => String(r.p.id) === String(st.lvp)) || null;
     const odds = (pp) => Math.max(1.03, 1 / Math.min(0.97, pp + 0.025));          // cuota aprox. con el margen normal de una casa
+    // Tu línea y cuota: el % de la IA para la línea exacta de tu casa (la cuota es opcional)
+    st.tlv = st.tlv || {};
+    const tlCalc = (r, v) => {
+      const L = parseFloat(String(v.L || "").replace(",", ".")), C = parseFloat(String(v.C || "").replace(",", "."));
+      if (!isFinite(L)) return { html: '<div class="nf-note" style="text-align:left">Escribe la línea de tu casa para ver el %.</div>' };
+      const pO = r.pOver(L), q = v.side === "u" ? 1 - pO : pO;
+      const need = isFinite(C) && C > 1 ? 1 / C : null, valor = need != null && C >= 1.7 && q - need >= 0.02;
+      return { q, L, C, valor, html: `<div class="nf-tlres"><div class="nf-tlrow"><span>${v.side === "u" ? "Menos" : "Más"} de <b>${r1(L)}</b> ${e(SD[r.k].s)}</span><b class="pp" style="color:${q >= 0.55 ? "var(--ok,#15803D)" : "#B45309"}">${pc(q)}%</b></div>
+        <i class="nf-tlbar"><s style="width:${pc(q)}%;background:${q >= 0.55 ? "#16A34A" : "#D97706"}"></s></i>
+        ${need != null ? `<div class="nf-tlrow" style="font-size:12.5px;color:var(--muted)"><span>Tu cuota ${C.toFixed(2)} pide acertar</span><b style="color:var(--txt)">${pc(need)}%</b></div>` : ""}</div>
+        ${valor ? `<div class="nf-tlval"><b aria-hidden="true">★</b><div><b>Valor · IA ${pc(q)}% contra ${pc(need)}%</b><small>La IA le da más % del que pide tu cuota</small></div></div>` : ""}` };
+    };
+    const tuLinea = (r) => {
+      const key = r.p.id + "|" + r.k, v = st.tlv[key] || (st.tlv[key] = { side: r.ov ? "o" : "u", L: "", C: "" });
+      if (String(st.tl) !== String(r.p.id)) return `<button class="nf-tlbtn" data-tlopen="${r.p.id}">✎ Poner tu línea y cuota</button>`;
+      const R0 = tlCalc(r, v);
+      return `<div class="nf-tl" data-tlkey="${key}"><div class="nf-tlh"><b>Tu línea y cuota</b><button class="nf-tlx" data-tlclose="1" aria-label="Cerrar">×</button></div>
+        <div class="nf-seg" role="group" aria-label="Lado">${[["o", "Más"], ["u", "Menos"]].map(([k2, t]) => `<button data-tlside="${k2}" aria-pressed="${v.side === k2}">${t}</button>`).join("")}</div>
+        <div class="nf-tlin"><label>Línea de tu casa<input id="nfTlL" inputmode="decimal" value="${e(v.L)}" placeholder="${r1(r.line)}"></label><label>Cuota (opcional)<input id="nfTlC" inputmode="decimal" value="${e(v.C)}" placeholder="1.85"></label></div>
+        <div id="nfTlRes">${R0.html}</div>
+        <button class="nf-tladd" data-tladd="1"${R0.q == null || st.tlAdded === key + "|" + v.L + "|" + v.side ? " disabled" : ""}>${st.tlAdded === key + "|" + v.L + "|" + v.side ? "✓ Agregado a Mis boletos" : "+ Agregar a Mis boletos"}</button>
+        <div class="nf-note" style="text-align:left">Se recalcula en cada jugada con lo que lleva y cómo va el partido.</div></div>`;
+    };
+    live.tlCtx = { pr, tlCalc };
     let card = "";
     if (sel1 && !fin) {
       const r = sel1; const step = SD[r.k].d === "p" ? 1 : r.k === "PY" ? 5 : r.k === "RY" || r.k === "RECY" ? 2 : 1;
@@ -760,12 +784,13 @@
       card = `<section class="nf-card" style="gap:10px"><div style="display:flex;align-items:center;gap:10px">${photo(r.p, "l")}<div style="flex-grow:1"><b style="font-size:16px">${e(r.p.n)}</b><div class="nf-note" style="text-align:left">${e(r.p.pos)} · ${SD[r.k].n}</div></div>${crest(r.p.t)}</div>
         <div class="nf-res3"><div><span>Lleva</span><b>${r1(r.cur)}</b></div><div><span>Esperamos</span><b>${r1(r.exp)}</b></div><div><span>Línea antes</span><b>${r1(r.line)}</b></div></div>
         <div class="nf-frozen">📈 <b>Ajuste por el partido:</b> ${[usoTxt, gsTxt].filter(Boolean).join(" · ")}</div>
+        ${tuLinea(r)}
         <b style="font-size:13.5px">¿Qué apostar ahora?</b>
         ${safe != null ? sug(safe, "MUY PROBABLE · PAGA POCO", "g") : ""}${val != null ? sug(val, "PAGA BIEN · RIESGO MEDIO", "a") : ""}
         ${safe == null && val == null ? '<div class="nf-note">Sin una línea clara ahora; revisa en unos minutos.</div>' : ""}
         <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div></section>`;
     }
-    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<button class="nf-pr" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
+    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr${fin ? "" : " tl"}" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${SD[r.k].n} · lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";
     const hc = halfCard(g, s);
     return board + (pause(s) === "Medio tiempo" && hc ? hc : ana + hc) + props + last;
@@ -884,6 +909,23 @@
     el.querySelectorAll("[data-book]").forEach((b) => b.onclick = () => { st.book = b.dataset.book; rr(true); });
     el.querySelectorAll("[data-ob]").forEach((b) => b.onclick = () => { st.oBook = b.dataset.ob; rr(true); });
     el.querySelectorAll("[data-lvp]").forEach((b) => b.onclick = () => { st.lvp = String(st.lvp) === b.dataset.lvp ? null : b.dataset.lvp; rr(true); });
+    el.querySelectorAll("[data-tlopen]").forEach((b) => b.onclick = () => { st.lvp = b.dataset.tlopen; st.tl = b.dataset.tlopen; rr(true); const t = el.querySelector(".nf-tl"); if (t) t.scrollIntoView({ block: "center" }); });
+    el.querySelectorAll("[data-tlclose]").forEach((b) => b.onclick = () => { st.tl = null; rr(true); });
+    const tlBox = el.querySelector(".nf-tl");
+    if (tlBox && live.tlCtx) {
+      const key = tlBox.dataset.tlkey, v = st.tlv[key], r = live.tlCtx.pr.find((x) => x.p.id + "|" + x.k === key);
+      const upd = () => { if (!r) return; const R0 = live.tlCtx.tlCalc(r, v); tlBox.querySelector("#nfTlRes").innerHTML = R0.html; tlBox.querySelector("[data-tladd]").disabled = R0.q == null; };
+      tlBox.querySelectorAll("[data-tlside]").forEach((b) => b.onclick = () => { v.side = b.dataset.tlside; rr(true); });
+      const iL = tlBox.querySelector("#nfTlL"), iC = tlBox.querySelector("#nfTlC");
+      iL.oninput = () => { v.L = iL.value; upd(); }; iC.oninput = () => { v.C = iC.value; upd(); };
+      iL.onblur = iC.onblur = () => setTimeout(() => { if (!typing()) rr(true); }, 50);
+      tlBox.querySelector("[data-tladd]").onclick = () => {
+        const R0 = r && live.tlCtx.tlCalc(r, v); if (!R0 || R0.q == null) return;
+        const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: isFinite(R0.C) && R0.C > 1 ? R0.C : 1.87, live: true,
+          legs: [{ pid: r.p.id, n: r.p.n, k: r.k, line: R0.L, over: v.side !== "u", gid: st.gid || (D.games.find((x) => [x.home, x.away].includes(r.p.t)) || {}).id }] });
+        saveTk(tk); tkCount(); st.tlAdded = key + "|" + v.L + "|" + v.side; const b = tlBox.querySelector("[data-tladd]"); b.textContent = "✓ Agregado a Mis boletos"; b.disabled = true;
+      };
+    }
     el.querySelectorAll("[data-pmt]").forEach((b) => b.onclick = () => { st.pmT = b.dataset.pmt; rr(true); });
     el.querySelectorAll("[data-top]").forEach((b) => b.onclick = () => { st.topT = b.dataset.top; rr(true); });
     const pt = $("#nfPT", el); if (pt) pt.onchange = () => { st.pT = pt.value; st.more = false; rr(true); };
