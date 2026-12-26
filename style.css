@@ -1642,3 +1642,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .cside .csl em { grid-area: 1 / 2 / 3 / 3; font-size: 16px; line-height: 1; }
 .cside > small { grid-area: 2 / 1; white-space: nowrap; }
 .cside.r-ok small::after, .cside.r-ko small::after { display: block; margin-top: 2px; } .cside.r-ok small::after { content: "✓ Se dio"; } .cside.r-ko small::after { content: "✕ No se dio"; }
+/* Cuartos NFL: ganador y marcador por separado */
+.nf-qh { display: flex; align-items: center; margin-top: 12px; } .nf-qh b { flex-grow: 1; font-size: 14px; } .nf-qn { font-size: 12px; font-weight: 700; color: var(--txt2); background: var(--chip); border-radius: 8px; padding: 3px 8px; }
+.nf-qs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nf-qs.four b { font-size: 13.5px; white-space: nowrap; }

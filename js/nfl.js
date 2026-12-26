@@ -408,7 +408,7 @@
     } else {
       lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
     }
-    return `<section class="nf-card">${head}${bookSeg}${rows}<div class="nf-qs">${q}</div><div class="nf-note">Marcador más probable por cuarto · % = quién gana el cuarto · ${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
+    return `<section class="nf-card">${head}${bookSeg}${rows}${q}<div class="nf-note">${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
       ${val}
       ${halfCard(g, sbOf(g))}
       ${topHTML(g)}
@@ -692,22 +692,20 @@
   const liveAge = (g) => { const t = Math.max((live.sb[g.id] || {}).t || 0, g.vT || 0); return t ? (Date.now() - t) / 1000 : 1e9; };
   // Cuartos con marcadores reales de la NFL (7–3, 10–7…) y % de ganar cada cuarto; ✓/✕ al terminar
   function qTiles(g, m) {
-    if (!m.qs || !m.qw) return [0, 1, 2, 3].map((i) => `<div>Q${i + 1}<b>${Math.round(m.qa[i])}–${Math.round(m.qh[i])}</b></div>`).join("") + `<div class="nffin">Final<b>${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</b></div>`;
-    const S = sbOf(g), lq = S.lq || g.lq, fin = S.state === "post";
-    const tiles = [0, 1, 2, 3].map((i) => {
-      const [pH, pT, pA] = m.qw[i]; const k = pA >= pH && pA >= pT ? "A" : pH >= pT ? "H" : "T";
-      const tag = k === "T" ? `Emp. ${pc(pT)}%` : `${e(g[k === "H" ? "home" : "away"])} ${pc(k === "H" ? pH : pA)}%`;
-      let res = "";
-      if (lq && lq.h && lq.a && lq.h.length > i && lq.a.length > i && (fin || (S.period || 0) > i + 1)) {
-        const rh = lq.h[i], ra = lq.a[i], real = rh > ra ? "H" : ra > rh ? "A" : "T";
-        // Acierta si gana el equipo que dijo el % o si el marcador del cuarto salió exacto (p. ej. 0–0)
-        const exacto = rh === m.qs.h[i] && ra === m.qs.a[i], ok = exacto || real === k;
-        res = `<i class="${ok ? "ok" : "ko"}">${ok ? "✓" : "✕"} ${ra}–${rh}</i>${exacto ? '<i class="ok">exacto</i>' : ""}`;
-      }
-      return `<div>Q${i + 1}<b>${m.qs.a[i]}–${m.qs.h[i]}</b><small>${tag}</small>${res}</div>`;
-    }).join("");
+    if (!m.qs || !m.qw) return `<div class="nf-qs">` + [0, 1, 2, 3].map((i) => `<div>Q${i + 1}<b>${Math.round(m.qa[i])}–${Math.round(m.qh[i])}</b></div>`).join("") + `<div class="nffin">Final<b>${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</b></div>` + "</div>";
+    const S = sbOf(g), lq = S.lq || g.lq, fin = S.state === "post", Q4 = [0, 1, 2, 3];
+    // Dos pronósticos distintos, cada uno con su calificación: quién gana el cuarto y el marcador más probable
+    const real = Q4.map((i) => (lq && lq.h && lq.a && lq.h.length > i && lq.a.length > i && (fin || (S.period || 0) > i + 1) ? [lq.a[i], lq.h[i]] : null));
+    const side = (a, h) => (h > a ? "H" : a > h ? "A" : "T"), ab = (k) => (k === "T" ? "Empate" : e(g[k === "H" ? "home" : "away"]));
+    const pick = Q4.map((i) => { const [pH, pT, pA] = m.qw[i]; const k = pA >= pH && pA >= pT ? "A" : pH >= pT ? "H" : "T"; return [k, k === "T" ? pT : k === "H" ? pH : pA]; });
+    const okW = Q4.map((i) => real[i] && side(...real[i]) === pick[i][0]), okS = Q4.map((i) => real[i] && real[i][0] === m.qs.a[i] && real[i][1] === m.qs.h[i]);
+    const n = real.filter(Boolean).length, cnt = (ok) => (n ? `<span class="nf-qn">${ok.filter(Boolean).length} de ${n}</span>` : "");
+    const res = (ok, t) => `<i class="${ok ? "ok" : "ko"}">${ok ? "✓" : "✕"} ${t}</i>`;
     const fa = m.qs.a.reduce((x, y) => x + y, 0), fh = m.qs.h.reduce((x, y) => x + y, 0);
-    return tiles + `<div class="nffin">Final<b>${fa}–${fh}</b>${fin ? `<i>${S.sa}–${S.sh}</i>` : ""}</div>`;
+    return `<div class="nf-qh"><b>¿Quién gana cada cuarto?</b>${cnt(okW)}</div>
+      <div class="nf-qs four">${Q4.map((i) => `<div>Q${i + 1}<b>${pick[i][0] === "T" ? "Emp." : ab(pick[i][0])} ${pc(pick[i][1])}%</b>${real[i] ? res(okW[i], side(...real[i]) === "T" ? "empate" : ab(side(...real[i]))) : ""}</div>`).join("")}</div>
+      <div class="nf-qh"><b>Marcador más probable</b>${cnt(okS)}</div>
+      <div class="nf-qs">${Q4.map((i) => `<div>Q${i + 1}<b>${m.qs.a[i]}–${m.qs.h[i]}</b>${real[i] ? res(okS[i], `${real[i][0]}–${real[i][1]}`) : ""}</div>`).join("")}<div class="nffin">Final<b>${fa}–${fh}</b>${fin ? `<i>${S.sa}–${S.sh}</i>` : ""}</div></div>`;
   }
   function liveView(g) {
     const s = sbOf(g);
