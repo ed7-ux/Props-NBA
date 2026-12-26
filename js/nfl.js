@@ -381,7 +381,7 @@
     }
     const q = qTiles(g, m);
     const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · ${v.val.book} ${pc(1 / v.val.odds)}%</div></div></section>` : "";
-    const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? `${W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C · " : ""}${e(climaEs(W.txt))}` : "";
+    const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? [W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C" : "", /[a-z]/i.test(W.txt || "") ? e(climaEs(W.txt)) : ""].filter(Boolean).join(" · ") : "";
     // Lesiones y suspensiones
     const injT = st.injT && [g.home, g.away].includes(st.injT) ? st.injT : g.away;
     const toggle = (key, cur) => `<div class="nf-seg two" role="group">${[g.away, g.home].map((a) => `<button data-${key}="${a}" aria-pressed="${a === cur}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>`;
@@ -480,7 +480,7 @@
       const hc = (h) => (h[1] ? `${h[0]}/${h[1]}` : "—");
       const col = (h) => (h[1] && h[0] / h[1] >= 0.6 ? "var(--good)" : h[1] && h[0] / h[1] <= 0.4 ? "var(--bad)" : "var(--warn)");
       const W = g && g.weather;
-      const clima = g ? (g.indoor ? "Techado" : W ? `${W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C · " : ""}${climaEs(W.txt)}` : "—") : "—";
+      const clima = g ? (g.indoor ? "Techado" : W ? [W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C" : "", /[a-z]/i.test(W.txt || "") ? climaEs(W.txt) : ""].filter(Boolean).join(" · ") || "—" : "—") : "—";
       card = `<section class="nf-card" style="gap:12px">
         <div style="display:flex;gap:12px;align-items:flex-start"><div style="flex-grow:1"><div class="nf-note" style="text-align:left">${e(p.n)} · ${SD[k].n}</div><div style="font:700 22px var(--display)">${over ? "Más" : "Menos"} de ${r1(st.line)}</div><div class="nf-note" style="text-align:left">Esperamos <b style="color:var(--txt)">${r1(ev.ex)}</b> · cuota aprox. 1.87</div></div>
         <div style="text-align:right"><div style="font:700 40px var(--display);color:${prob >= 0.55 ? "var(--good)" : "var(--warn)"};line-height:1">${pc(prob)}%</div><div class="nf-note">probabilidad</div></div></div>
@@ -700,7 +700,9 @@
       let res = "";
       if (lq && lq.h && lq.a && lq.h.length > i && lq.a.length > i && (fin || (S.period || 0) > i + 1)) {
         const rh = lq.h[i], ra = lq.a[i], real = rh > ra ? "H" : ra > rh ? "A" : "T";
-        res = `<i class="${real === k ? "ok" : "ko"}">${real === k ? "✓" : "✕"} ${ra}–${rh}</i>`;
+        // Acierta si gana el equipo que dijo el % o si el marcador del cuarto salió exacto (p. ej. 0–0)
+        const exacto = rh === m.qs.h[i] && ra === m.qs.a[i], ok = exacto || real === k;
+        res = `<i class="${ok ? "ok" : "ko"}">${ok ? "✓" : "✕"} ${ra}–${rh}</i>${exacto ? '<i class="ok">exacto</i>' : ""}`;
       }
       return `<div>Q${i + 1}<b>${m.qs.a[i]}–${m.qs.h[i]}</b><small>${tag}</small>${res}</div>`;
     }).join("");
