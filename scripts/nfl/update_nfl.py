@@ -161,6 +161,12 @@ def model_for(games, season, week, prev):
                 g.loc[m, "spread_line"] = -L["spreadHome"]
             if L.get("total") is not None:
                 g.loc[m, "total_line"] = L["total"]
+            # Clima real del partido: techo (incluye retráctiles) sin viento; abierto con su pronóstico
+            if x["state"] == "pre":
+                if x.get("indoor"):
+                    g.loc[m, "roof"] = "closed"
+                elif x.get("wind") is not None:
+                    g.loc[m, "wind"] = float(x["wind"])
     f = M.features(g)
     cm, ct, hist = M.fit_until(f, season, week)
     hist = hist.assign(pm=M._pred(cm, hist[M.FM].values))
@@ -170,6 +176,7 @@ def model_for(games, season, week, prev):
     # ~0.3 puntos más abajo. Sin esto decía "Más" el 58% de las veces (2019-2026) cuando sale el 49.5%.
     medT = float(np.median(resT))
     from math import erf, sqrt
+    from statistics import NormalDist
     Phi = lambda z: 0.5 * (1 + erf(z / sqrt(2)))  # noqa: E731
     old = {x["id"]: x.get("model") for x in (prev.get("games") or []) if x.get("model")}
     for x in games:
@@ -198,6 +205,26 @@ def model_for(games, season, week, prev):
             mdl["pOver"] = round(1 - Phi((L["total"] - pt - medT) / sdT), 3)
             mdl["med"] = round(medT, 2)
             mdl["total"] = L["total"]
+            mdl["wind"] = round(float(r["wind"]), 1)
+            op = (L.get("open") or {})
+            try:                                   # fórmula combinada (línea, viento, noche, QB, rating, movimiento y árboles)
+                import total_combo as TC
+                mdl["p2"] = TC.prob_mas(L["total"], float(r["s_t"]), float(r["qbs"]), float(r["wind"]), float(r["prime"]),
+                                        op.get("total"), L.get("spreadHome"), op.get("spreadHome"))
+            except Exception as e:  # noqa: BLE001
+                log("   fórmula combinada:", e)
+            mdl["p1"] = mdl["pOver"]
+            # Siempre se da un lado. Medido 2018-2026 (2,430 partidos): promedio de las dos fórmulas 54.2% contra 53.4% de una sola,
+            # y si el total bajó 3 puntos o más desde que abrió, "Más" acertó solo 45%, así que ahí se dice "Menos".
+            pf = (mdl["p1"] + mdl.get("p2", mdl["p1"])) / 2
+            if op.get("total") is not None and L["total"] - op["total"] <= -3:
+                mdl["baja"] = round(op["total"] - L["total"], 1)
+                if pf > 0.5:
+                    pf = 1 - min(pf, 0.55)
+            mdl["pOver"] = round(pf, 3)
+            tip = L["total"] + 13.3 * NormalDist().inv_cdf(pf)          # total típico que corresponde a ese %
+            mdl["exp"] = round(tip - medT, 1)                           # promedio (lo usa el análisis en vivo)
+            mdl["pts"] = [round((tip + pm) / 2, 1), round((tip - pm) / 2, 1)]
         x["model"] = NQ.add_quarters(mdl)
 
 
@@ -566,6 +593,31 @@ def guardar_registro(reg, games, season, week):
         log(f"   registro en vivo: {sum(len(r['filas']) for r in R.values())} fotos de {len(R)} partidos")
 
 
+def guardar_totales(games, season, week):
+    """data/registro/nfl_totales_<temporada>.json: total de hoy (p1) y fórmula combinada (p2) y lo que muestra la app (p), con el resultado,
+    para comparar al final de la temporada."""
+    path = os.path.join(ROOT, "data", "registro", f"nfl_totales_{season}.json")
+    try:
+        R = json.load(open(path))
+    except (OSError, ValueError):
+        R = {}
+    antes = json.dumps(R, sort_keys=True)
+    for x in games:
+        m = x.get("model") or {}
+        if m.get("p2") is None:
+            continue
+        r = R.setdefault(x["id"], {"sem": week, "home": x["home"], "away": x["away"]})
+        r.update(linea=m["total"], p=m["pOver"], p1=m["p1"], p2=m["p2"], viento=m.get("wind"), baja=m.get("baja"))
+        ab = ((x.get("lines") or {}).get("open") or {}).get("total")
+        if ab is not None:
+            r["abre"] = ab
+        if x.get("state") == "post":
+            r["final"] = [x["sh"], x["sa"]]
+    if R and json.dumps(R, sort_keys=True) != antes:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        json.dump(R, open(path, "w"), separators=(",", ":"), ensure_ascii=False)
+
+
 def main():
     try:
         prev = json.load(open(OUT))
@@ -576,8 +628,14 @@ def main():
         log("Sin partidos de la NFL en ESPN"); return
     log(f"NFL {season} semana {week}: {len(games)} partidos")
     playing = {x["home"] for x in games} | {x["away"] for x in games}
+    try:
+        import viento
+        viento.poner_viento(games, prev, log)
+    except Exception as e:  # noqa: BLE001
+        log("   viento:", e)
     if stype == 2:
         model_for(games, season, week, prev)
+        guardar_totales(games, season, week)
     inj = injuries(playing)
     log(f"   lesiones: {len(inj)}")
     players, dfac = players_and_defense(season, playing)

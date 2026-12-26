@@ -1646,5 +1646,4 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .nf-qh { display: flex; align-items: center; margin-top: 12px; } .nf-qh b { flex-grow: 1; font-size: 14px; } .nf-qn { font-size: 12px; font-weight: 700; color: var(--txt2); background: var(--chip); border-radius: 8px; padding: 3px 8px; }
 .nf-qs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .nf-qs.four b { font-size: 13.5px; white-space: nowrap; }
-/* Parejo (50-52%): sin lado escogido */
-.nf-row.ev .v { color: var(--txt2); } .nf-row.ev .nf-pct b { color: var(--muted); } .nf-row.ev .nf-pct s { background: #A3ACB9; } .nf-eq { font-size: 15px; font-weight: 700; color: var(--txt2); }
+.nf-fu { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #E3F6E9; color: #12813B; font-size: 11.5px; font-weight: 700; vertical-align: 2px; white-space: nowrap; }

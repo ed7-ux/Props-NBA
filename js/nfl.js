@@ -229,13 +229,9 @@
   }
   const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const resChip = (r) => (r ? `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : r === "ko" ? "✕ Falló" : "Empate"}</span>` : "");
-  // 50-52%: la IA no tiene favorito. Se muestra "Parejo", sin escoger lado ni calificar
-  const even = (p) => pc(p) <= 52;
-  const evenIcon = '<span class="nf-crest nf-eq" aria-hidden="true">=</span>';
-  const evenLine = (val) => (/gana$/.test(val) ? "" : "línea " + val.replace(/^(Más|Menos) de /, ""));
-  const mkRow = (icon, k, val, sub, p, res) => { const ev = even(p);
-    const sb = ev ? [evenLine(val), ...String(sub || "").split(" · ").filter((x) => x && !/^(Kalshi|DraftKings|cuota) /.test(x))].filter(Boolean).join(" · ") : sub;
-    return `<div class="nf-row${ev ? " ev" : ""}">${ev && icon !== sumIcon ? evenIcon : icon}<div class="grow"><div class="k">${k}</div><div class="v">${ev ? "Parejo" : val}</div>${sb ? `<div class="nfsub">${sb}</div>` : ""}</div>${ev ? "" : res || ""}${pctBox(p)}</div>`; };
+  const strong = (p) => (pc(p) >= 55 ? '<span class="nf-fu">Fuerte</span>' : "");      // totales de 55%+: los que más aciertan
+  const bajo = (m) => (m.baja ? `la línea bajó ${r1(m.baja)}` : "");
+  const mkRow = (icon, k, val, sub, p, res) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}${pctBox(p)}</div>`;
   const pctBox = (p) => `<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${pc(p)}%</b><i><s style="width:${pc(p)}%"></s></i></div>`;
   const sumIcon = '<span class="nf-crest" style="font-size:13px">Σ</span>';
 
@@ -379,16 +375,16 @@
       const wImp = imp(v.win.tm === g.home ? L.mlHome : L.mlAway, v.win.tm === g.home ? L.mlAway : L.mlHome);
       rows = row(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, v.win.p, v.win.res, wImp ? `DraftKings ${pc(wImp)}%` : "");
       if (v.sp) rows += row(crest(v.sp.tm), "Hándicap · DraftKings", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, v.sp.p, v.sp.res);
-      if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp)}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}`, v.tot.p, v.tot.res);
+      if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}${strong(v.tot.p)}`, v.tot.p, v.tot.res, bajo(m));
     } else {
       const fin = v.final; const M = fin ? fin.sh - fin.sa : null, T = fin ? fin.sh + fin.sa : null;
       if (km.winH != null) { const h = m.pWinHome >= 0.5; const kp = h ? km.winH : 1 - km.winH; rows += row(crest(h ? g.home : g.away), "Ganador · Kalshi", `${e(tShort(h ? g.home : g.away))} gana`, h ? m.pWinHome : 1 - m.pWinHome, fin ? (M === 0 ? "push" : (M > 0) === h ? "ok" : "ko") : null, `Kalshi ${pc(kp)}%`); }
       if (km.sp) { const ph = pMargin(m, km.sp.x), h = ph >= 0.5; rows += row(crest(h ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(h ? g.home : g.away))} ${sg(h ? -km.sp.x : km.sp.x)}`, h ? ph : 1 - ph, fin ? (M === km.sp.x ? "push" : (M > km.sp.x) === h ? "ok" : "ko") : null, `Kalshi ${pc(h ? km.sp.p : 1 - km.sp.p)}%`); }
-      if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · Kalshi · esperamos ${Math.round(m.exp)}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, `Kalshi ${pc(ov ? km.tot.p : 1 - km.tot.p)}%`); }
+      if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · Kalshi · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}${strong(ov ? po : 1 - po)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, `Kalshi ${pc(ov ? km.tot.p : 1 - km.tot.p)}%`); }
     }
     const q = qTiles(g, m);
     const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · ${v.val.book} ${pc(1 / v.val.odds)}%</div></div></section>` : "";
-    const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? [W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C" : "", /[a-z]/i.test(W.txt || "") ? e(climaEs(W.txt)) : ""].filter(Boolean).join(" · ") : "";
+    const W = g.weather; const clima = g.indoor ? "Estadio techado" : W ? [W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C" : "", /[a-z]/i.test(W.txt || "") ? e(climaEs(W.txt)) : "", g.wind != null ? `viento ${Math.round(g.wind * 1.609)} km/h` : ""].filter(Boolean).join(" · ") : "";
     // Lesiones y suspensiones
     const injT = st.injT && [g.home, g.away].includes(st.injT) ? st.injT : g.away;
     const toggle = (key, cur) => `<div class="nf-seg two" role="group">${[g.away, g.home].map((a) => `<button data-${key}="${a}" aria-pressed="${a === cur}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>`;
