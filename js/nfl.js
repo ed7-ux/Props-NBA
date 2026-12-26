@@ -629,7 +629,11 @@
     return Object.assign({ tm: home ? g.home : g.away, dn, tg, yl, goal: /goal/i.test(m[2]) }, driveProb(yl, dn, Math.max(1, tg), q + (p % 2 ? 900 : 0), q + (4 - p) * 900, sd));
   }
   function driveHTML(g, s) {
-    const d = driveNow(g, s); if (!d) return "";
+    const d = driveNow(g, s);
+    if (!d) {   // patada, punto extra o pausa: la tarjeta se queda y avisa (en descanso, fin de cuarto y tiempo extra no aplica)
+      if (s.state !== "in" || pause(s) || (s.period || 1) > 4) return "";
+      return `<div class="nf-drv"><div class="nf-drvh"><div class="grow"><b>Esperando el siguiente ataque</b><small>Hay patada, punto extra o una pausa. Touchdown y gol de campo vuelven en la próxima jugada.</small></div></div></div>`;
+    }
     const td = pc(d.td), fg = pc(d.fg);
     const bar = (n, sub, v, col) => `<div class="nf-drvr"><div><span><b>${n}</b> <small>${sub}</small></span><b class="pp">${v}%</b></div><i><s style="width:${v}%;background:${col}"></s></i></div>`;
     return `<div class="nf-drv"><div class="nf-drvh">${crest(d.tm)}<div class="grow"><b>${e(tShort(d.tm))} tiene el balón</b><small>¿Qué puede anotar en este ataque?</small></div></div>
