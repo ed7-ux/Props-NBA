@@ -164,7 +164,11 @@ def model_for(games, season, week, prev):
     f = M.features(g)
     cm, ct, hist = M.fit_until(f, season, week)
     hist = hist.assign(pm=M._pred(cm, hist[M.FM].values))
-    sdT = float(np.std(hist["T"] - M._pred(ct, hist[M.FT].values)))
+    resT = hist["T"].values - M._pred(ct, hist[M.FT].values)
+    sdT = float(np.std(resT))
+    # El total esperado es un promedio, y unos pocos partidos de muchísimos puntos lo suben: la mitad de los partidos queda
+    # ~0.3 puntos más abajo. Sin esto decía "Más" el 58% de las veces (2019-2026) cuando sale el 49.5%.
+    medT = float(np.median(resT))
     from math import erf, sqrt
     Phi = lambda z: 0.5 * (1 + erf(z / sqrt(2)))  # noqa: E731
     old = {x["id"]: x.get("model") for x in (prev.get("games") or []) if x.get("model")}
@@ -191,7 +195,8 @@ def model_for(games, season, week, prev):
             mdl["pCoverHome"] = round(M.cover_prob(hist, pm, -L["spreadHome"]), 3)
             mdl["spreadHome"] = L["spreadHome"]
         if L.get("total") is not None:
-            mdl["pOver"] = round(1 - Phi((L["total"] - pt) / sdT), 3)
+            mdl["pOver"] = round(1 - Phi((L["total"] - pt - medT) / sdT), 3)
+            mdl["med"] = round(medT, 2)
             mdl["total"] = L["total"]
         x["model"] = NQ.add_quarters(mdl)
 

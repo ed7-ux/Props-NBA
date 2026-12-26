@@ -215,7 +215,7 @@
 
   // Kalshi: líneas principales (las más cercanas al 50%) y probabilidad IA para cualquier línea
   const pMargin = (m, x) => Phi((m.margin - x) / 13.5);                 // P(local gana por más de x)
-  const pTotal = (m, L) => 1 - Phi((L - m.exp) / 13.3);                  // P(total > L)
+  const pTotal = (m, L) => 1 - Phi((L - m.exp - (m.med || 0)) / 13.3);   // P(total > L)
   function kMain(g, K0) {
     const K = K0 || g.kalshi || {}; const out = {};
     if (K.win && K.win[g.home] != null) out.winH = K.win[g.home];
@@ -229,6 +229,13 @@
   }
   const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const resChip = (r) => (r ? `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : r === "ko" ? "✕ Falló" : "Empate"}</span>` : "");
+  // 50-52%: la IA no tiene favorito. Se muestra "Parejo", sin escoger lado ni calificar
+  const even = (p) => pc(p) <= 52;
+  const evenIcon = '<span class="nf-crest nf-eq" aria-hidden="true">=</span>';
+  const evenLine = (val) => (/gana$/.test(val) ? "" : "línea " + val.replace(/^(Más|Menos) de /, ""));
+  const mkRow = (icon, k, val, sub, p, res) => { const ev = even(p);
+    const sb = ev ? [evenLine(val), ...String(sub || "").split(" · ").filter((x) => x && !/^(Kalshi|DraftKings|cuota) /.test(x))].filter(Boolean).join(" · ") : sub;
+    return `<div class="nf-row${ev ? " ev" : ""}">${ev && icon !== sumIcon ? evenIcon : icon}<div class="grow"><div class="k">${k}</div><div class="v">${ev ? "Parejo" : val}</div>${sb ? `<div class="nfsub">${sb}</div>` : ""}</div>${ev ? "" : res || ""}${pctBox(p)}</div>`; };
   const pctBox = (p) => `<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${pc(p)}%</b><i><s style="width:${pc(p)}%"></s></i></div>`;
   const sumIcon = '<span class="nf-crest" style="font-size:13px">Σ</span>';
 
@@ -362,7 +369,7 @@
     const score = v.final ? `<b>${v.final.sa} – ${v.final.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
     const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e(t(g.away).rec || "")} · visita</span></div>
       <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e(t(g.home).rec || "")} · local</span></div></div>`;
-    const row = (icon, k, val, p, res, sub) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${resChip(res)}${pctBox(p)}</div>`;
+    const row = (icon, k, val, p, res, sub) => mkRow(icon, k, val, sub, p, resChip(res));
     const L = g.lines || {}, km = kMain(g), hasK = !!(km.winH != null || km.sp || km.tot);
     const book = hasK && st.book === "k" ? "k" : "dk";
     const bookSeg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${book === "dk"}">DraftKings</button><button data-book="k" aria-pressed="${book === "k"}">Kalshi</button></div>` : "";
@@ -664,7 +671,7 @@
     const h = (D.half || {})[g.id]; if (!h) return "";
     const fin = s.state === "post" || s.done; const M = fin ? s.sh - s.sa : null, T = fin ? s.sh + s.sa : null;
     const gr = (ok, push) => (fin ? resChip(push ? "push" : ok ? "ok" : "ko") : "");
-    const row = (icon, k, val, sub, p, res) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res}${pctBox(p)}</div>`;
+    const row = mkRow;
     let rows = "";
     if (h.tot) rows += row(sumIcon, `Total · ${h.tot.src}`, `${h.tot.over ? "Más" : "Menos"} de ${r1(h.tot.L)}`, `Esperamos ${Math.round(h.Tf)} puntos`, h.tot.p, gr(h.tot.over ? T > h.tot.L : T < h.tot.L, T === h.tot.L));
     if (h.sp) { const home = h.sp.tm === g.home; rows += row(crest(h.sp.tm), `Hándicap · ${h.sp.src}`, `${e(tShort(h.sp.tm))} ${sg(h.sp.line)}`, "", h.sp.p, gr(home ? M > h.sp.x : M < h.sp.x, M === h.sp.x)); }
@@ -724,7 +731,7 @@
     let ana = "", liveVal = "";
     if (c && !fin) {
       const L = g.lines || {}; const favH = c.pH >= 0.5;
-      const row = (icon, k, val, sub, p) => `<div class="nf-row">${icon}<div class="grow"><div class="k">${k}</div><div class="v">${val}</div><div class="nfsub">${sub}</div></div>${pctBox(p)}</div>`;
+      const row = mkRow;
       const exH = (c.T + c.M) / 2, exA = (c.T - c.M) / 2;
       const KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 3 * 6e4 ? kMain(g, g.kalshiLive) : null;
       const sdM = Math.max(13.5 * Math.sqrt(c.f), 0.8);
@@ -756,9 +763,9 @@
     if (fin) {
       const v = gameView(g);
       ana = v ? `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>
-        <div class="nf-row">${crest(v.win.tm)}<div class="grow"><div class="k">Ganador</div><div class="v">${e(tShort(v.win.tm))} gana</div></div>${resChip(v.win.res)}</div>
-        ${v.sp ? `<div class="nf-row">${crest(v.sp.tm)}<div class="grow"><div class="k">Hándicap</div><div class="v">${e(tShort(v.sp.tm))} ${sg(v.sp.line)}</div></div>${resChip(v.sp.res)}</div>` : ""}
-        ${v.tot ? `<div class="nf-row">${sumIcon}<div class="grow"><div class="k">Total</div><div class="v">${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}</div></div>${resChip(v.tot.res)}</div>` : ""}</section>` : "";
+        ${mkRow(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, "", v.win.p, resChip(v.win.res))}
+        ${v.sp ? mkRow(crest(v.sp.tm), "Hándicap", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, "", v.sp.p, resChip(v.sp.res)) : ""}
+        ${v.tot ? mkRow(sumIcon, "Total", `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}`, "", v.tot.p, resChip(v.tot.res)) : ""}</section>` : "";
     }
     // Props en vivo: lo que lleva + lo que falta, ajustado por su uso y por cómo va el partido
     const lT = st.lT && [g.home, g.away].includes(st.lT) ? st.lT : g.away;
