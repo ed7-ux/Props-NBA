@@ -41,6 +41,7 @@ jobs:
             git pull -q --rebase --autostash -X theirs origin main || git rebase --abort 2>/dev/null
             if python scripts/nfl/update_nfl.py; then
               git add data/nfl.json data/nfl_odds_hist.json
+              if [ -d data/registro ]; then git add data/registro; fi
               if ! git diff --staged --quiet; then
                 git commit -q -m "Datos NFL $(date -u +%F' '%H:%M)"
                 for i in 1 2 3 4 5 6 7 8; do

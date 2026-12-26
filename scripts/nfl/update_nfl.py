@@ -532,6 +532,35 @@ def record_lines(games, props_now=None):
     return H
 
 
+def guardar_registro(reg, games, season, week):
+    """Junta las fotos en vivo de la VPS en data/registro/nfl_<temporada>_<semana>.json (sin repetir) y, al terminar
+    el partido, el resultado. Sirve para medir nuestro modelo contra Kalshi. Columnas: ver vivo_nfl.fila_registro."""
+    path = os.path.join(ROOT, "data", "registro", f"nfl_{season}_{int(week):02d}.json")
+    try:
+        R = json.load(open(path))
+    except (OSError, ValueError):
+        R = {}
+    antes = json.dumps(R, sort_keys=True)
+    by = {x["id"]: x for x in games}
+    for gid, rows in (reg or {}).items():
+        x = by.get(gid)
+        if not x:
+            continue
+        m = x.get("model") or {}
+        r = R.setdefault(gid, {"home": x["home"], "away": x["away"], "filas": []})
+        r["antes"] = {"exp": m.get("exp"), "margin": m.get("margin"), "total": m.get("total"), "spreadHome": m.get("spreadHome")}
+        ya = {f[0] for f in r["filas"]}
+        r["filas"] = sorted(r["filas"] + [f for f in rows if f[0] not in ya], key=lambda f: f[0])
+    for gid, r in R.items():
+        x = by.get(gid)
+        if x and x.get("state") == "post":
+            r["final"] = [x["sh"], x["sa"]]
+    if R and json.dumps(R, sort_keys=True) != antes:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        json.dump(R, open(path, "w"), separators=(",", ":"), ensure_ascii=False)
+        log(f"   registro en vivo: {sum(len(r['filas']) for r in R.values())} fotos de {len(R)} partidos")
+
+
 def main():
     try:
         prev = json.load(open(OUT))
@@ -562,6 +591,10 @@ def main():
     half = dict(prev.get("half") or {})
     vv = get("https://api.cubehero.us/nfl_vivo.json", tries=1, timeout=15) or {}
     half.update(vv.get("half") or {})
+    try:
+        guardar_registro(vv.get("reg"), games, season, week)
+    except Exception as ex:  # noqa: BLE001  (el registro nunca debe tumbar lo demás)
+        log("   registro en vivo: error", ex)
     half = {k: v for k, v in half.items() if k in {x["id"] for x in games}}
     kal = kalshi([x for x in games if x["state"] != "post"])
     old = {x["id"]: x.get("kalshi") for x in (prev.get("games") or []) if x.get("kalshi")}

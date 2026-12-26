@@ -179,6 +179,24 @@ def half_analysis(g, pre, kl, dl, rec=0):
         out["val"] = best
     return out
 
+def fila_registro(g, gg, t):
+    """Foto del partido en vivo para comparar después nuestro modelo contra el mercado:
+    [hora, cuarto, reloj, pts local, pts visita, balón (1 local, -1 visita, 0 no se sabe), yarda, oportunidad,
+     Kalshi total, prob. de Más, Kalshi diferencia (local - visita), prob. de que el local la pase, prob. de que gane el local,
+     DraftKings total, DraftKings hándicap local]. Kalshi va vacío si su dato tiene más de 3 minutos."""
+    K = gg.get("kalshiLive") or {}
+    if K and mins_to(K.get("t") or "") < -3:
+        K = {}
+    mt = min(K.get("total") or [[None, None]], key=lambda r: abs((r[1] if r[1] is not None else 9) - 0.5))
+    sp = [(r[1], r[2]) if r[0] == g["home"] else (-r[1], round(1 - r[2], 3)) for r in K.get("spread") or [] if r[0] in (g["home"], g["away"])]
+    ms = min(sp, key=lambda r: abs(r[1] - 0.5)) if sp else (None, None)
+    L = gg.get("linesLive") or {}
+    po = gg.get("poss")
+    b = 0 if not po else 1 if str(po) == str(gg.get("homeId")) else -1 if str(po) == str(gg.get("awayId")) else 0
+    return [t, gg.get("period"), gg.get("clock"), gg.get("sh"), gg.get("sa"), b, gg.get("possText") or "", gg.get("dd") or "",
+            mt[0], mt[1], ms[0], ms[1], (K.get("win") or {}).get(g["home"]), L.get("total"), L.get("spreadHome")]
+
+
 def main():
     now = time.time()
     S = load(STATE, {})
@@ -298,6 +316,18 @@ def main():
                 gg.update({k: c[k] for k in LIVE_KEYS if k in c})
     except Exception:  # noqa: BLE001
         pass
+    # Registro para medir nuestro modelo contra Kalshi: una foto cada 2 min por partido en juego.
+    # Aquí solo quedan los últimos 50 min; GitHub los junta en data/registro/ (update_nfl.py)
+    out["reg"] = V.get("reg") or {}
+    try:
+        if live and due("reg", 115):
+            S["reg"] = now
+            for g in live:
+                out["reg"].setdefault(g["id"], []).append(fila_registro(g, out["games"][g["id"]], t))
+        out["reg"] = {k: [r for r in v if mins_to(r[0]) > -50] for k, v in out["reg"].items()}
+        out["reg"] = {k: v for k, v in out["reg"].items() if v}
+    except Exception as ex:  # noqa: BLE001  (el registro nunca debe tumbar lo demás)
+        print("registro:", ex, flush=True)
     save(OUT, out)
     S["active"] = active
     save(STATE, S)
