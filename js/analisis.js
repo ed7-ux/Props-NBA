@@ -664,10 +664,11 @@ function renderGame() {
     const done = RSc && RSc.hs != null;
     const BL = "#2563EB", RD = "#DC2626";
     const p100 = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
+    const cuNm = (t) => { const n = teamName(t); return n.length > 9 ? t : n; };   // nombres largos (Timberwolves) con siglas para que quepan junto al %
     const sideBtn = (id, lbl, team, pIA, sub, isIA0, open, res) => { const isIA = isIA0 && pIA != null && Math.round(pIA * 100) > 50;   // 50-50: ninguno en verde
       return `<button class="cside${isIA ? " ia" : ""}${open ? " open" : ""}${res ? " r-" + res : ""}" ${id ? `data-cuo="${id}" aria-expanded="${open}"` : "disabled"}>
         <span class="csl"><b>${team ? photoTeam(team) : ""}${lbl}</b><em>${pIA == null ? "—" : Math.round(pIA * 100) + "%"}</em></span>
-        <small>${sub}${isIA ? " · IA" : ""}${id ? (open ? " ▴" : " ▾") : ""}</small></button>`; };
+        <small>${sub}${id ? (open ? " ▴" : " ▾") : ""}</small></button>`; };
     const mvTag = (a, b, f, kind) => {
       if (a == null || b == null || Math.abs(a - b) < 0.005) return `<span class="cmv flat">= sin cambio</span>`;
       const up = b > a; return `<span class="cmv ${(kind ? !up : up) ? "up" : "dn"}">${kind || ""}${up ? "▲" : "▼"} ${kind ? `${fmtDec(a)} → ${fmtDec(b)}` : `${r1(Math.abs(b - a))} desde ${f(a)}`}</span>`;
@@ -727,8 +728,8 @@ function renderGame() {
         else { title = "Ganador"; tag = first && last ? mvTag(first[2], last[2], null, `${esc(c.team)} `) : ""; }
         const resA = rr && rr !== "push" ? (rr === "ok" ? "ok" : "ko") : null, resB = resA ? (resA === "ok" ? "ko" : "ok") : null;
         const lv = ls.length ? ls[ls.length - 1] : null, lf2 = c.lfmt || ((x) => x);
-        const sA = c.mk === "t" ? (c.ovr ? "Más" : "Menos") : c.mk === "s" ? `${esc(c.team)} ${lf2(lv)}` : esc(teamName(c.team));
-        const sB = c.mk === "t" ? (c.ovr ? "Menos" : "Más") : c.mk === "s" ? `${esc(c.oppTeam)} ${lf2(-lv)}` : esc(teamName(c.oppTeam));
+        const sA = c.mk === "t" ? (c.ovr ? "Más" : "Menos") : c.mk === "s" ? `${esc(c.team)} ${lf2(lv)}` : esc(cuNm(c.team));
+        const sB = c.mk === "t" ? (c.ovr ? "Menos" : "Más") : c.mk === "s" ? `${esc(c.oppTeam)} ${lf2(-lv)}` : esc(cuNm(c.oppTeam));
         const tA = null, tB = null;
         const cc = { ...c, stS: c.st, csS: c.cs, kzS: c.kz };
         const ccB = { ...c, stS: c.st == null ? null : 1 - c.st, csS: c.cs == null ? null : 1 - c.cs, kzS: c.kz == null ? null : 1 - c.kz };
@@ -763,7 +764,7 @@ function renderGame() {
       if (KS4.pHome != null) {
         const ph = W.pHome, hw = done ? RSc.hs > RSc.as : null;
         mk.push(`<div class="cmk"><div class="cmkh"><b>Ganador</b></div>
-          <div class="csides">${sideBtn(null, esc(teamName(P.home)), null, ph, `Kalshi ${Math.round(KS4.pHome * 100)}%`, ph >= 0.5, false, done ? (hw ? "ok" : "ko") : null)}${sideBtn(null, esc(teamName(P.away)), null, 1 - ph, `Kalshi ${100 - Math.round(KS4.pHome * 100)}%`, ph < 0.5, false, done ? (hw ? "ko" : "ok") : null)}</div></div>`);
+          <div class="csides">${sideBtn(null, esc(cuNm(P.home)), null, ph, `Kalshi ${Math.round(KS4.pHome * 100)}%`, ph >= 0.5, false, done ? (hw ? "ok" : "ko") : null)}${sideBtn(null, esc(cuNm(P.away)), null, 1 - ph, `Kalshi ${100 - Math.round(KS4.pHome * 100)}%`, ph < 0.5, false, done ? (hw ? "ko" : "ok") : null)}</div></div>`);
       }
       body = mk.join("") || `<div class="note">Kalshi todavía no tiene líneas de este partido.</div>`;
     }
