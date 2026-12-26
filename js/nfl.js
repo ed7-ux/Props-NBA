@@ -594,14 +594,55 @@
   const interp = (xs, ys, x) => { if (x <= xs[0]) return ys[0] * x / xs[0]; if (x >= xs[xs.length - 1]) return ys[ys.length - 1]; let i = 1; while (xs[i] < x) i++; const t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[i - 1] + t * (ys[i] - ys[i - 1]); };
   const remR = (mins) => mins <= 0 ? 0 : interp(LIVE_MIN, LIVE_R, mins);
   const remSD = (mins) => mins <= 0 ? 0.8 : interp(LIVE_MIN, LIVE_SD, mins);
+  // Yardas que le faltan a quien tiene el balón para anotar ("BUF 32", "50"); null si no se sabe
+  function toGoalOf(g, s) {
+    if (!s.poss) return null; const t = String(s.possText || "").trim(); if (/^50$/.test(t)) return 50;
+    const m = t.match(/([A-Z]+)\s+(\d+)/); if (!m) return null; const yl = +m[2];
+    return yl === 50 ? 50 : m[1] === (s.poss === s.homeId ? g.home : g.away) ? 100 - yl : yl;
+  }
+  // ¿Cómo termina esta ofensiva? Touchdown, gol de campo o sin puntos. Regresión logística con ~357,000 jugadas (nflverse 2018-2026):
+  // yarda, oportunidad, yardas por avanzar, reloj de la mitad y, al final del partido, el marcador. [constante, un peso por variable]
+  const DRV_TD = [0.886, -1.671, -0.029, -0.274, 0.023, -0.494, 1.002, 0.354, 0.441, 1.129, -0.377, -0.789, -2.497, -0.314, -0.341, -0.454, -1.15, -0.832, -0.103, 0.466, -0.099, -1.449, 0.704, -2.537, 3.043, 0.045, -2.666, 0.563, -0.065, 0.115, -2.038, 1.04, 0.312, -2.83, -0.579, -0.313, -2.16, -2.183, 2.046, 1.94, -1.732, 2.203, -0.298];
+  const DRV_FG = [0.357, -3.013, -0.468, -0.975, -0.313, -1.335, -0.212, 2.205, -0.013, 0.453, 0.37, -0.323, -3.773, 0.121, -0.124, -0.09, 0.161, -1.038, -0.366, 0.827, 0.845, -2.072, -1.238, -1.662, 7.876, 0.314, -0.867, 6.32, -2.584, 0.575, -12.101, -3.897, -1.06, 4.191, 0.514, 1.117, 0.818, -3.136, -3.547, -0.126, -1.883, -0.529, -1.547];
+  function driveFeats(yl, dn, tg0, hs, gs, sd0) {
+    const P = (x) => Math.max(0, x), I = (b) => (b ? 1 : 0), tg = Math.min(tg0, 25), h = hs / 60, t = gs / 60, sd = Math.max(-21, Math.min(21, sd0)), lt = Math.log(tg), L = P(6 - t) / 6, x = [yl / 100];
+    for (const k of [5, 10, 20, 30, 38, 45, 60, 80]) x.push(P(k - yl) / k);
+    for (const q of [2, 3, 4]) x.push(I(dn === q));
+    for (const q of [1, 2, 3, 4]) x.push(I(dn === q) * lt);
+    for (const q of [3, 4]) for (const k of [5, 20, 38, 60]) x.push(I(dn === q) * P(k - yl) / k);
+    x.push(I(yl <= 10 && tg >= yl));
+    for (const k of [0.5, 1, 2, 4]) x.push(P(k - h) / k);
+    for (const k of [1, 2]) { const z = P(k - h) / k; x.push(z * yl / 100, z * P(38 - yl) / 38, z * I(dn === 4)); }
+    x.push(L, L * I(sd > 0), L * I(sd <= -4), L * I(sd < 0 && sd >= -3), L * I(sd <= -4) * P(38 - yl) / 38, L * I(sd <= -4) * I(dn === 4), L * I(sd > 8));
+    return x;
+  }
+  function driveProb(yl, dn, tg, hs, gs, sd) {
+    const x = driveFeats(yl, dn, tg, hs, gs, sd), z = (w) => Math.exp(x.reduce((a, v, i) => a + v * w[i + 1], w[0])), a = z(DRV_TD), b = z(DRV_FG);
+    return { td: a / (1 + a + b), fg: b / (1 + a + b), no: 1 / (1 + a + b) };
+  }
+  // Datos de la serie actual desde el texto de ESPN ("3rd & 1 at 50", "1st & Goal at SEA 5"); null en patadas, pausas y tiempo extra
+  function driveNow(g, s) {
+    const yl = toGoalOf(g, s), m = String(s.dd || "").match(/^(\d)\w\w\s*&\s*(\d+|goal|inches)/i), p = s.period || 1;
+    if (yl == null || !m || p > 4 || pause(s) || s.state !== "in") return null;
+    const dn = +m[1], tg = /goal/i.test(m[2]) ? yl : /inches/i.test(m[2]) ? 1 : +m[2], q = clkMin(s.clock, p) * 60, home = s.poss === s.homeId, sd = home ? s.sh - s.sa : s.sa - s.sh;
+    if (dn < 1 || dn > 4 || !(yl > 0 && yl < 100)) return null;
+    return Object.assign({ tm: home ? g.home : g.away, dn, tg, yl, goal: /goal/i.test(m[2]) }, driveProb(yl, dn, Math.max(1, tg), q + (p % 2 ? 900 : 0), q + (4 - p) * 900, sd));
+  }
+  function driveHTML(g, s) {
+    const d = driveNow(g, s); if (!d) return "";
+    const td = pc(d.td), fg = pc(d.fg);
+    const bar = (n, sub, v, col) => `<div class="nf-drvr"><div><span><b>${n}</b> <small>${sub}</small></span><b class="pp">${v}%</b></div><i><s style="width:${v}%;background:${col}"></s></i></div>`;
+    return `<div class="nf-drv"><div class="nf-drvh">${crest(d.tm)}<div class="grow"><b>${e(tShort(d.tm))} tiene el balón</b><small>¿Qué puede anotar en este ataque?</small></div></div>
+      ${bar("Touchdown", "6 puntos + extra", td, "#16A34A")}${bar("Gol de campo", "3 puntos", fg, "#F59E0B")}</div>`;
+  }
   function liveCalc(g, s) {
     const m = g.model; if (!m) return null;
     const p = s.period || 1;
     const qLeft = clkMin(s.clock, p);
     const ps = pause(s); const rem = p > 4 ? qLeft : (4 - p) * 15 + qLeft; const f = Math.max(0, Math.min(1, rem / 60));
     let ep = 0;
-    const pt = String(s.possText || "").match(/([A-Z]+)\s+(\d+)/);
-    if (s.poss && pt && !pause(s)) { const posTeam = s.poss === s.homeId ? g.home : g.away; const yl = +pt[2]; const toGoal = pt[1] === posTeam ? 100 - yl : yl; const e0 = Math.max(-0.5, Math.min(5.5, 6 - 0.065 * toGoal)); ep = s.poss === s.homeId ? e0 : -e0; }
+    const toGoal = toGoalOf(g, s);
+    if (toGoal != null && !pause(s)) { const e0 = Math.max(-0.5, Math.min(5.5, 6 - 0.065 * toGoal)); ep = s.poss === s.homeId ? e0 : -e0; }
     const M = s.sh - s.sa + m.margin * f + ep * Math.min(1, 0.4 + f);
     const sd = Math.max(13.5 * Math.sqrt(f), 0.8);
     const pH = Phi(M / sd);
@@ -706,7 +747,7 @@
       }
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
         : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.p}º cuarto<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
-      ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div>${rows}${qBox}</section>${liveVal}`;
+      ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
     }
     if (fin) {
       const v = gameView(g);
