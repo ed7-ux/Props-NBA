@@ -38,7 +38,7 @@ def features(g):
         h = hist.get(team, [])[-4:]
         if not h or pd.isna(qb):
             return 0.0
-        return float(qb != max(set(h), key=h.count))
+        return float(qb != max(reversed(h), key=h.count))   # si dos QB empatan, cuenta el más reciente (antes salía al azar)
 
     for r in g.itertuples():
         h, a, s = r.home_team, r.away_team, r.season

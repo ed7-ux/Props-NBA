@@ -15,3 +15,12 @@ a = C.prob_mas(42.5, 45, 0, 5, 0, 46.5, -3, -3); b = C.prob_mas(42.5, 45, 0, 18,
 assert 0.3 < b < a < 0.7                      # más viento, menos puntos
 assert 0.3 < C.prob_mas(42.5, 45, 0, 5, 0) < 0.7
 print("viento y fórmula combinada: OK")
+
+# QB más usado: con empate cuenta el más reciente y siempre sale igual
+import pandas as pd, nfl_model as M
+def juego(i, qb):
+    return dict(season=2025, week=i, gameday=f"2025-09-{i:02d}", gametime="13:00", home_team="AAA", away_team="BBB", home_score=20, away_score=17,
+                home_qb_id=qb, away_qb_id="z", home_rest=7, away_rest=7, roof="outdoors", wind=5, temp=60, div_game=0, spread_line=3, total_line=40)
+f = M.features(pd.DataFrame([juego(i + 1, q) for i, q in enumerate(["x", "x", "y", "y", "y", "x"])]))
+assert list(f.qbs) == [0, 0, 1, 1, 0, 1], list(f.qbs)
+print("QB empatado: OK")
