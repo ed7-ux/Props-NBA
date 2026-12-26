@@ -70,15 +70,43 @@ def _phi(z):
     return 0.5 * (1 + erf(z / sqrt(2)))
 
 
-def half_analysis(g, pre, kl, dl):
+# Cuánto más (o menos) sale cada diferencia final que lo que diría una curva lisa: 3 puntos sale 2.6 veces más,
+# 7 sale 1.8 veces más, el empate casi nunca. Índice = diferencia final sin signo. nflverse, temporadas 2002-2026.
+CLAVE = [0.18, 0.78, 0.79, 2.64, 0.96, 0.73, 1.23, 1.76, 0.84, 0.41, 1.23, 0.62, 0.51, 0.76, 1.35, 0.56, 0.73, 1.23, 0.92, 0.58, 1.0, 1.3, 0.71, 0.81, 1.37, 0.95, 0.79, 1.11, 1.5, 0.82, 0.86, 1.53, 0.93, 0.82, 1.18, 1.31, 0.77, 1.08, 1.36, 0.86, 1.02]
+
+
+def _dist_margen(mf, sd):
+    """Probabilidad de cada diferencia final (local - visitante) de -70 a 70, con los números clave de la NFL."""
+    from math import exp
+    p = {k: exp(-0.5 * ((k - mf) / sd) ** 2) * (CLAVE[abs(k)] if abs(k) < len(CLAVE) else 1.0) for k in range(-70, 71)}
+    t = sum(p.values())
+    return {k: v / t for k, v in p.items()}
+
+
+def recibe_2t(g):
+    """1 si el local recibe el balón al empezar el 3er cuarto, -1 si es el visitante, 0 si no se sabe.
+    Quien recibe la patada inicial del partido patea en el 3er cuarto."""
+    try:
+        d = U.get(f"{U.SITE}/summary?event={g['id']}", tries=1) or {}
+        first = ((d.get("drives") or {}).get("previous") or [])[0]["team"]["abbreviation"]
+        return -1 if first == g["home"] else 1 if first == g["away"] else 0
+    except Exception:  # noqa: BLE001  (sin este dato el análisis sale igual)
+        return 0
+
+
+def half_analysis(g, pre, kl, dl, rec=0):
     """Análisis al medio tiempo: total, hándicap y ganador del partido, Q3/Q4 y valor 1.7+ (DraftKings/Kalshi en vivo).
     pre = modelo de antes del partido; kl = Kalshi en vivo; dl = DraftKings en vivo."""
     hs, as_ = g["sh"], g["sa"]; h1, m1 = hs + as_, hs - as_
     exp, mar = pre.get("exp"), pre.get("margin")
     if exp is None or mar is None:
         return None
-    T2 = 0.535 * exp                                   # 2º tiempo: 53.5% de lo esperado (2019-2025); el ritmo del 1º no predice
-    M2 = 0.5 * mar                                     # la ventaja esperada del 2º tiempo no depende del marcador
+    # Medido con 2,451 partidos (2018-2026), probado temporada por temporada sin ver el futuro:
+    # total del 2º tiempo = la mitad de lo esperado (antes 53.5%: contaba 1.4 puntos de más); el ritmo del 1º no predice
+    T2 = 0.07 + 0.5015 * exp
+    # diferencia del 2º tiempo: ventaja esperada, el que va ganando afloja un poco (13%) y recibir el balón vale ~0.9
+    M2 = -0.39 + 0.5375 * mar - 0.129 * m1 + 0.87 * rec
+    M3 = -0.43 + 0.268 * mar - 0.005 * m1 + 0.95 * rec  # la parte del 3er cuarto
     Tf, Mf = h1 + T2, m1 + M2
     # Mezcla con el mercado en vivo (ya sabe lo que pasa en la cancha)
     def main_tot(K):
@@ -95,12 +123,18 @@ def half_analysis(g, pre, kl, dl):
         Tf = (1 - W) * Tf + W * mT
     if mM is not None:
         Mf = (1 - W) * Mf + W * mM
-    sdT, sdM = 9.8, 9.5
+    sdT, sdM = 9.6, 9.3
     pOver = lambda L: 1 - _phi((L - Tf) / sdT)          # noqa: E731
-    pHome = lambda x: _phi((Mf - x) / sdM)                # noqa: E731  P(local gana por más de x)
+    DM = _dist_margen(Mf, sdM)
+
+    def pHome(x):                                         # P(local gana por más de x); si la línea es entera, sin contar el empate de apuesta
+        gana = sum(v for k, v in DM.items() if k > x)
+        return gana / (1 - DM.get(x, 0.0))
+    d3 = M3 + 0.5 * ((Mf - m1) - M2); d4 = (Mf - m1) - d3
+    t3, t4 = 0.42 * (Tf - h1), 0.58 * (Tf - h1)           # el 4º cuarto trae más puntos que el 3º (42% / 58%)
     out = {"hs": hs, "as": as_, "Tf": round(Tf, 1), "Mf": round(Mf, 1), "t": U.now_iso(),
-           "q3": [round((Tf - h1) * 0.46 / 2 + (Mf - m1) * 0.46 / 2, 1), round((Tf - h1) * 0.46 / 2 - (Mf - m1) * 0.46 / 2, 1)],
-           "q4": [round((Tf - h1) * 0.54 / 2 + (Mf - m1) * 0.54 / 2, 1), round((Tf - h1) * 0.54 / 2 - (Mf - m1) * 0.54 / 2, 1)]}
+           "q3": [round(max(0, (t3 + d3) / 2), 1), round(max(0, (t3 - d3) / 2), 1)],
+           "q4": [round(max(0, (t4 + d4) / 2), 1), round(max(0, (t4 - d4) / 2), 1)], "rec": rec}
     src = "Kalshi en vivo" if kT is not None else "DraftKings en vivo" if dT is not None else "antes del partido"
     L = mT if mT is not None else pre.get("total")
     if L is not None:
@@ -110,7 +144,7 @@ def half_analysis(g, pre, kl, dl):
         p = pHome(X); home = p >= 0.5
         out["sp"] = {"tm": g["home"] if home else g["away"], "line": round(-X if home else X, 1), "x": X, "p": round(max(p, 1 - p), 3),
                      "src": "Kalshi en vivo" if kM is not None else "DraftKings en vivo" if dM is not None else "antes del partido"}
-    pw = _phi(Mf / sdM); out["win"] = {"tm": g["home"] if pw >= 0.5 else g["away"], "p": round(max(pw, 1 - pw), 3)}
+    pw = pHome(0); out["win"] = {"tm": g["home"] if pw >= 0.5 else g["away"], "p": round(max(pw, 1 - pw), 3)}
     # ★ Valor 1.7+ en todas las líneas en vivo
     best = None
     def tv(o):
@@ -215,7 +249,8 @@ def main():
         at_half = "HALFTIME" in g.get("tname", "").upper() or (g.get("period") == 2 and str(g.get("clock", "")).strip() in ("0:00", "0.0", "0"))
         if at_half and not (HF.get(g["id"]) or {}).get("frozen"):
             gg = out["games"][g["id"]]
-            a = half_analysis(g, pre_model[g["id"]], gg.get("kalshiLive"), gg.get("linesLive"))
+            rec = (HF.get(g["id"]) or {}).get("rec") or recibe_2t(g)      # se pregunta una vez y se guarda
+            a = half_analysis(g, pre_model[g["id"]], gg.get("kalshiLive"), gg.get("linesLive"), rec)
             if a:
                 HF[g["id"]] = a
         elif (g.get("period") or 0) >= 3 and HF.get(g["id"]) and not HF[g["id"]].get("frozen"):
